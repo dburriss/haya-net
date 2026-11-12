@@ -29,7 +29,7 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
-  --arms <list>            bare,baseline,cli,static (default baseline,cli,static)
+  --arms <list>            bare,baseline,cli,static,codegraph (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
   --out <dir>              default evals/results/<timestamp>/
@@ -46,7 +46,7 @@ if (args.help) {
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
-for (const a of ARMS) if (!["bare", "baseline", "cli", "static"].includes(a)) throw new Error(`Unknown arm ${a}`);
+for (const a of ARMS) if (!["bare", "baseline", "cli", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
 const REPEATS = Number(args.repeats ?? 3);
 const MODEL = String(args.model ?? "claude-sonnet-5-5");
 const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
@@ -202,6 +202,11 @@ const CACHE = join(OUT, "_cache");
 const BIN = join(CACHE, "bin");
 const INDEX_DIR = join(CACHE, "index");
 const ARCH_DIR = join(CACHE, "architecture");
+// codegraph (tree-sitter graph in SQLite), installed via mise, not on PATH. Telemetry is always off.
+const CODEGRAPH_BIN = resolve(String(args["codegraph-bin"] ?? process.env.CODEGRAPH_BIN ??
+  join(process.env.HOME ?? "", ".local/share/mise/installs/github-colbymchenry-codegraph/1.6.2/bin/codegraph")));
+const CG_SRC = join(CACHE, "codegraph-src"); // filtered copy the index is built from
+const CG_INDEX = join(CACHE, "codegraph-index"); // the resulting .codegraph/ folder
 const EXCLUDE = new Set(["bin", "obj", "FACTS.md", "CONVENTIONS.md", "README.md", "check.ts", "Directory.Build.props", ".DS_Store"]);
 
 function appSolutions(): string[] {
@@ -238,6 +243,27 @@ function ensureIndex() {
   writeFileSync(f, readFileSync(f, "utf8").replaceAll(SAMPLE + "/", ""));
 }
 
+// codegraph stores only relative paths, so the .codegraph/ folder built from the filtered copy works in any work dir
+// (verified by copying it elsewhere). Built from a copy that excludes FACTS.md etc., never in sample-data itself.
+function ensureCodegraph() {
+  if (existsSync(join(CG_INDEX, "codegraph.db"))) return;
+  if (!existsSync(CODEGRAPH_BIN)) throw new Error(`codegraph not found at ${CODEGRAPH_BIN} (set --codegraph-bin or CODEGRAPH_BIN)`);
+  console.log("Building the codegraph index (once, a few seconds)...");
+  rmSync(CG_SRC, { recursive: true, force: true });
+  cpSync(SAMPLE, CG_SRC, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
+  const env = { ...(process.env as Record<string, string>), CODEGRAPH_TELEMETRY: "0", DO_NOT_TRACK: "1" };
+  const r = Bun.spawnSync([CODEGRAPH_BIN, "init", CG_SRC], { env, stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`codegraph init failed: ${r.stderr.toString()}`);
+  cpSync(join(CG_SRC, ".codegraph"), CG_INDEX, { recursive: true });
+  rmSync(CG_SRC, { recursive: true, force: true });
+}
+function ensureCodegraphWrapper() {
+  mkdirSync(BIN, { recursive: true });
+  const p = join(BIN, "codegraph");
+  writeFileSync(p, `#!/bin/sh\nexport CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1\nexec ${q(CODEGRAPH_BIN)} "$@"\n`);
+  chmodSync(p, 0o755);
+}
+
 // One describe file per system at `members`, as org-explorer does.
 function ensureArchitecture() {
   if (existsSync(ARCH_DIR) && readdirSync(ARCH_DIR).length > 0) return;
@@ -260,21 +286,31 @@ function prepareWorkDir(arm: string): string {
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
   if (arm === "cli") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
+  if (arm === "codegraph") cpSync(CG_INDEX, join(dir, ".codegraph"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
   return dir;
 }
 
 // ------------------------------------------------------------------ claude command
+const READ_ONLY_SHELL = [
+  "cat", "head", "tail", "less", "more", "sed", "awk", "grep", "egrep", "rg", "ag", "find", "fd", "ls", "tree", "wc",
+  "sort", "uniq", "cut", "tr", "diff", "file", "stat", "xargs", "strings", "nl", "od", "xxd", "jq", "git",
+];
 function claudeArgv(task: Task, arm: string): string[] {
   const tools = ["Read", "Grep", "Glob"];
   const allowed = ["Read", "Grep", "Glob"];
   if (arm === "cli") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
+  if (arm === "codegraph") { tools.push("Bash"); allowed.push("Bash(codegraph *)"); }
+  // dontAsk still auto-approves read-only shell commands (cat, sed, ls, ...), which would give the Bash arms extra file
+  // access. Deny them in every arm so the only file access is Read/Grep/Glob plus the arm's own CLI.
+  const denied = READ_ONLY_SHELL.flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   const argv = [
     "claude", "-p", task.prompt,
     "--output-format", "stream-json", "--verbose",
     "--model", MODEL,
     "--tools", tools.join(","),
     "--allowedTools", allowed.join(","),
+    "--disallowedTools", denied.join(","),
     "--permission-mode", "dontAsk",
     "--setting-sources", "project",
     "--strict-mcp-config",
@@ -286,7 +322,7 @@ function claudeArgv(task: Task, arm: string): string[] {
 }
 function claudeEnv(arm: string): Record<string, string> {
   const env: Record<string, string> = { ...(process.env as Record<string, string>), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
-  if (arm === "cli") env.PATH = `${BIN}:${env.PATH}`;
+  if (arm === "cli" || arm === "codegraph") env.PATH = `${BIN}:${env.PATH}`;
   return env;
 }
 
@@ -295,7 +331,7 @@ type Row = {
   task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; jaccard: number | null; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
-  tool_calls: number; tool_errors: number; haya_calls: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
+  tool_calls: number; tool_errors: number; haya_calls: number; codegraph_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
 };
 
 async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
@@ -304,7 +340,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const base: Row = {
     task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, jaccard: null, answer: "", is_error: true,
     cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
-    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, tools: {},
+    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, codegraph_calls: 0, tools: {},
   };
   try {
     const proc = Bun.spawn(argv, { cwd: work, env: claudeEnv(arm), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
@@ -327,6 +363,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
           base.tools[b.name] = (base.tools[b.name] ?? 0) + 1;
           toolNames.set(b.id, b.name);
           if (b.name === "Bash" && /(^|[\s;&|(])haya\s/.test(String(b.input?.command ?? ""))) base.haya_calls++;
+          if (b.name === "Bash" && /(^|[\s;&|(])codegraph\s/.test(String(b.input?.command ?? ""))) base.codegraph_calls = (base.codegraph_calls ?? 0) + 1;
         }
       } else if (m.type === "user") {
         for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
@@ -384,18 +421,19 @@ function summarise(rows: Row[], ctx: Ctx = RUN_CTX()): string {
     tools: mean(rs.map((r) => r.tool_calls)),
     errs: mean(rs.map((r) => r.tool_errors)),
     haya: mean(rs.map((r) => r.haya_calls)),
+    cg: mean(rs.map((r) => r.codegraph_calls ?? 0)),
     secs: mean(rs.filter((r) => r.duration_ms != null).map((r) => r.duration_ms! / 1000)),
   });
   lines.push("## Per arm and task kind", "",
-    "| arm | kind | runs | accuracy | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean secs |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    "| arm | kind | runs | accuracy | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean codegraph calls | mean secs |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   const table: Record<string, ReturnType<typeof stats>> = {};
   for (const arm of arms) for (const kind of ["localization", "system", "all"]) {
     const rs = rows.filter((r) => r.arm === arm && (kind === "all" || r.kind === kind));
     if (!rs.length) continue;
     const s = stats(rs);
     table[`${arm}/${kind}`] = s;
-    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.secs, 1)} |`);
+    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.cg, 1)} | ${f(s.secs, 1)} |`);
   }
   const subtypes = ["ownership", "impact", "routing", "via", "blast", "blast-events"].filter((st) => TASKS.some((t) => t.subtype === st));
   if (subtypes.length) {
@@ -572,7 +610,7 @@ function rescore(dir: string): number {
   const out = resolve(String(args.out ?? src));
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "results.jsonl"), rows.map((x) => JSON.stringify(x)).join("\n") + "\n");
-  const arms = ["bare", "baseline", "cli", "static"].filter((a) => rows.some((r) => r.arm === a));
+  const arms = ["bare", "baseline", "cli", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
   const ctx: Ctx = {
     model: rows[0]?.model ?? MODEL, repeats: Math.max(1, ...rows.map((r) => r.repeat)), arms,
     tasks: ALL_TASKS.filter((t) => rows.some((r) => r.task === t.id)),
@@ -597,17 +635,22 @@ async function main() {
       console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
     }
+    if (ARMS.includes("codegraph")) {
+      console.log(`\n# once: codegraph wrapper ${join(BIN, "codegraph")} -> ${CODEGRAPH_BIN} "$@" (CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1)`);
+      console.log(`# once: filtered copy of sample-data -> ${CG_SRC}; (cd there && ${CODEGRAPH_BIN} init .); keep .codegraph/ as ${CG_INDEX}`);
+    }
     if (ARMS.includes("static")) console.log(`# once, per system dir: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "describe", "-d", "members", "-f", "yaml", "-o", join(ARCH_DIR, "<system>.yaml"), "<system>/<App>/<App>.sln ..."])})`);
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : ""));
-      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" ? ` PATH=${BIN}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
+      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" ? ` PATH=${BIN}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;
   }
   mkdirSync(OUT, { recursive: true });
   if (ARMS.includes("cli")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("codegraph")) { ensureCodegraphWrapper(); ensureCodegraph(); }
   if (ARMS.includes("static")) ensureArchitecture();
 
   const rows: Row[] = [];

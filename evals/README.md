@@ -1,7 +1,7 @@
 # Agent code-context evals
 
 Does a coding agent answer code and architecture questions better, or cheaper, when it can use `haya query`? This
-harness runs headless Claude Code over a fixed task set in four arms and compares accuracy, cost, tokens, turns and
+harness runs headless Claude Code over a fixed task set in four arms (plus an optional `codegraph` comparison arm) and compares accuracy, cost, tokens, turns and
 tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/adr/ADR021-agent-query-index.md`.
 
 ## Layout
@@ -52,9 +52,10 @@ the root is ignored; counts are looked for in the prose) and get `rescored_heuri
 | `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
 | `cli` | baseline plus `.haya/index` and a `haya` wrapper on PATH; `CLAUDE.md` adds a note on `haya query find\|neighbours\|get\|impact` and the id style | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the query CLI |
+| `codegraph` | baseline plus a prebuilt `.codegraph/` index and a `codegraph` wrapper on PATH; `CLAUDE.md` describes `codegraph explore\|query\|callers\|callees\|impact\|node` | baseline tools plus `Bash(codegraph *)` (other Bash is denied) | a general tree-sitter code graph (https://github.com/colbymchenry/codegraph) as the alternative to Haya's architecture index; it sees code only, not the annotations' meaning |
 | `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
 
-`bare` is not in the default `--arms`; ask for it with `--arms bare,baseline,cli,static`. Its `CLAUDE.md` is identical to
+`bare` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,static,codegraph`. Its `CLAUDE.md` is identical to
 baseline's. `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
 (balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
 `[Obsolete]`, and tidies the blank lines so the code reads naturally.
@@ -80,23 +81,35 @@ bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-
 ```
 
 Flags: `--tasks <ids|all>`, `--arms`, `--repeats` (3), `--model` (`claude-sonnet-5-5`), `--out`, `--max-budget <usd>` (per run,
-default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--keep`, `--dry-run`, `--validate`, `--selftest`, `--rescore <dir>`.
+default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--codegraph-bin <path>` (or `CODEGRAPH_BIN`), `--keep`, `--dry-run`, `--validate`, `--selftest`, `--rescore <dir>`.
+
+The `codegraph` arm needs codegraph v1.6.2 installed with mise (`mise use -g github:colbymchenry/codegraph@1.6.2`); the binary is
+not on PATH, the harness uses `~/.local/share/mise/installs/github-colbymchenry-codegraph/1.6.2/bin/codegraph` unless
+`--codegraph-bin`/`CODEGRAPH_BIN` says otherwise. It is indexed once (about 2 s, 660 files, 8.3K symbols) from a filtered copy
+of `sample-data` (same exclusions as the work dirs, so FACTS.md cannot leak) into `_cache/codegraph-index`; the `.codegraph/`
+folder holds only relative paths and is copied into each work dir. The wrapper sets `CODEGRAPH_TELEMETRY=0` and
+`DO_NOT_TRACK=1`. `codegraph_calls` is counted like `haya_calls`.
 
 The index (about 30 s) and the `architecture/` files are built once per session, outside any timed run.
 
 ### The exact claude command
 
-Run with the work dir as cwd, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and for `cli` `PATH=<out>/_cache/bin:$PATH`:
+Run with the work dir as cwd, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and for `cli` and `codegraph` `PATH=<out>/_cache/bin:$PATH`:
 
 ```bash
 claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet-5-5 \
-  --tools Read,Grep,Glob[,Bash] --allowedTools 'Read,Grep,Glob[,Bash(haya *)]' --permission-mode dontAsk \
+  --tools Read,Grep,Glob[,Bash] --allowedTools 'Read,Grep,Glob[,Bash(haya *)|Bash(codegraph *)]' \
+  --disallowedTools 'Bash(cat),Bash(cat *),Bash(sed),Bash(sed *),...' --permission-mode dontAsk \
   --setting-sources project --strict-mcp-config --disable-slash-commands --no-session-persistence \
   --max-budget-usd 1
 ```
 
 - `--tools` limits the tool set (and its token overhead); `--allowedTools` plus `dontAsk` means nothing prompts and
   anything not allowed is denied.
+- `dontAsk` still auto-approves read-only shell commands (`cat`, `sed`, `ls`, `find`, `head`, ...), which gave the Bash arms
+  extra file access. `--disallowedTools` denies them (`READ_ONLY_SHELL` in `run.ts`) in every arm, so file access is only
+  Read/Grep/Glob plus the arm's own CLI. A side effect: piping CLI output (`haya ... | head`) or chaining another command is
+  denied and counts as a tool error. Runs before this change (all of them up to `arch-opus`) did not have the deny list.
 - `--setting-sources project` skips user and local settings (hooks, plugins, permissions); `--strict-mcp-config` with no
   `--mcp-config` means no MCP servers; there are no skills or slash commands. The work dir is outside any repo, so only
   its own `CLAUDE.md` is read.
@@ -105,7 +118,7 @@ claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet
 - `--bare` was not used: it only authenticates with `ANTHROPIC_API_KEY` and skips CLAUDE.md discovery, which the arms need.
 
 Each `results.jsonl` row: task, kind, arm, repeat, model, correct, answer, cost_usd, turns, duration_ms, the four token
-counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `tools` (calls by tool name), error.
+counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `codegraph_calls`, `tools` (calls by tool name), error.
 
 ## Cost warning
 

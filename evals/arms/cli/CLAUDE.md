@@ -6,3 +6,4 @@ This is a multi-repo sample of an online shop, one folder per system.
 - `haya query get <id>` details of one entity (`--full`)
 - `haya query impact <id>` the apps and teams affected, directly or transitively, if an app goes down (`--through-events` also counts the apps that consume events an affected app publishes)
 Ids look like `sys:ordering`, `app:ordering_checkout_api`, `t:Shop.Ordering.CheckoutApi.CheckoutApi`. Take them from `find` output. Then read the source for the exact code.
+Run one command per call: pipes, `;`, `&&` and other shell commands are blocked, so do not add `| head`.
