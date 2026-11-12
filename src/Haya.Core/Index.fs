@@ -177,6 +177,13 @@ module Index =
     /// The links of one entity at depth 1, each with the entity at the other end.
     type LinkSummary = { Out: (Link * Entity) list; In: (Link * Entity) list }
 
+    /// The blast radius of an entity: the apps that depend on it, directly or transitively, with the hop each is first reached
+    /// at, and the owning teams.
+    type Impact =
+        { Root: Entity
+          Affected: (Entity * int) list
+          Teams: (string * string list) list }
+
     // ------------------------------------------------------------------------------------------ building
 
     let private emptyEntity : Entity =
@@ -480,6 +487,51 @@ module Index =
             |> List.choose (fun l -> tryFind index (other l) |> Option.map (fun e -> l, e))
         { Out = pick index.Outgoing (_.To); In = pick index.Incoming (_.From) }
 
+    /// What is affected when an app, a system, or a type's app goes down: the apps that depend on it, directly or
+    /// transitively (`Collaborates` links between apps only, followed inbound; a link is `From` depends on `To`, whichever
+    /// the collaborator's direction). `hop` is the shortest distance. People and class level links are ignored. A system
+    /// only counts when something depends on it and it has no apps. `None` when `id` is unknown or has no app.
+    let impact (index: Index) (id: string) : Impact option =
+        let isNode (i: string) = i.StartsWith "app:" || i.StartsWith "sys:"
+        let appsOf (sysId: string) =
+            Map.tryFind sysId index.Outgoing |> Option.defaultValue []
+            |> List.filter (fun l -> l.Kind = Contains && l.To.StartsWith "app:")
+            |> List.map (_.To)
+        match tryFind index id with
+        | None -> None
+        | Some root ->
+            let roots =
+                match root.Kind with
+                | App -> [ root.Id ]
+                | System -> (match appsOf root.Id with [] -> [ root.Id ] | xs -> xs)
+                | Type ->
+                    index.Entities
+                    |> List.filter (fun e -> e.Kind = App && e.Name = root.App && root.App <> "")
+                    |> List.map (_.Id)
+                | Person -> []
+            if roots.IsEmpty then None else
+            let dependents (target: string) =
+                Map.tryFind target index.Incoming |> Option.defaultValue []
+                |> List.filter (fun l -> l.Kind = Collaborates && isNode l.From && isNode l.To)
+                |> List.map (_.From)
+                |> List.distinct
+            let rec walk (visited: Set<string>) (frontier: string list) (hop: int) (acc: (string * int) list) =
+                let next =
+                    frontier |> List.collect dependents |> List.distinct |> List.filter (fun x -> not (visited.Contains x))
+                if next.IsEmpty then acc
+                else walk (Set.union visited (Set.ofList next)) next (hop + 1) (acc @ (next |> List.map (fun x -> x, hop)))
+            let found = walk (Set.ofList roots) roots 1 []
+            let affected =
+                found
+                |> List.choose (fun (i, hop) -> tryFind index i |> Option.map (fun e -> e, hop))
+                |> List.sortBy (fun (e, hop) -> hop, e.Name, e.Id)
+            let teams =
+                affected
+                |> List.groupBy (fun (e, _) -> if e.Owner = "" then "(unknown)" else e.Owner)
+                |> List.map (fun (o, xs) -> o, xs |> List.map (fun (e, _) -> e.Name) |> List.distinct |> List.sort)
+                |> List.sortBy fst
+            Some { Root = root; Affected = affected; Teams = teams }
+
     /// The text a lexical search engine (BM25) indexes for an entity. The first line is its id; then its name (and the
     /// name split into words), qualified name, kind, summary, responsibilities, owner, system, app, the names of its
     /// members, and the names and labels of the entities it collaborates with.
@@ -622,6 +674,22 @@ module Index =
                   yield! neighbourLines "<-" summary.In ]
         |> String.concat "\n"
 
+    /// `<root> down → N apps, M teams`, the apps by hop (`id  name  owner`), then the teams with their apps.
+    let renderImpact (i: Impact) : string =
+        let owner (e: Entity) = if e.Owner = "" then "(unknown)" else e.Owner
+        let hops = i.Affected |> List.map snd |> List.distinct |> List.sort
+        let header = $"{i.Root.Name} down → {i.Affected.Length} apps, {i.Teams.Length} teams"
+        let body =
+            [ for h in hops do
+                yield $"hop {h}:"
+                for (e, hop) in i.Affected do
+                    if hop = h then
+                        yield $"  {e.Id}  {e.Name}  {owner e}" ]
+        let teams =
+            if i.Teams.IsEmpty then []
+            else "teams:" :: (i.Teams |> List.map (fun (o, apps) -> "  " + o + ": " + String.concat ", " apps))
+        header :: (if i.Affected.IsEmpty then [ "  (nothing depends on it)" ] else body) @ teams |> String.concat "\n"
+
     // ------------------------------------------------------------------------------------------ json
 
     module private Json =
@@ -730,6 +798,14 @@ module Index =
               if full then
                   "out", summary.Out |> Json.array neighbour
                   "in", summary.In |> Json.array neighbour ]
+        |> Serializer.toJson
+
+    /// `impact` result: the root, the affected apps with their hop, and the teams with their apps.
+    let impactJson (i: Impact) : string =
+        Json.record
+            [ "root", entityJson false i.Root
+              "apps", i.Affected |> Json.array (fun (e, hop) -> Json.record [ "hop", Json.int hop; "entity", entityJson false e ])
+              "teams", i.Teams |> Json.array (fun (o, apps) -> Json.record [ "owner", Json.str o; "apps", Json.strings apps ]) ]
         |> Serializer.toJson
 
     // ------------------------------------------------------------------------------------------ persistence

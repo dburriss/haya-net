@@ -36,7 +36,8 @@ if (args.help) {
   --tool <path>            Haya.Tool.dll (default src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll)
   --keep                   keep the temp work dirs
   --dry-run                print the commands, run nothing
-  --validate               check every expected string against the sample data and describe files, then exit`);
+  --validate               check every expected string against the sample data and describe files, then exit
+  --selftest               unit-check the exact scorer on hand-written answers, then exit`);
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
@@ -54,16 +55,63 @@ const OUT = resolve(String(args.out ?? join(EVALS, "results", stamp)));
 // ------------------------------------------------------------------ tasks
 type Task = {
   id: string; kind: "localization" | "system"; target: string; prompt: string;
-  expected: string[]; check: "all" | "any"; fact?: string; subtype?: string; tags?: string[];
+  expected?: string[]; check: "all" | "any" | "exact"; fact?: string; subtype?: string; tags?: string[];
+  // check: exact (blast radius): the whole set of affected apps and teams, and how many of each
+  root?: string; expected_set?: string[]; expected_teams?: string[]; expected_counts?: { apps: number; teams: number };
 };
 const tasksFile = readFileSync(join(EVALS, "tasks.yaml"), "utf8");
 const ALL_TASKS: Task[] = (Bun as any).YAML.parse(tasksFile);
 
 const norm = (s: string) => s.toLowerCase().replaceAll("\\", "/");
-function score(task: Task, answer: string): boolean {
+
+// Every app name of the sample org, from the describe files (`meta.appName`): what `exact` checks the answer against.
+function allAppNames(): string[] {
+  const dir = join(ROOT, "examples/org-explorer/describe");
+  const names = new Set<string>();
+  for (const f of readdirSync(dir)) {
+    const text = readFileSync(join(dir, f), "utf8");
+    const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
+    for (const a of doc.apps ?? []) if (a.meta?.appName) names.add(a.meta.appName);
+  }
+  return [...names].sort();
+}
+let appNames: string[] | undefined;
+const APPS = () => (appNames ??= allAppNames());
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// An app name on word boundaries, case-insensitive: `OrderServiceClient` is not `OrderService`.
+const mentions = (answer: string, name: string) => new RegExp(`(?<![A-Za-z0-9_])${escapeRe(name)}(?![A-Za-z0-9_])`, "i").test(answer);
+// "8 apps", "8 unique applications", "applications: 8", "apps affected = 8", with markdown emphasis ignored.
+function statesCount(answer: string, n: number, noun: string): boolean {
+  const a = answer.replace(/[*_`]/g, "");
+  const words = `(?:(?:unique|distinct|affected|different|total|downstream|dependent)\\s+)*`;
+  const after = new RegExp(`(?<![\\d.])${n}\\s+${words}${noun}\\b`, "i");
+  const before = new RegExp(`\\b${noun}\\b[^\\n\\d]{0,40}?[:=\\u2192-]+\\s*${n}(?![\\d.])`, "i");
+  return after.test(a) || before.test(a);
+}
+
+type Score = { correct: boolean; jaccard: number | null };
+function scoreExact(task: Task, answer: string): Score {
+  const expected = task.expected_set ?? [];
+  const root = task.root ?? "";
+  const mentioned = APPS().filter((n) => mentions(answer, n) && n.toLowerCase() !== root.toLowerCase());
+  const exp = new Set(expected.map((e) => e.toLowerCase()));
+  const got = new Set(mentioned.map((e) => e.toLowerCase()));
+  const inter = [...exp].filter((e) => got.has(e)).length;
+  const union = new Set([...exp, ...got]).size;
+  const jaccard = union === 0 ? 1 : inter / union;
+  const setOk = inter === exp.size && got.size === exp.size;
+  const c = task.expected_counts ?? { apps: expected.length, teams: (task.expected_teams ?? []).length };
+  const countsOk = statesCount(answer, c.apps, "(?:applications?|apps?)") && statesCount(answer, c.teams, "teams?");
+  return { correct: setOk && countsOk, jaccard };
+}
+
+function score(task: Task, answer: string): Score {
+  if (task.check === "exact") return scoreExact(task, answer);
   const a = norm(answer);
   const hit = (e: string) => a.includes(norm(e));
-  return task.check === "all" ? task.expected.every(hit) : task.expected.some(hit);
+  const exp = task.expected ?? [];
+  return { correct: task.check === "all" ? exp.every(hit) : exp.some(hit), jaccard: null };
 }
 
 const wanted = String(args.tasks ?? "all");
@@ -180,7 +228,7 @@ function claudeEnv(arm: string): Record<string, string> {
 
 // ------------------------------------------------------------------ one run
 type Row = {
-  task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; answer: string;
+  task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; jaccard: number | null; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
   tool_calls: number; tool_errors: number; haya_calls: number; tools: Record<string, number>; stop_reason?: string; error?: string;
@@ -190,7 +238,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const work = prepareWorkDir(arm);
   const argv = claudeArgv(task, arm);
   const base: Row = {
-    task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, answer: "", is_error: true,
+    task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, jaccard: null, answer: "", is_error: true,
     cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
     cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, tools: {},
   };
@@ -236,7 +284,9 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
     }
     base.total_tokens = base.input_tokens + base.output_tokens + base.cache_creation_tokens + base.cache_read_tokens;
     if (!base.answer && !base.error) base.error = (stderr || "no result message").slice(0, 500);
-    base.correct = !base.is_error && score(task, base.answer);
+    const sc = score(task, base.answer);
+    base.correct = !base.is_error && sc.correct;
+    base.jaccard = sc.jaccard;
   } catch (e: any) {
     base.error = String(e?.message ?? e).slice(0, 500);
   } finally {
@@ -289,6 +339,14 @@ function summarise(rows: Row[]): string {
     lines.push(`| ${t.id} | ${t.kind} | ${cells.join(" | ")} |`);
   }
 
+  const blast = rows.filter((r) => r.jaccard != null);
+  if (blast.length) {
+    lines.push("", "## Blast radius (check: exact)", "", "| arm | runs | exact | mean Jaccard (apps) |", "| --- | ---: | ---: | ---: |");
+    for (const arm of arms) {
+      const rs = blast.filter((r) => r.arm === arm);
+      if (rs.length) lines.push(`| ${arm} | ${rs.length} | ${pct(mean(rs.map((r) => (r.correct ? 1 : 0))))} | ${f(mean(rs.map((r) => r.jaccard!)), 2)} |`);
+    }
+  }
   lines.push("", "## Go / no-go", "",
     "Rule (from `research/agent-code-context.md`): continue if the Haya arm matches baseline correctness with clearly fewer",
     "tokens or turns, or answers system questions the baseline gets wrong. Here the Haya arm is `cli`; `static` separates",
@@ -328,8 +386,49 @@ function validate(): number {
   };
   walk(SAMPLE);
   const csText = sampleFiles.filter((p) => p.endsWith(".cs")).map((p) => [p, readFileSync(p, "utf8")] as const);
+  const apps = new Set(APPS());
+  const owners = new Set<string>();
+  const dependents = new Map<string, Set<string>>();
+  const add = (caller: string, callee: string) => { if (!dependents.has(callee)) dependents.set(callee, new Set()); dependents.get(callee)!.add(caller); };
+  for (const f of readdirSync(join(ROOT, "examples/org-explorer/describe"))) {
+    const text = readFileSync(join(ROOT, "examples/org-explorer/describe", f), "utf8");
+    const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
+    for (const a of doc.apps ?? []) {
+      const n = a.meta?.appName;
+      if (!n) continue;
+      owners.add(a.meta.owner);
+      for (const c of a.collaborators ?? []) {
+        if (!c.appName || c.kind === "Person") continue;
+        if (c.direction === "Upstream") add(c.appName, n); else add(n, c.appName);
+      }
+    }
+  }
+  const ownerOf = new Map<string, string>();
+  for (const f of readdirSync(join(ROOT, "examples/org-explorer/describe"))) {
+    const text = readFileSync(join(ROOT, "examples/org-explorer/describe", f), "utf8");
+    const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
+    for (const a of doc.apps ?? []) if (a.meta?.appName) ownerOf.set(a.meta.appName, a.meta.owner);
+  }
   for (const t of ALL_TASKS) {
-    for (const e of t.expected) {
+    if (t.check === "exact") {
+      // independent recomputation of the blast radius from the describe files
+      const set = t.expected_set ?? [], teams = t.expected_teams ?? [];
+      for (const n of [...set, t.root ?? ""]) if (!apps.has(n)) bad.push(`${t.id}: ${n} is not an app`);
+      for (const o of teams) if (!owners.has(o)) bad.push(`${t.id}: ${o} is not a team`);
+      if (t.expected_counts?.apps !== set.length || t.expected_counts?.teams !== teams.length) bad.push(`${t.id}: expected_counts disagree with the sets`);
+      const seen = new Set<string>(); let frontier = [t.root!];
+      while (frontier.length) {
+        const next: string[] = [];
+        for (const x of frontier) for (const d of dependents.get(x) ?? []) if (d !== t.root && !seen.has(d)) { seen.add(d); next.push(d); }
+        frontier = next;
+      }
+      const computed = [...seen].sort(), declared = [...set].sort();
+      if (computed.join() !== declared.join()) bad.push(`${t.id}: expected_set ${declared} differs from the describe files ${computed}`);
+      const computedTeams = [...new Set([...seen].map((a) => ownerOf.get(a) ?? "(unknown)"))].sort();
+      if (computedTeams.join() !== [...teams].sort().join()) bad.push(`${t.id}: expected_teams differ from the describe files ${computedTeams}`);
+      continue;
+    }
+    for (const e of t.expected!) {
       if (t.kind === "localization" && e.includes("/")) {
         const hits = csText.filter(([p]) => norm(p).endsWith("/" + norm(e)));
         if (!hits.length) bad.push(`${t.id}: file ${e} not found`);
@@ -340,8 +439,8 @@ function validate(): number {
         bad.push(`${t.id}: ${e} not in describe files or sample code`);
       }
     }
-    if (t.kind === "localization" && t.expected.length === 2 && t.expected[0].includes("/")) {
-      const [file, cls] = t.expected;
+    if (t.kind === "localization" && t.expected!.length === 2 && t.expected![0].includes("/")) {
+      const [file, cls] = t.expected!;
       const [, content] = csText.find(([p]) => norm(p).endsWith("/" + norm(file))) ?? [];
       if (content && !new RegExp(`\\b${cls}\\b`).test(content)) bad.push(`${t.id}: ${cls} is not in ${file}`);
     }
@@ -350,6 +449,28 @@ function validate(): number {
   console.log(`tasks: ${JSON.stringify(counts)}`);
   console.log(bad.length ? `PROBLEMS:\n${bad.join("\n")}` : "all expected strings found");
   return bad.length ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ selftest
+function selftest(): number {
+  const t = ALL_TASKS.find((x) => x.id === "S17")!;
+  const good = `If LedgerService goes down, **8** applications and 3 teams are affected.
+Apps: PaymentGateway, RefundService, InvoiceWorker, PaymentsApi, ReturnsApi, CheckoutApi, WebShop, MobileBff.
+Teams: Billing team, Ordering team, Storefront team.`;
+  const extra = good.replace("MobileBff.", "MobileBff, LedgerDb.");
+  const missingCount = good.replace("**8** applications and 3 teams", "applications and teams");
+  const client = good.replace("PaymentsApi,", "PaymentsApiClient,"); // a different name must not count as PaymentsApi
+  const cases: [string, string, boolean][] = [
+    ["correct", good, true], ["one extra app", extra, false], ["missing count", missingCount, false], ["lookalike name", client, false],
+  ];
+  let failed = 0;
+  for (const [name, answer, want] of cases) {
+    const s = scoreExact(t, answer);
+    const ok = s.correct === want;
+    if (!ok) failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: correct=${s.correct} jaccard=${s.jaccard!.toFixed(2)}`);
+  }
+  return failed ? 1 : 0;
 }
 
 // ------------------------------------------------------------------ main
@@ -391,4 +512,5 @@ async function main() {
   console.log(`\nWrote ${out} and ${join(OUT, "summary.md")}`);
 }
 if (args.validate) process.exit(validate());
+if (args.selftest) process.exit(selftest());
 await main();

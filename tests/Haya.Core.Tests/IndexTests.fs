@@ -390,3 +390,68 @@ let ``The example's links`` () =
     Assert.Equal<string list>([ "PaymentService"; "CardGateway" ], via.Via)
     Assert.True(ix.Links |> List.exists (fun l -> l.Kind = Index.Collaborates && l.From = "t:Example.VisaPaymentService"))
     Assert.True(ix.Links |> List.exists (fun l -> l.Kind = Index.Contains && l.To = "t:Example.CardGateway"))
+
+// ---------------------------------------------------------------- impact (blast radius)
+
+let private appOf name owner (collabs: (string * Direction) list) : App =
+    let m = { meta with AppName = name; Owner = owner; System = "Shop" }
+    App.ofDescriptors
+        [ yield Meta m
+          for (target, dir) in collabs ->
+              Collaborator { collaborator target "" dir "Svc" with Relationship = Relationship.Internal } ]
+
+// Web -> Api -> Db; Web2 -> Api and Web2 -> Db; Anon (no owner) -> Db; Db -> Reports is declared upstream on Reports'
+// side (Db depends on nothing there); Reports declares Db as upstream, so Db calls Reports.
+let private impactIndex () =
+    let apps =
+        [ appOf "Web" "Team W" [ "Api", Direction.Downstream ]
+          appOf "Web2" "Team W" [ "Api", Direction.Downstream; "Db", Direction.Downstream ]
+          appOf "Api" "Team A" [ "Db", Direction.Downstream ]
+          appOf "Anon" "" [ "Db", Direction.Downstream ]
+          appOf "Db" "Team D" []
+          appOf "Reports" "Team R" [ "Db", Direction.Upstream ]
+          { appOf "Reports2" "Team R" [] with Collaborators = [ person ] } ]
+    let tg : Index.TypeGraph = { App = "Db"; Nodes = [ tnode "Db::global::Shop.Db.Store" "Store" 1 ]; Edges = [] }
+    Index.ofGraph (Graph.ofApps Detail.Members apps) [ tg ]
+
+let private affected (i: Index.Impact) = i.Affected |> List.map (fun (e, hop) -> e.Name, hop)
+
+[<Fact>]
+let ``Impact follows who depends on the app, hop by hop, each app once`` () =
+    let ix = impactIndex ()
+    let i = (Index.impact ix "app:shop_db").Value
+    // Web2 depends on Db directly and through Api: it stays at hop 1
+    Assert.Equal<(string * int) list>([ "Anon", 1; "Api", 1; "Web2", 1; "Web", 2 ], affected i)
+
+[<Fact>]
+let ``Impact respects the collaborator direction`` () =
+    let ix = impactIndex ()
+    // Reports names Db upstream: Db calls Reports, so Db going down does not affect Reports ...
+    Assert.DoesNotContain("Reports", affected (Index.impact ix "app:shop_db").Value |> List.map fst)
+    // ... but Reports going down affects Db and everything on top of it
+    let r = (Index.impact ix "app:shop_reports").Value
+    Assert.Equal<(string * int) list>([ "Db", 1; "Anon", 2; "Api", 2; "Web2", 2; "Web", 3 ], affected r)
+
+[<Fact>]
+let ``Impact groups the teams by owner, an empty owner under (unknown)`` () =
+    let i = (Index.impact (impactIndex ()) "app:shop_db").Value
+    Assert.Equal<(string * string list) list>(
+        [ "(unknown)", [ "Anon" ]; "Team A", [ "Api" ]; "Team W", [ "Web"; "Web2" ] ], i.Teams)
+    Assert.StartsWith("Db down → 4 apps, 3 teams", Index.renderImpact i)
+
+[<Fact>]
+let ``Impact ignores persons`` () =
+    let ix = impactIndex ()
+    let r = (Index.impact ix "app:shop_reports").Value
+    Assert.DoesNotContain(r.Affected, fun (e, _) -> e.Kind = Index.Person)
+    // a person that calls an app does not make it affected, and an app only a person calls affects nothing
+    Assert.Empty((Index.impact ix "app:shop_reports2").Value.Affected)
+
+[<Fact>]
+let ``Impact resolves a type to its app`` () =
+    let ix = impactIndex ()
+    let id = (ix.Entities |> List.find (fun e -> e.Kind = Index.Type && e.Name = "Store")).Id
+    let viaType = (Index.impact ix id).Value
+    Assert.Equal("Db", viaType.Root.Name.Replace("Store", "Db"))
+    Assert.Equal<(string * int) list>(affected (Index.impact ix "app:shop_db").Value, affected viaType)
+    Assert.True((Index.impact ix "app:nope").IsNone)

@@ -3,6 +3,9 @@
 # Optional: fact (id in sample-data FACTS.md), tags, note.
 # Scoring (run.ts): the answer and every expected string are lower-cased with "\" turned into "/";
 # `all` needs every expected string to appear in the answer, `any` needs one.
+# subtype blast uses `check: exact` with expected_set (app names), expected_teams, expected_counts {apps, teams} and root
+# (the app that goes down; it may be named in the answer). Exact needs every expected app, no other app from the full
+# app list, and both counts stated as numbers; run.ts also records the Jaccard over apps as `jaccard`.
 # Localization expected = [file path relative to the system folder, class]. System expected = app or team names.
 # `bun evals/run.ts --validate` checks every expected string against the sample data and the org-explorer describe files.
 
@@ -315,3 +318,94 @@
     Which apps in the shop are marked as deprecated?
   expected: [ProductImporter, SupplierFeed]
   check: all
+
+# ---------------------------------------------------------------- blast radius (S17-S22, check: exact)
+- id: S17
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If LedgerService goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on LedgerService directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: LedgerService
+  expected_set: [CheckoutApi, InvoiceWorker, MobileBff, PaymentGateway, PaymentsApi, RefundService, ReturnsApi, WebShop]
+  expected_teams: [Billing team, Ordering team, Storefront team]
+  expected_counts: { apps: 8, teams: 3 }
+  check: exact
+
+- id: S18
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If OrderEvents goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on OrderEvents directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: OrderEvents
+  expected_set: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop]
+  expected_teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team]
+  expected_counts: { apps: 10, teams: 6 }
+  check: exact
+
+- id: S19
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If StockLevels goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on StockLevels directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: StockLevels
+  expected_set: [CatalogApi, MobileBff, PickingApp, WebShop]
+  expected_teams: [Catalog team, Storefront team, Warehouse team]
+  expected_counts: { apps: 4, teams: 3 }
+  check: exact
+
+- id: S20
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If PaymentsApi goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on PaymentsApi directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: PaymentsApi
+  expected_set: [CheckoutApi, MobileBff, WebShop]
+  expected_teams: [Ordering team, Storefront team]
+  expected_counts: { apps: 3, teams: 2 }
+  check: exact
+
+- id: S21
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If OrderService goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on OrderService directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: OrderService
+  expected_set: [CheckoutApi, MobileBff, ReturnsApi, WebShop]
+  expected_teams: [Ordering team, Storefront team]
+  expected_counts: { apps: 4, teams: 2 }
+  check: exact
+
+- id: S22
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If StockDb goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
+    An application is affected when it depends on StockDb directly or transitively, including applications that call it, publish to
+    it or consume from it. People are not applications. A team is the team that owns an affected application.
+    List only the affected applications, and the owning teams, and state both counts as numbers.
+  root: StockDb
+  expected_set: [CatalogApi, CheckoutApi, MobileBff, OrderService, PickingApp, ReturnsApi, StockLevels, StockReservation, WebShop]
+  expected_teams: [Catalog team, Ordering team, Storefront team, Warehouse team]
+  expected_counts: { apps: 9, teams: 4 }
+  check: exact

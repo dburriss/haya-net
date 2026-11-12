@@ -9,7 +9,7 @@ tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/
 | Path | What |
 | --- | --- |
 | `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its 114 planted facts. Not edited by the harness. |
-| `tasks.yaml` | 31 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 16 `system` (ownership, impact, routing, `via` chains, derived from `examples/org-explorer/describe/*`). |
+| `tasks.yaml` | 37 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 22 `system` (ownership, impact, routing, `via` chains, and 6 `blast` tasks, derived from `examples/org-explorer/describe/*`). |
 | `arms/<arm>/CLAUDE.md` | The memory file each arm gets. |
 | `run.ts` | The runner (Bun, no dependencies). |
 | `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
@@ -17,12 +17,20 @@ tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/
 Task schema: `id`, `kind`, `target`, `prompt`, `expected` (strings), `check` (`all`|`any`). Case and path separators are
 normalised before matching. Localization tasks expect the file path (relative to the system folder) and the class;
 system tasks expect app, team or class names. Prompts never mention Haya. `bun evals/run.ts --validate` checks that
-every expected string exists in the sample data or describe files.
+every expected string exists in the sample data or describe files, and recomputes each `blast` answer from the describe files.
+`bun evals/run.ts --selftest` unit-checks the `exact` scorer.
+
+`system` tasks with `subtype: blast` (S17-S22: "if <App> goes down, how many apps and teams are affected?") use
+`check: exact`, with `root`, `expected_set` (app names), `expected_teams` and `expected_counts: { apps, teams }`. It passes
+only when the answer mentions every expected app, mentions no other app of the sample org (the root itself is allowed;
+names match on word boundaries, case-insensitively, so `OrderServiceClient` is not `OrderService`) and states both counts
+as numbers ("8 apps", "applications: 8"). The Jaccard over apps is written to `results.jsonl` as `jaccard` (and averaged per
+arm in `summary.md`) as a partial score.
 
 ## Arms
 
 - **baseline**: `CLAUDE.md` is one line. Tools: Read, Grep, Glob.
-- **cli**: baseline text plus a short note on `haya query find|neighbours|get` and the id style. Tools: Read, Grep, Glob and
+- **cli**: baseline text plus a short note on `haya query find|neighbours|get|impact` and the id style. Tools: Read, Grep, Glob and
   `Bash(haya *)`. The index (`.haya/index`) is built before the run and a `haya` wrapper is put on PATH. Any other Bash
   command is denied and counted as a tool error.
 - **static**: the same facts, delivered as files. The runner runs `haya describe -d members -f yaml` per system into
@@ -74,7 +82,7 @@ counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `tools` (c
 
 ## Cost warning
 
-A full run is 31 tasks x 3 arms x 3 repeats = 279 agent sessions. At Sonnet prices expect on the order of tens of USD
+A full run is 37 tasks x 3 arms x 3 repeats = 333 agent sessions. At Sonnet prices expect on the order of tens of USD
 (a session reads 25-70k tokens, mostly cached); `--max-budget` caps each session, not the whole run. Start with the
 smoke test above, then one arm and one repeat, before the full matrix.
 
@@ -91,7 +99,7 @@ repeats the difference between arms is mostly noise.
   graph). Static beating or matching cli says the content helps, not that the CLI does; static is only a fair contrast for
   the architecture layer (system tasks).
 - The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions.
-- `check` is string containment: it can pass an answer that lists extra apps, and fail a correct answer that uses other
+- `check: all|any` is string containment: it can pass an answer that lists extra apps, and fail a correct answer that uses other
   names. Read the `answer` field of failures before trusting a number.
 - Cached tokens dominate; compare `total_tokens` and `cost_usd` together.
 - `evals/sample-data` line numbers in `FACTS.md` are not used by the checks.

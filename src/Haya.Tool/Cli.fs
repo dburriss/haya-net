@@ -155,7 +155,7 @@ type FindArgs =
 type NeighboursArgs =
     | [<MainCommand>] Id of id: string
     | [<CustomCommandLine("--direction")>] Direction of way: string
-    | [<CustomCommandLine("--edges")>] Edges of kinds: string
+    | [<CustomCommandLine("--edges")>] Edges of kinds: string option
     | [<CustomCommandLine("--depth")>] Depth of n: int
     | [<CustomCommandLine("--index")>] IndexDir of dir: string
     | [<CustomCommandLine("--input")>] Input of path: string
@@ -166,7 +166,7 @@ type NeighboursArgs =
             match s with
             | Id _ -> "Entity id from find, e.g. t:Example.CreditCardPaymentUsecase or app:PaymentsApi"
             | Direction _ -> "out | in | both (default: both)"
-            | Edges _ -> "Comma-separated link kinds: contains,references,inherits,dependsOn,collaborates (default: all)"
+            | Edges _ -> "Comma-separated link kinds: contains,references,inherits,dependsOn,collaborates (bare --edges or omitted: all)"
             | Depth _ -> "1 or 2 hops (default: 1)"
             | IndexDir _ -> QueryText.index
             | Input _ -> QueryText.input
@@ -190,16 +190,33 @@ type GetArgs =
             | Refresh -> QueryText.refresh
             | Json -> QueryText.json
 
+type ImpactArgs =
+    | [<MainCommand>] Id of id: string
+    | [<CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--input")>] Input of path: string
+    | Refresh
+    | Json
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | Id _ -> "App, system or type id from find"
+            | IndexDir _ -> QueryText.index
+            | Input _ -> QueryText.input
+            | Refresh -> QueryText.refresh
+            | Json -> QueryText.json
+
 type QueryArgs =
     | [<CliPrefix(CliPrefix.None)>] Find of ParseResults<FindArgs>
     | [<CliPrefix(CliPrefix.None)>] Neighbours of ParseResults<NeighboursArgs>
     | [<CliPrefix(CliPrefix.None)>] Get of ParseResults<GetArgs>
+    | [<CliPrefix(CliPrefix.None)>] Impact of ParseResults<ImpactArgs>
     interface IArgParserTemplate with
         member s.Usage =
             match s with
             | Find _ -> "Ranked search of systems, apps and types: find <terms...> [--kind k] [--system s] [--owner o]"
             | Neighbours _ -> "Links around an entity as a tree: neighbours <id> [--direction out|in|both] [--edges kinds] [--depth 1|2]"
             | Get _ -> "Details of one entity: get <id> [--full]"
+            | Impact _ -> "Apps and teams affected if an app goes down: impact <id>"
 
 type ConfigArgs =
     | [<MainCommand>] Words of words: string list
@@ -233,7 +250,7 @@ type CliArguments =
             | Datadog _ -> "Generate Datadog Software Catalog entities"
             | Diagram _ -> "Generate diagram files"
             | Index _ -> "Build the code and architecture index that `query` reads (default .haya/index)"
-            | Query _ -> "Ask the index: find <terms>, neighbours <id>, get <id>. Compact text for coding agents, --json for tools"
+            | Query _ -> "Ask the index: find <terms>, neighbours <id>, get <id>, impact <id>. Compact text for coding agents, --json for tools"
 
 module Cli =
     open Haya.Core.Analysis
@@ -567,7 +584,7 @@ module Cli =
                     | None -> Index.Both
                     | Some w -> Index.Way.tryParse w |> Option.defaultWith (fun () -> pr.Raise $"Unknown --direction '{w}'. Use out | in | both")
                 let kinds =
-                    match pr.TryGetResult NeighboursArgs.Edges with
+                    match pr.TryGetResult NeighboursArgs.Edges |> Option.flatten with
                     | None -> [ Index.Contains; Index.References; Index.Inherits; Index.DependsOn; Index.Collaborates ]
                     | Some es ->
                         es.Split([| ','; ' ' |], StringSplitOptions.RemoveEmptyEntries)
@@ -593,5 +610,13 @@ module Cli =
                         | Some e ->
                             let links = Index.links store.Index id
                             if json then Ok (0, Index.getJson e links full) else textOut store (Index.renderGet e links full)))
-            | None -> qr.Raise "Usage: haya query find <terms...> | neighbours <id> | get <id>"
+            | Some (QueryArgs.Impact pr) ->
+                let id = positional (pr.GetResults ImpactArgs.Id) "An entity id is" |> List.head
+                let json = pr.Contains ImpactArgs.Json
+                Some (fun () ->
+                    withStore (indexDirOf cfg (pr.TryGetResult ImpactArgs.IndexDir)) (pr.Contains ImpactArgs.Refresh) (pr.GetResults ImpactArgs.Input) cfg (fun store ->
+                        match Index.impact store.Index id with
+                        | None -> unknownEntity store id
+                        | Some i -> if json then Ok (0, Index.impactJson i) else textOut store (Index.renderImpact i)))
+            | None -> qr.Raise "Usage: haya query find <terms...> | neighbours <id> | get <id> | impact <id>"
         else None

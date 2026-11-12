@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Experimental: `haya index <sln>...` writes a persisted index of the solutions to `.haya/index/` (the describe model, the type graph and one text document per entity), and `haya query find|neighbours|get` answers questions from it in compact text (`--json` for tools). Search is Ferret's lexical mode over the documents. .NET only for now. The index is a snapshot: queries use it until `--refresh`. See ADR021.
+- Experimental: `haya index <sln>...` writes a persisted index of the solutions to `.haya/index/` (the describe model, the type graph and one text document per entity), and `haya query find|neighbours|get|impact` answers questions (`impact` is the blast radius: the apps and teams affected if an app goes down) from it in compact text (`--json` for tools). Search is Ferret's lexical mode over the documents. .NET only for now. The index is a snapshot: queries use it until `--refresh`. See ADR021. `neighbours --edges` with no value now means all link kinds.
 
 ## [0.1.0] - 2026-11-12
 
