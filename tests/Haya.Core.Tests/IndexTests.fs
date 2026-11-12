@@ -455,3 +455,56 @@ let ``Impact resolves a type to its app`` () =
     Assert.Equal("Db", viaType.Root.Name.Replace("Store", "Db"))
     Assert.Equal<(string * int) list>(affected (Index.impact ix "app:shop_db").Value, affected viaType)
     Assert.True((Index.impact ix "app:nope").IsNone)
+
+// ---------------------------------------------------------------- impact through events
+
+// Pub publishes to Bus (a queue); Sub1 and Sub2 consume from it; Ui calls Sub1; Caller calls Pub; Other publishes to a
+// different queue Bus2 that nobody else uses.
+let private eventsIndex () =
+    let app name kind (collabs: (string * string) list) : App =
+        let m = { meta with AppName = name; Owner = name + " team"; System = "Shop"; Kind = kind }
+        App.ofDescriptors
+            [ yield Meta m
+              for (target, what) in collabs ->
+                  Collaborator { collaborator target "" Direction.Downstream "Svc" with DataDescription = what; Relationship = Relationship.Internal } ]
+    let apps =
+        [ app "Bus" AppKind.Queue []
+          app "Bus2" AppKind.Queue []
+          app "Pub" AppKind.Api [ "Bus", "Publish OrderPlaced" ]
+          app "Sub1" AppKind.Worker [ "Bus", "Consume orders" ]
+          app "Sub2" AppKind.Worker [ "Bus", "Reads the stream" ]
+          app "Ui" AppKind.Api [ "Sub1", "Calls" ]
+          app "Caller" AppKind.Api [ "Pub", "Calls" ]
+          app "Other" AppKind.Api [ "Bus2", "Emits changes" ] ]
+    Index.ofGraph (Graph.ofApps Detail.Members apps) []
+
+let private names (i: Index.Impact) = i.Affected |> List.map (fun (e, hop) -> e.Name, hop)
+
+[<Fact>]
+let ``Publish verbs are recognised, anything else is a consumer`` () =
+    for t in [ "Publish OrderPlaced"; "publishes events"; "Produces orders"; "Emit changes"; "Announce price"; "Send events"; "Write to topic X" ] do
+        Assert.True(Index.isPublish t, t)
+    for t in [ "Consume orders"; "Product changes"; "Reads the stream"; "" ] do
+        Assert.False(Index.isPublish t, t)
+
+[<Fact>]
+let ``Impact without events ignores who consumes what a producer publishes`` () =
+    let ix = eventsIndex ()
+    Assert.Equal<(string * int) list>([ "Caller", 1 ], names (Index.impact ix "app:shop_pub").Value)
+
+[<Fact>]
+let ``Impact through events adds the consumers of a queue the producer publishes to, and what depends on them`` () =
+    let ix = eventsIndex ()
+    let i = (Index.impactWith { ThroughEvents = true } ix "app:shop_pub").Value
+    Assert.Equal<(string * int) list>([ "Caller", 1; "Sub1", 1; "Sub2", 1; "Ui", 2 ], names i)
+    // a consumer is not a producer: nothing flows back to the producer or to the other consumer
+    let s = (Index.impactWith { ThroughEvents = true } ix "app:shop_sub1").Value
+    Assert.Equal<(string * int) list>([ "Ui", 1 ], names s)
+
+[<Fact>]
+let ``Impact through events follows a producer reached part way along the walk`` () =
+    let ix = eventsIndex ()
+    // Other publishes to Bus2, which has no consumer: nothing extra. Bus going down is the plain dependency reading.
+    Assert.Empty((Index.impactWith { ThroughEvents = true } ix "app:shop_other").Value.Affected)
+    let b = (Index.impactWith { ThroughEvents = true } ix "app:shop_bus").Value
+    Assert.Equal<string list>([ "Pub"; "Sub1"; "Sub2"; "Caller"; "Ui" ] |> List.sort, names b |> List.map fst |> List.sort)

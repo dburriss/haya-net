@@ -9,7 +9,8 @@ tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/
 | Path | What |
 | --- | --- |
 | `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its 114 planted facts. Not edited by the harness. |
-| `tasks.yaml` | 37 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 22 `system` (ownership, impact, routing, `via` chains, and 6 `blast` tasks, derived from `examples/org-explorer/describe/*`). |
+| `tasks.yaml` | 41 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 26 `system` (ownership, impact, routing, `via` chains, 6 `blast` and 4 `blast-events` tasks, derived from `examples/org-explorer/describe/*`). |
+| `blast-check.ts` | Independent computation of the blast radius from the describe files (no Haya code); `--validate` cross-checks every blast task with it. Run it directly to print both readings for every app. |
 | `arms/<arm>/CLAUDE.md` | The memory file each arm gets. |
 | `run.ts` | The runner (Bun, no dependencies). |
 | `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
@@ -20,12 +21,29 @@ system tasks expect app, team or class names. Prompts never mention Haya. `bun e
 every expected string exists in the sample data or describe files, and recomputes each `blast` answer from the describe files.
 `bun evals/run.ts --selftest` unit-checks the `exact` scorer.
 
-`system` tasks with `subtype: blast` (S17-S22: "if <App> goes down, how many apps and teams are affected?") use
-`check: exact`, with `root`, `expected_set` (app names), `expected_teams` and `expected_counts: { apps, teams }`. It passes
-only when the answer mentions every expected app, mentions no other app of the sample org (the root itself is allowed;
-names match on word boundaries, case-insensitively, so `OrderServiceClient` is not `OrderService`) and states both counts
-as numbers ("8 apps", "applications: 8"). The Jaccard over apps is written to `results.jsonl` as `jaccard` (and averaged per
-arm in `summary.md`) as a partial score.
+`system` tasks with `subtype: blast` or `blast-events` ask "if <App> goes down, how many apps and teams are affected?" and use
+`check: exact`, with `root`, `expected_set` (app names), `expected_teams` and `expected_counts: { apps, teams }`. Two readings:
+
+- `blast` (S17-S22), the dependency reading: an app is affected if it depends on the root directly or through other apps (calls
+  it, publishes to it or reads from it). An app that only consumes events the root publishes does not count.
+- `blast-events` (S23-S26), the event-chain reading: also count the apps that consume events or messages the root (or any
+  affected app) publishes, and what depends on them. Only roots whose answer differs from the dependency reading are here
+  (OrderService, and the apps that depend on it: OrdersDb, StockDb, StockReservation). The expected sets come from
+  `haya query impact --through-events` and are cross-checked by `blast-check.ts` (publish or consume is a text heuristic on the
+  collaborator's data description, see ADR021).
+
+Every blast prompt tells the agent not to list the root and to finish with exactly one line:
+`ANSWER: apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`. Only that line (the last
+one starting with `ANSWER:`) is scored; the prose is ignored. Correct means the apps equal the expected set and the teams equal the
+expected teams (case-insensitive, trimmed), and both counts equal the expected counts and the sizes of the listed sets. The root in
+the list is an extra, so it fails. A missing or malformed line is incorrect with Jaccard 0. The Jaccard over apps goes to
+`results.jsonl` as `jaccard` (averaged per arm in `summary.md`).
+
+`bun evals/run.ts --rescore <results dir> [--out <dir>]` recomputes `correct` and `jaccard` of the blast rows of an existing run with
+the current scorer and rewrites `results.jsonl` and `summary.md` (in place, or into `--out`; copy a run first if you want to keep
+the original). It prints the blast exact rate per arm before and after. Answers from before the `ANSWER:` line existed are
+scored by a heuristic (app names from the bullet or numbered items under the first "affected" heading, before any "teams" heading;
+the root is ignored; counts are looked for in the prose) and get `rescored_heuristic: true`; treat those numbers as approximate.
 
 ## Arms
 
@@ -62,7 +80,7 @@ bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-
 ```
 
 Flags: `--tasks <ids|all>`, `--arms`, `--repeats` (3), `--model` (`claude-sonnet-5-5`), `--out`, `--max-budget <usd>` (per run,
-default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--keep`, `--dry-run`, `--validate`.
+default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--keep`, `--dry-run`, `--validate`, `--selftest`, `--rescore <dir>`.
 
 The index (about 30 s) and the `architecture/` files are built once per session, outside any timed run.
 
@@ -91,7 +109,7 @@ counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `tools` (c
 
 ## Cost warning
 
-A full run is 37 tasks x 3 arms x 3 repeats = 333 agent sessions. At Sonnet prices expect on the order of tens of USD
+A full run is 41 tasks x 3 arms x 3 repeats = 369 agent sessions. At Sonnet prices expect on the order of tens of USD
 (a session reads 25-70k tokens, mostly cached); `--max-budget` caps each session, not the whole run. Start with the
 smoke test above, then one arm and one repeat, before the full matrix.
 
@@ -109,6 +127,6 @@ repeats the difference between arms is mostly noise.
   the architecture layer (system tasks).
 - The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions.
 - `check: all|any` is string containment: it can pass an answer that lists extra apps, and fail a correct answer that uses other
-  names. Read the `answer` field of failures before trusting a number.
+  names. Read the `answer` field of failures before trusting a number. `check: exact` scores only the `ANSWER:` line.
 - Cached tokens dominate; compare `total_tokens` and `cost_usd` together.
 - `evals/sample-data` line numbers in `FACTS.md` are not used by the checks.

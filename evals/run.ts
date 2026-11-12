@@ -2,6 +2,7 @@
 // Eval runner: does a coding agent answer code and architecture questions better or cheaper with `haya query`?
 // See evals/README.md. No dependencies beyond Bun and the `claude` CLI.
 import { stripHayaDir } from "./strip-haya.ts";
+import { blast, loadOrg } from "./blast-check.ts";
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync,
 } from "node:fs";
@@ -38,7 +39,10 @@ if (args.help) {
   --keep                   keep the temp work dirs
   --dry-run                print the commands, run nothing
   --validate               check every expected string against the sample data and describe files, then exit
-  --selftest               unit-check the exact scorer on hand-written answers, then exit`);
+  --selftest               unit-check the exact scorer on hand-written answers, then exit
+  --rescore <results dir>  recompute correct/jaccard of the blast tasks in <dir>/results.jsonl with the current scorer and
+                           rewrite summary.md (in place, or into --out). Answers without an ANSWER: line use a heuristic
+                           and get rescored_heuristic: true`);
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
@@ -79,9 +83,45 @@ function allAppNames(): string[] {
 let appNames: string[] | undefined;
 const APPS = () => (appNames ??= allAppNames());
 
+type Score = { correct: boolean; jaccard: number | null; heuristic?: boolean };
+
+// The strict final line of a blast answer: `ANSWER: apps=A, B | teams=T, U | counts=2,2` (the last line starting with ANSWER:).
+type Parsed = { apps: string[]; teams: string[]; counts: [number, number] };
+const splitList = (s: string) => s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+function parseAnswerLine(answer: string): Parsed | null {
+  const lines = answer.split("\n").map((l) => l.trim().replace(/^[\s*_`>]+|[\s*_`]+$/g, "")).filter((l) => /^ANSWER:/i.test(l));
+  const line = lines[lines.length - 1];
+  if (!line) return null;
+  const m = /^ANSWER:\s*apps=(.*?)\s*\|\s*teams=(.*?)\s*\|\s*counts=\s*(\d+)\s*,\s*(\d+)\s*$/i.exec(line);
+  if (!m) return null;
+  return { apps: splitList(m[1]), teams: splitList(m[2]), counts: [Number(m[3]), Number(m[4])] };
+}
+
+const jaccardOf = (exp: Set<string>, got: Set<string>) => {
+  const inter = [...exp].filter((e) => got.has(e)).length;
+  const union = new Set([...exp, ...got]).size;
+  return union === 0 ? 1 : inter / union;
+};
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+
+// Exact set equality on apps and on teams, counts equal to the expected counts and to the listed set sizes. The root app in
+// the list is an extra. Prose is ignored: only the ANSWER: line counts. Missing or malformed line: incorrect, jaccard 0.
+function scoreExact(task: Task, answer: string): Score {
+  const p = parseAnswerLine(answer);
+  if (!p) return { correct: false, jaccard: 0 };
+  const expected = task.expected_set ?? [];
+  const exp = new Set(expected.map((e) => e.trim().toLowerCase()));
+  const got = new Set(p.apps);
+  const expTeams = new Set((task.expected_teams ?? []).map((e) => e.trim().toLowerCase()));
+  const c = task.expected_counts ?? { apps: expected.length, teams: expTeams.size };
+  const countsOk = p.counts[0] === c.apps && p.counts[1] === c.teams && p.counts[0] === got.size && p.counts[1] === new Set(p.teams).size;
+  return { correct: sameSet(exp, got) && sameSet(expTeams, new Set(p.teams)) && countsOk, jaccard: jaccardOf(exp, got) };
+}
+
+// ---- rescoring of answers from before the ANSWER: line existed (heuristic, `rescored_heuristic: true`)
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // An app name on word boundaries, case-insensitive: `OrderServiceClient` is not `OrderService`.
-const mentions = (answer: string, name: string) => new RegExp(`(?<![A-Za-z0-9_])${escapeRe(name)}(?![A-Za-z0-9_])`, "i").test(answer);
+const mentionsApp = (text: string, name: string) => new RegExp(`(?<![A-Za-z0-9_])${escapeRe(name)}(?![A-Za-z0-9_])`, "i").test(text);
 // "8 apps", "8 unique applications", "applications: 8", "apps affected = 8", with markdown emphasis ignored.
 function statesCount(answer: string, n: number, noun: string): boolean {
   const a = answer.replace(/[*_`]/g, "");
@@ -90,21 +130,41 @@ function statesCount(answer: string, n: number, noun: string): boolean {
   const before = new RegExp(`\\b${noun}\\b[^\\n\\d]{0,40}?[:=\\u2192-]+\\s*${n}(?![\\d.])`, "i");
   return after.test(a) || before.test(a);
 }
-
-type Score = { correct: boolean; jaccard: number | null };
-function scoreExact(task: Task, answer: string): Score {
-  const expected = task.expected_set ?? [];
-  const root = task.root ?? "";
-  const mentioned = APPS().filter((n) => mentions(answer, n) && n.toLowerCase() !== root.toLowerCase());
-  const exp = new Set(expected.map((e) => e.toLowerCase()));
-  const got = new Set(mentioned.map((e) => e.toLowerCase()));
-  const inter = [...exp].filter((e) => got.has(e)).length;
-  const union = new Set([...exp, ...got]).size;
-  const jaccard = union === 0 ? 1 : inter / union;
-  const setOk = inter === exp.size && got.size === exp.size;
-  const c = task.expected_counts ?? { apps: expected.length, teams: (task.expected_teams ?? []).length };
+// App names of the bullet or numbered items under the first "affected" heading or list line, before any "teams" heading.
+// Per item the part before a dash or colon (the name, not the explanation) when it names an app.
+function heuristicApps(answer: string): Set<string> {
+  const isItem = (l: string) => /^\s*(?:[-*\u2022]|\d+[.)])\s+/.test(l);
+  const lines = answer.split("\n");
+  const isTeams = (l: string) => !isItem(l) && /^\s*(?:#+\s*|\*\*|\|)?\s*(?:affected |owning |impacted |the )?teams?\b[^.]{0,40}$/i.test(l);
+  let start = lines.findIndex((l) => !isItem(l) && /affected/i.test(l));
+  if (start < 0) start = lines.findIndex(isItem) - 1;
+  const found = new Set<string>();
+  const names = (text: string) => APPS().filter((n) => mentionsApp(text, n));
+  let items = 0;
+  for (let i = start + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (isTeams(l)) break;
+    if (!isItem(l)) continue;
+    items++;
+    const body = l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, "").replace(/[*_`]/g, "");
+    const lead = body.split(/\s[\u2014\u2013-]\s|\s*\(|:\s/)[0];
+    const inLead = names(lead);
+    for (const n of inLead.length ? inLead : names(body).slice(0, 1)) found.add(n.toLowerCase());
+  }
+  if (items === 0) { // no list: every app named before the teams heading
+    const end = lines.findIndex((l) => /^\s*(?:#+\s*|\*\*)?teams?\b/i.test(l));
+    for (const n of names(lines.slice(0, end < 0 ? lines.length : end).join("\n"))) found.add(n.toLowerCase());
+  }
+  return found;
+}
+function scoreExactHeuristic(task: Task, answer: string): Score {
+  const exp = new Set((task.expected_set ?? []).map((e) => e.toLowerCase()));
+  const root = (task.root ?? "").toLowerCase();
+  const got = heuristicApps(answer);
+  got.delete(root); // old answers mention the root in prose; the heuristic does not hold that against them
+  const c = task.expected_counts ?? { apps: exp.size, teams: (task.expected_teams ?? []).length };
   const countsOk = statesCount(answer, c.apps, "(?:applications?|apps?)") && statesCount(answer, c.teams, "teams?");
-  return { correct: setOk && countsOk, jaccard };
+  return { correct: sameSet(exp, got) && countsOk, jaccard: jaccardOf(exp, got), heuristic: true };
 }
 
 function score(task: Task, answer: string): Score {
@@ -233,7 +293,7 @@ type Row = {
   task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; jaccard: number | null; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
-  tool_calls: number; tool_errors: number; haya_calls: number; tools: Record<string, number>; stop_reason?: string; error?: string;
+  tool_calls: number; tool_errors: number; haya_calls: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
 };
 
 async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
@@ -303,9 +363,14 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 const f = (n: number, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : "-");
 const pct = (n: number) => (Number.isFinite(n) ? `${(n * 100).toFixed(0)}%` : "-");
 
-function summarise(rows: Row[]): string {
+type Ctx = { model: string; repeats: number; arms: string[]; tasks: Task[]; note?: string };
+const RUN_CTX = (): Ctx => ({ model: MODEL, repeats: REPEATS, arms: ARMS, tasks: TASKS });
+
+function summarise(rows: Row[], ctx: Ctx = RUN_CTX()): string {
+  const { arms: ARMS, tasks: TASKS } = ctx;
   const lines: string[] = [];
-  lines.push(`# Eval summary`, "", `Model \`${MODEL}\`, ${rows.length} runs, ${REPEATS} repeat(s). Generated ${new Date().toISOString()}.`, "");
+  lines.push(`# Eval summary`, "", `Model \`${ctx.model}\`, ${rows.length} runs, ${ctx.repeats} repeat(s). Generated ${new Date().toISOString()}.`, "");
+  if (ctx.note) lines.push(ctx.note, "");
   const arms = ARMS.filter((a) => rows.some((r) => r.arm === a));
   const stats = (rs: Row[]) => ({
     n: rs.length,
@@ -330,7 +395,7 @@ function summarise(rows: Row[]): string {
     table[`${arm}/${kind}`] = s;
     lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.secs, 1)} |`);
   }
-  const subtypes = ["ownership", "impact", "routing", "via", "blast"].filter((st) => TASKS.some((t) => t.subtype === st));
+  const subtypes = ["ownership", "impact", "routing", "via", "blast", "blast-events"].filter((st) => TASKS.some((t) => t.subtype === st));
   if (subtypes.length) {
     const subOf = new Map(TASKS.map((t) => [t.id, t.subtype]));
     lines.push("", "## Accuracy per system-task subtype", "",
@@ -357,7 +422,7 @@ function summarise(rows: Row[]): string {
 
   const blast = rows.filter((r) => r.jaccard != null);
   if (blast.length) {
-    lines.push("", "## Blast radius (check: exact)", "", "| arm | runs | exact | mean Jaccard (apps) |", "| --- | ---: | ---: | ---: |");
+    lines.push("", "## Blast radius (check: exact, the ANSWER: line only)", "", "| arm | runs | exact | mean Jaccard (apps) |", "| --- | ---: | ---: | ---: |");
     for (const arm of arms) {
       const rs = blast.filter((r) => r.arm === arm);
       if (rs.length) lines.push(`| ${arm} | ${rs.length} | ${pct(mean(rs.map((r) => (r.correct ? 1 : 0))))} | ${f(mean(rs.map((r) => r.jaccard!)), 2)} |`);
@@ -403,28 +468,8 @@ function validate(): number {
   walk(SAMPLE);
   const csText = sampleFiles.filter((p) => p.endsWith(".cs")).map((p) => [p, readFileSync(p, "utf8")] as const);
   const apps = new Set(APPS());
-  const owners = new Set<string>();
-  const dependents = new Map<string, Set<string>>();
-  const add = (caller: string, callee: string) => { if (!dependents.has(callee)) dependents.set(callee, new Set()); dependents.get(callee)!.add(caller); };
-  for (const f of readdirSync(join(ROOT, "examples/org-explorer/describe"))) {
-    const text = readFileSync(join(ROOT, "examples/org-explorer/describe", f), "utf8");
-    const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
-    for (const a of doc.apps ?? []) {
-      const n = a.meta?.appName;
-      if (!n) continue;
-      owners.add(a.meta.owner);
-      for (const c of a.collaborators ?? []) {
-        if (!c.appName || c.kind === "Person") continue;
-        if (c.direction === "Upstream") add(c.appName, n); else add(n, c.appName);
-      }
-    }
-  }
-  const ownerOf = new Map<string, string>();
-  for (const f of readdirSync(join(ROOT, "examples/org-explorer/describe"))) {
-    const text = readFileSync(join(ROOT, "examples/org-explorer/describe", f), "utf8");
-    const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
-    for (const a of doc.apps ?? []) if (a.meta?.appName) ownerOf.set(a.meta.appName, a.meta.owner);
-  }
+  const org = loadOrg();
+  const owners = new Set(org.owner.values());
   for (const t of ALL_TASKS) {
     if (t.check === "exact") {
       // independent recomputation of the blast radius from the describe files
@@ -432,16 +477,13 @@ function validate(): number {
       for (const n of [...set, t.root ?? ""]) if (!apps.has(n)) bad.push(`${t.id}: ${n} is not an app`);
       for (const o of teams) if (!owners.has(o)) bad.push(`${t.id}: ${o} is not a team`);
       if (t.expected_counts?.apps !== set.length || t.expected_counts?.teams !== teams.length) bad.push(`${t.id}: expected_counts disagree with the sets`);
-      const seen = new Set<string>(); let frontier = [t.root!];
-      while (frontier.length) {
-        const next: string[] = [];
-        for (const x of frontier) for (const d of dependents.get(x) ?? []) if (d !== t.root && !seen.has(d)) { seen.add(d); next.push(d); }
-        frontier = next;
-      }
-      const computed = [...seen].sort(), declared = [...set].sort();
-      if (computed.join() !== declared.join()) bad.push(`${t.id}: expected_set ${declared} differs from the describe files ${computed}`);
-      const computedTeams = [...new Set([...seen].map((a) => ownerOf.get(a) ?? "(unknown)"))].sort();
-      if (computedTeams.join() !== [...teams].sort().join()) bad.push(`${t.id}: expected_teams differ from the describe files ${computedTeams}`);
+      // independent computation (blast-check.ts): the reading is the subtype, the answer must differ for blast-events
+      const mode = t.subtype === "blast-events";
+      const got = blast(org, t.root!, { throughEvents: mode });
+      if (got.apps.join() !== [...set].sort().join()) bad.push(`${t.id}: expected_set ${[...set].sort()} differs from blast-check ${got.apps}`);
+      if (got.teams.join() !== [...teams].sort().join()) bad.push(`${t.id}: expected_teams ${[...teams].sort()} differ from blast-check ${got.teams}`);
+      if (mode && blast(org, t.root!, { throughEvents: false }).apps.join() === got.apps.join()) bad.push(`${t.id}: blast-events answer equals the dependency reading`);
+      if (!t.prompt.includes("ANSWER: apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>")) bad.push(`${t.id}: prompt lacks the ANSWER line instruction`);
       continue;
     }
     for (const e of t.expected!) {
@@ -470,14 +512,22 @@ function validate(): number {
 // ------------------------------------------------------------------ selftest
 function selftest(): number {
   const t = ALL_TASKS.find((x) => x.id === "S17")!;
-  const good = `If LedgerService goes down, **8** applications and 3 teams are affected.
-Apps: PaymentGateway, RefundService, InvoiceWorker, PaymentsApi, ReturnsApi, CheckoutApi, WebShop, MobileBff.
-Teams: Billing team, Ordering team, Storefront team.`;
-  const extra = good.replace("MobileBff.", "MobileBff, LedgerDb.");
-  const missingCount = good.replace("**8** applications and 3 teams", "applications and teams");
-  const client = good.replace("PaymentsApi,", "PaymentsApiClient,"); // a different name must not count as PaymentsApi
+  const line = "ANSWER: apps=PaymentGateway, RefundService, InvoiceWorker, PaymentsApi, ReturnsApi, CheckoutApi, WebShop, MobileBff | teams=Billing team, Ordering team, Storefront team | counts=8,3";
+  const prose = "If LedgerService goes down, 8 applications and 3 teams are affected. LedgerDb is also absent, so I did not count it, and OrderService only reads from the same queue.\n\n";
   const cases: [string, string, boolean][] = [
-    ["correct", good, true], ["one extra app", extra, false], ["missing count", missingCount, false], ["lookalike name", client, false],
+    ["correct", `${prose}${line}`, true],
+    ["correct, markdown around the line and lower case names", `${prose}**${line.toLowerCase().replace("answer", "ANSWER")}**`, true],
+    ["extra app in the line", `${prose}${line.replace("MobileBff |", "MobileBff, LedgerDb |").replace("counts=8,3", "counts=9,3")}`, false],
+    ["extra app mentioned only in prose", `${prose}OrderService and EventCollector are not affected.\n${line}`, true],
+    ["root listed in the line", `${prose}${line.replace("MobileBff |", "MobileBff, LedgerService |").replace("counts=8,3", "counts=9,3")}`, false],
+    ["missing app", `${prose}${line.replace(" MobileBff", "").replace("counts=8,3", "counts=7,3")}`, false],
+    ["missing line", prose + "Apps: PaymentGateway, RefundService, InvoiceWorker, PaymentsApi, ReturnsApi, CheckoutApi, WebShop, MobileBff.", false],
+    ["malformed line", `${prose}ANSWER: 8 apps, 3 teams`, false],
+    ["counts disagree with the list", `${prose}${line.replace("counts=8,3", "counts=7,3")}`, false],
+    ["counts disagree with the expected", `${prose}${line.replace("PaymentsApi, ", "").replace("counts=8,3", "counts=7,3")}`, false],
+    ["wrong team", `${prose}${line.replace("Storefront team", "Shipping team")}`, false],
+    ["lookalike name", `${prose}${line.replace("PaymentsApi,", "PaymentsApiClient,")}`, false],
+    ["last ANSWER line wins", `ANSWER: apps=X | teams=Y | counts=1,1\n${prose}${line}`, true],
   ];
   let failed = 0;
   for (const [name, answer, want] of cases) {
@@ -486,7 +536,54 @@ Teams: Billing team, Ordering team, Storefront team.`;
     if (!ok) failed++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name}: correct=${s.correct} jaccard=${s.jaccard!.toFixed(2)}`);
   }
+  const miss = scoreExact(t, "no line");
+  if (miss.jaccard !== 0) { failed++; console.log("FAIL missing line must have jaccard 0"); }
+  // the heuristic for old answers: list items under the "affected" heading, nothing from the teams section or the prose
+  const old = `**LedgerService down: 8 applications and 3 teams affected**\n\nAffected applications:\n- PaymentGateway \u2014 calls LedgerService\n- RefundService\n- InvoiceWorker\n- PaymentsApi\n- ReturnsApi\n- CheckoutApi\n- WebShop\n- MobileBff\n\nTeams:\n- Billing team (PaymentGateway)\n- Ordering team\n- Storefront team\n\nOrderService is not affected.`;
+  const h = scoreExactHeuristic(t, old);
+  const hok = h.correct && h.heuristic === true;
+  if (!hok) failed++;
+  console.log(`${hok ? "ok  " : "FAIL"} heuristic on an old list answer: correct=${h.correct}`);
   return failed ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ rescore
+// Recompute `correct` and `jaccard` of the exact (blast) rows of an existing run with the current scorer and rewrite
+// summary.md. An answer with an ANSWER: line is scored strictly; one without is scored by the heuristic (list items under the
+// "affected" heading) and flagged `rescored_heuristic: true`. Writes into --out when given, else in place.
+function rescore(dir: string): number {
+  const src = resolve(dir);
+  const rows: Row[] = readFileSync(join(src, "results.jsonl"), "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const byId = new Map(ALL_TASKS.map((t) => [t.id, t]));
+  const exactRate = (rs: Row[]) => (rs.length ? rs.filter((r) => r.correct).length / rs.length : NaN);
+  const blastRows = (rs: Row[]) => rs.filter((r) => byId.get(r.task)?.check === "exact");
+  const before = rows.map((r) => ({ ...r }));
+  let heuristic = 0, strict = 0;
+  for (const r of rows) {
+    const t = byId.get(r.task);
+    if (t?.check !== "exact") continue;
+    const sc = parseAnswerLine(r.answer) ? scoreExact(t, r.answer) : scoreExactHeuristic(t, r.answer);
+    r.correct = !r.is_error && sc.correct;
+    r.jaccard = sc.jaccard;
+    if (sc.heuristic) { r.rescored_heuristic = true; heuristic++; } else { delete r.rescored_heuristic; strict++; }
+  }
+  const out = resolve(String(args.out ?? src));
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "results.jsonl"), rows.map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const arms = ["bare", "baseline", "cli", "static"].filter((a) => rows.some((r) => r.arm === a));
+  const ctx: Ctx = {
+    model: rows[0]?.model ?? MODEL, repeats: Math.max(1, ...rows.map((r) => r.repeat)), arms,
+    tasks: ALL_TASKS.filter((t) => rows.some((r) => r.task === t.id)),
+    note: `Rescored from \`${src}\`: blast rows use the ANSWER: line when present (${strict}), else a heuristic over the list items under the "affected" heading (${heuristic}, \`rescored_heuristic: true\`).`,
+  };
+  writeFileSync(join(out, "summary.md"), summarise(rows, ctx));
+  console.log(`rescored ${strict + heuristic} blast row(s): ${strict} strict, ${heuristic} heuristic -> ${out}`);
+  console.log("blast exact per arm (before -> after):");
+  for (const arm of arms) {
+    const b = blastRows(before.filter((r) => r.arm === arm)), a = blastRows(rows.filter((r) => r.arm === arm));
+    if (a.length) console.log(`  ${arm}: ${pct(exactRate(b))} (${b.filter((r) => r.correct).length}/${b.length}) -> ${pct(exactRate(a))} (${a.filter((r) => r.correct).length}/${a.length})`);
+  }
+  return 0;
 }
 
 // ------------------------------------------------------------------ main
@@ -527,6 +624,7 @@ async function main() {
   writeFileSync(join(OUT, "summary.md"), summarise(rows));
   console.log(`\nWrote ${out} and ${join(OUT, "summary.md")}`);
 }
+if (typeof args.rescore === "string") process.exit(rescore(args.rescore));
 if (args.validate) process.exit(validate());
 if (args.selftest) process.exit(selftest());
 await main();

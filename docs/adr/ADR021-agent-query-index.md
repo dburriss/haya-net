@@ -85,6 +85,13 @@ enough to be worth reading.
   not to the model.
 - **Annotated records are not found today.** `Roslyn.findClassesWithAttribute` only matches classes, so a `record`
   carrying `[Responsibility]` or `[Collaborator]` is not an entity. This is a known gap in the analyser, not in the index.
+- **No publish or consume direction.** A `Collaborator` records who is on the other end and whether that app is upstream
+  or downstream, not whether the interaction is publishing, consuming or calling. `haya query impact --through-events`
+  (events as a dependency of consumers on the producer) therefore reads the collaborator's data description: a publish
+  verb (publish, produce, emit, announce, send event, write to topic) on a collaboration with a `Queue` app means producer,
+  anything else means consumer. It is a text heuristic (`Index.isPublish`) and will be wrong for a description that does
+  not use those words. A future `Interaction = Publishes | Consumes | Calls` field on `Collaborator` would replace it; until
+  then the default `impact` stays the plain inbound dependency graph, where publish and consume are both "depends on".
 - **Size.** The index holds the describe document and the type graph, so `index.json` is larger than the describe output
   at `members`. It is local, gitignored and rebuilt on demand, so the size is acceptable; the measure is the output the
   agent reads, not the file.

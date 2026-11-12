@@ -487,11 +487,25 @@ module Index =
             |> List.choose (fun l -> tryFind index (other l) |> Option.map (fun e -> l, e))
         { Out = pick index.Outgoing (_.To); In = pick index.Incoming (_.From) }
 
+    /// Options of `impactWith`.
+    type ImpactOptions =
+        { /// Also follow events: when the walk reaches an app that publishes to a queue app, the apps that consume from
+          /// that queue are affected at the next hop (and what depends on them). Publish or consume is read from the
+          /// collaborator's data description (`isPublish`), the model has no direction for it.
+          ThroughEvents: bool }
+
+    /// A collaborator's data description reads as publishing: publish, produce, emit, announce, send event(s), write to
+    /// topic. Anything else on a queue counts as consuming. A text heuristic, see ADR021 (Consequences).
+    let isPublish (text: string) : bool =
+        System.Text.RegularExpressions.Regex.IsMatch
+            (text, @"\b(publish(es|ed|ing)?|produc(e|es|ed|ing)|emit(s|ted|ting)?|announc(e|es|ed|ing)|sends? events?|writes? to (the )?topic)\b",
+             System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+
     /// What is affected when an app, a system, or a type's app goes down: the apps that depend on it, directly or
     /// transitively (`Collaborates` links between apps only, followed inbound; a link is `From` depends on `To`, whichever
     /// the collaborator's direction). `hop` is the shortest distance. People and class level links are ignored. A system
     /// only counts when something depends on it and it has no apps. `None` when `id` is unknown or has no app.
-    let impact (index: Index) (id: string) : Impact option =
+    let impactWith (options: ImpactOptions) (index: Index) (id: string) : Impact option =
         let isNode (i: string) = i.StartsWith "app:" || i.StartsWith "sys:"
         let appsOf (sysId: string) =
             Map.tryFind sysId index.Outgoing |> Option.defaultValue []
@@ -510,11 +524,30 @@ module Index =
                     |> List.map (_.Id)
                 | Person -> []
             if roots.IsEmpty then None else
-            let dependents (target: string) =
-                Map.tryFind target index.Incoming |> Option.defaultValue []
-                |> List.filter (fun l -> l.Kind = Collaborates && isNode l.From && isNode l.To)
-                |> List.map (_.From)
+            let isQueue (i: string) =
+                match tryFind index i with
+                | Some e -> e.Kind = App && e.AppKind = "Queue"
+                | None -> false
+            // the apps at the other end of a collaboration with queue `q`, with the link (its label is the data description)
+            let participants (q: string) =
+                (Map.tryFind q index.Incoming |> Option.defaultValue [] |> List.map (fun l -> l.From, l))
+                @ (Map.tryFind q index.Outgoing |> Option.defaultValue [] |> List.map (fun l -> l.To, l))
+                |> List.filter (fun (other, l) -> l.Kind = Collaborates && other.StartsWith "app:" && other <> q)
+            let consumersOf (q: string) =
+                participants q |> List.filter (fun (_, l) -> not (isPublish l.Label)) |> List.map fst
+            let publishedQueues (p: string) =
+                participants p
+                |> List.filter (fun (other, l) -> isQueue other && isPublish l.Label)
+                |> List.map fst
                 |> List.distinct
+            let dependents (target: string) =
+                let inbound =
+                    Map.tryFind target index.Incoming |> Option.defaultValue []
+                    |> List.filter (fun l -> l.Kind = Collaborates && isNode l.From && isNode l.To)
+                    |> List.map (_.From)
+                let consumers =
+                    if options.ThroughEvents then publishedQueues target |> List.collect consumersOf else []
+                inbound @ consumers |> List.distinct
             let rec walk (visited: Set<string>) (frontier: string list) (hop: int) (acc: (string * int) list) =
                 let next =
                     frontier |> List.collect dependents |> List.distinct |> List.filter (fun x -> not (visited.Contains x))
@@ -531,6 +564,9 @@ module Index =
                 |> List.map (fun (o, xs) -> o, xs |> List.map (fun (e, _) -> e.Name) |> List.distinct |> List.sort)
                 |> List.sortBy fst
             Some { Root = root; Affected = affected; Teams = teams }
+
+    /// `impactWith` without events: the inbound dependency graph.
+    let impact (index: Index) (id: string) : Impact option = impactWith { ThroughEvents = false } index id
 
     /// The text a lexical search engine (BM25) indexes for an entity. The first line is its id; then its name (and the
     /// name split into words), qualified name, kind, summary, responsibilities, owner, system, app, the names of its

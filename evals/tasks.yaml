@@ -319,16 +319,18 @@
   expected: [ProductImporter, SupplierFeed]
   check: all
 
-# ---------------------------------------------------------------- blast radius (S17-S22, check: exact)
+# ---------------------------------------------------------------- blast radius (S17-S22 dependency reading, S23-S26 event-chain reading, check: exact)
 - id: S17
   kind: system
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If LedgerService goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on LedgerService directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If LedgerService goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on LedgerService directly or through other applications (it calls it, or publishes to or
+    reads from it). An application that only consumes events or messages that LedgerService publishes, without depending
+    on LedgerService itself, does NOT count. People are not applications. A team is the team that owns an affected
+    application. Do not include LedgerService itself in the list. Finish with exactly one final line in this format:
+    `ANSWER: apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: LedgerService
   expected_set: [CheckoutApi, InvoiceWorker, MobileBff, PaymentGateway, PaymentsApi, RefundService, ReturnsApi, WebShop]
   expected_teams: [Billing team, Ordering team, Storefront team]
@@ -340,10 +342,12 @@
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If OrderEvents goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on OrderEvents directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If OrderEvents goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on OrderEvents directly or through other applications (it calls it, or publishes to or reads
+    from it). An application that only consumes events or messages that OrderEvents publishes, without depending on
+    OrderEvents itself, does NOT count. People are not applications. A team is the team that owns an affected application.
+    Do not include OrderEvents itself in the list. Finish with exactly one final line in this format: `ANSWER:
+    apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: OrderEvents
   expected_set: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop]
   expected_teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team]
@@ -355,10 +359,12 @@
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If StockLevels goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on StockLevels directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If StockLevels goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on StockLevels directly or through other applications (it calls it, or publishes to or reads
+    from it). An application that only consumes events or messages that StockLevels publishes, without depending on
+    StockLevels itself, does NOT count. People are not applications. A team is the team that owns an affected application.
+    Do not include StockLevels itself in the list. Finish with exactly one final line in this format: `ANSWER:
+    apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: StockLevels
   expected_set: [CatalogApi, MobileBff, PickingApp, WebShop]
   expected_teams: [Catalog team, Storefront team, Warehouse team]
@@ -370,10 +376,12 @@
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If PaymentsApi goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on PaymentsApi directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If PaymentsApi goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on PaymentsApi directly or through other applications (it calls it, or publishes to or reads
+    from it). An application that only consumes events or messages that PaymentsApi publishes, without depending on
+    PaymentsApi itself, does NOT count. People are not applications. A team is the team that owns an affected application.
+    Do not include PaymentsApi itself in the list. Finish with exactly one final line in this format: `ANSWER:
+    apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: PaymentsApi
   expected_set: [CheckoutApi, MobileBff, WebShop]
   expected_teams: [Ordering team, Storefront team]
@@ -385,10 +393,12 @@
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If OrderService goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on OrderService directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If OrderService goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on OrderService directly or through other applications (it calls it, or publishes to or
+    reads from it). An application that only consumes events or messages that OrderService publishes, without depending on
+    OrderService itself, does NOT count. People are not applications. A team is the team that owns an affected
+    application. Do not include OrderService itself in the list. Finish with exactly one final line in this format:
+    `ANSWER: apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: OrderService
   expected_set: [CheckoutApi, MobileBff, ReturnsApi, WebShop]
   expected_teams: [Ordering team, Storefront team]
@@ -400,12 +410,82 @@
   target: evals/sample-data
   subtype: blast
   prompt: >-
-    If StockDb goes down, how many unique applications and how many unique teams are affected, directly or indirectly?
-    An application is affected when it depends on StockDb directly or transitively, including applications that call it, publish to
-    it or consume from it. People are not applications. A team is the team that owns an affected application.
-    List only the affected applications, and the owning teams, and state both counts as numbers.
+    If StockDb goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on StockDb directly or through other applications (it calls it, or publishes to or reads from
+    it). An application that only consumes events or messages that StockDb publishes, without depending on StockDb itself,
+    does NOT count. People are not applications. A team is the team that owns an affected application. Do not include
+    StockDb itself in the list. Finish with exactly one final line in this format: `ANSWER: apps=<comma-separated app
+    names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
   root: StockDb
   expected_set: [CatalogApi, CheckoutApi, MobileBff, OrderService, PickingApp, ReturnsApi, StockLevels, StockReservation, WebShop]
   expected_teams: [Catalog team, Ordering team, Storefront team, Warehouse team]
   expected_counts: { apps: 9, teams: 4 }
+  check: exact
+
+- id: S23
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If OrderService goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on OrderService directly or through other applications, AND also count applications that
+    consume events or messages that OrderService (or any affected application) publishes, and whatever depends on those.
+    People are not applications. A team is the team that owns an affected application. Do not include OrderService itself
+    in the list. Finish with exactly one final line in this format: `ANSWER: apps=<comma-separated app names> |
+    teams=<comma-separated team names> | counts=<apps>,<teams>`
+  root: OrderService
+  expected_set: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, PickingApp, ReturnsApi, ShipmentApi, WebShop]
+  expected_teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team]
+  expected_counts: { apps: 9, teams: 6 }
+  check: exact
+
+- id: S24
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If OrdersDb goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on OrdersDb directly or through other applications, AND also count applications that consume
+    events or messages that OrdersDb (or any affected application) publishes, and whatever depends on those. People are
+    not applications. A team is the team that owns an affected application. Do not include OrdersDb itself in the list.
+    Finish with exactly one final line in this format: `ANSWER: apps=<comma-separated app names> | teams=<comma-separated
+    team names> | counts=<apps>,<teams>`
+  root: OrdersDb
+  expected_set: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop]
+  expected_teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team]
+  expected_counts: { apps: 10, teams: 6 }
+  check: exact
+
+- id: S25
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If StockDb goes down, how many unique applications and how many unique teams are affected? Count an application as
+    affected if it depends on StockDb directly or through other applications, AND also count applications that consume
+    events or messages that StockDb (or any affected application) publishes, and whatever depends on those. People are not
+    applications. A team is the team that owns an affected application. Do not include StockDb itself in the list. Finish
+    with exactly one final line in this format: `ANSWER: apps=<comma-separated app names> | teams=<comma-separated team
+    names> | counts=<apps>,<teams>`
+  root: StockDb
+  expected_set: [CatalogApi, CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, StockLevels, StockReservation, WebShop]
+  expected_teams: [Analytics team, Billing team, Catalog team, Ordering team, Shipping team, Storefront team, Warehouse team]
+  expected_counts: { apps: 13, teams: 7 }
+  check: exact
+
+- id: S26
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If StockReservation goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on StockReservation directly or through other applications, AND also count
+    applications that consume events or messages that StockReservation (or any affected application) publishes, and
+    whatever depends on those. People are not applications. A team is the team that owns an affected application. Do not
+    include StockReservation itself in the list. Finish with exactly one final line in this format: `ANSWER:
+    apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`
+  root: StockReservation
+  expected_set: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop]
+  expected_teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team]
+  expected_counts: { apps: 10, teams: 6 }
   check: exact

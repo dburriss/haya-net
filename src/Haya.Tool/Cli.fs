@@ -194,11 +194,13 @@ type ImpactArgs =
     | [<MainCommand>] Id of id: string
     | [<CustomCommandLine("--index")>] IndexDir of dir: string
     | [<CustomCommandLine("--input")>] Input of path: string
+    | [<CustomCommandLine("--through-events")>] ThroughEvents
     | Refresh
     | Json
     interface IArgParserTemplate with
         member s.Usage =
             match s with
+            | ThroughEvents -> "Also count the apps that consume events an affected app publishes (publish or consume is read from the collaborator's description)"
             | Id _ -> "App, system or type id from find"
             | IndexDir _ -> QueryText.index
             | Input _ -> QueryText.input
@@ -615,7 +617,7 @@ module Cli =
                 let json = pr.Contains ImpactArgs.Json
                 Some (fun () ->
                     withStore (indexDirOf cfg (pr.TryGetResult ImpactArgs.IndexDir)) (pr.Contains ImpactArgs.Refresh) (pr.GetResults ImpactArgs.Input) cfg (fun store ->
-                        match Index.impact store.Index id with
+                        match Index.impactWith { ThroughEvents = pr.Contains ImpactArgs.ThroughEvents } store.Index id with
                         | None -> unknownEntity store id
                         | Some i -> if json then Ok (0, Index.impactJson i) else textOut store (Index.renderImpact i)))
             | None -> qr.Raise "Usage: haya query find <terms...> | neighbours <id> | get <id> | impact <id>"
