@@ -68,6 +68,16 @@ enough to be worth reading.
   - Every answer's header states the age of the index (`haya index · 3 h old · 114 entities`), so a reader can tell when it
     is stale. The index never watches the source.
 
+### Search mode (experimental)
+`haya index --search lexical|hybrid` (default `lexical`) chooses how `find` ranks, and records it as `search` in `index.json`
+(an index without the field loads as `lexical`, so the format stays compatible). `hybrid` also builds Ferret's semantic index
+(bge-small-en-v1.5, int8 ONNX, ~32 MB) and `find` fuses the BM25 and embedding rankings with reciprocal rank fusion;
+`haya query find --mode lexical|hybrid` overrides the recorded mode. The model is not part of the index: it is downloaded on first
+use into a per-user cache (`<local app data>/haya/ferret`, or `FERRET_MODEL_DIR`), and `FERRET_OFFLINE=1` forbids the download.
+Lexical mode never needs it. Only `Haya.Tool` knows about Ferret; `Haya.Core` just carries the mode string. This is an experiment
+to see whether vocabulary mismatch ("blocks dodgy orders" for `FraudCheck`) is worth a model download; `evals/retrieval.ts` measures
+retrieval alone and the `cli-hybrid` eval arm measures it with an agent. Ranks are never thresholded on score.
+
 ### Consequences
 - **.NET only.** `index` and `query` are `Haya.Tool` commands. The model and the query functions are Fable-safe in
   `Haya.Core`, so the TypeScript CLI can add `query` later by wiring its own loader to `Index.ofGraph`. Until then it is a
@@ -79,10 +89,10 @@ enough to be worth reading.
 - **Staleness.** The index is a snapshot. Between a source change and `--refresh`, answers are as old as the index. The
   header shows its age, and the refresh rules above say how to update it. An agent that edits code and then queries
   should refresh first.
-- **Lexical search only, in this phase.** Ferret's lexical mode finds the words an entity was documented with: names,
+- **Lexical search by default; hybrid is experimental.** Ferret's lexical mode finds the words an entity was documented with: names,
   responsibilities and collaborator names. A question worded differently from the code ("slow" for `Deadline`) will miss
-  until semantic search (Ferret's embedding mode) is added as phase 2. Phase 2 is a change to the ranking in `Haya.Tool`,
-  not to the model.
+  in lexical mode; `--search hybrid` (see Search mode above) is the experiment for that. It is a change to the ranking in
+  `Haya.Tool`, not to the model.
 - **Annotated records are not found today.** `Roslyn.findClassesWithAttribute` only matches classes, so a `record`
   carrying `[Responsibility]` or `[Collaborator]` is not an entity. This is a known gap in the analyser, not in the index.
 - **No publish or consume direction.** A `Collaborator` records who is on the other end and whether that app is upstream
@@ -113,5 +123,5 @@ enough to be worth reading.
 ### Future
 - `query` in the TypeScript CLI, on the same `Index.ofGraph`.
 - An MCP server over the same queries.
-- Semantic search (phase 2) over the same documents.
+- Decide from the evals whether hybrid becomes the default.
 - Annotated records as entities, once `findClassesWithAttribute` takes records.

@@ -334,13 +334,14 @@ let ``JSON results are valid JSON`` () =
 
 [<Fact>]
 let ``Persisted index round-trips and rebuilds the same index`` () =
-    let p = Index.persist "2026-01-01T00:00:00Z" [ "Orders.sln" ] [ app ] [ typeGraph ]
+    let p = Index.persist "2026-01-01T00:00:00Z" [ "Orders.sln" ] "hybrid" [ app ] [ typeGraph ]
     match Index.decode (Index.encode p) with
     | Error e -> failwith e
     | Ok back ->
         Assert.Equal(Index.Version, back.Version)
         Assert.Equal("2026-01-01T00:00:00Z", back.CreatedAt)
         Assert.Equal<string list>([ "Orders.sln" ], back.Inputs)
+        Assert.Equal("hybrid", back.Search)
         Assert.Equal<Index.TypeGraph list>([ typeGraph ], back.TypeGraphs)
         let apps = Index.apps back |> Result.defaultWith failwith
         let rebuilt = Index.ofGraph (Graph.ofApps Detail.Members apps) back.TypeGraphs
@@ -508,3 +509,13 @@ let ``Impact through events follows a producer reached part way along the walk``
     Assert.Empty((Index.impactWith { ThroughEvents = true } ix "app:shop_other").Value.Affected)
     let b = (Index.impactWith { ThroughEvents = true } ix "app:shop_bus").Value
     Assert.Equal<string list>([ "Pub"; "Sub1"; "Sub2"; "Caller"; "Ui" ] |> List.sort, names b |> List.map fst |> List.sort)
+
+[<Fact>]
+let ``An index written before the search mode existed loads as lexical`` () =
+    let p = Index.persist "2026-01-01T00:00:00Z" [ "Orders.sln" ] "hybrid" [ app ] [ typeGraph ]
+    let text = Index.encode p
+    let old = System.Text.RegularExpressions.Regex.Replace(text, "\"search\":\\s*\"hybrid\",?", "")
+    Assert.DoesNotContain("\"search\"", old)
+    match Index.decode old with
+    | Error e -> failwith e
+    | Ok back -> Assert.Equal("lexical", back.Search)

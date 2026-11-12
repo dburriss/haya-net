@@ -852,14 +852,17 @@ module Index =
         { Version: string
           CreatedAt: string
           Inputs: string list
+          /// Search mode the docs index was built for: `lexical` or `hybrid`. Absent in older indexes (read as `lexical`).
+          Search: string
           Describe: JsonValue
           TypeGraphs: TypeGraph list }
 
     /// The persisted form of apps (as the describe document at `Detail.Members`) and their type graphs.
-    let persist (createdAt: string) (inputs: string list) (apps: Haya.Core.Analysis.App list) (typeGraphs: TypeGraph list) : Persisted =
+    let persist (createdAt: string) (inputs: string list) (search: string) (apps: Haya.Core.Analysis.App list) (typeGraphs: TypeGraph list) : Persisted =
         { Version = Version
           CreatedAt = createdAt
           Inputs = inputs
+          Search = search
           Describe = Encode.description Describe.Version Detail.Members apps
           TypeGraphs = typeGraphs }
 
@@ -889,12 +892,13 @@ module Index =
               Json.items "edges" v
               |> List.map (fun e -> { From = Json.getStr "from" e; To = Json.getStr "to" e; Inherits = Json.getBool "inherits" e }) }
 
-    /// `index.json`: `{ version, createdAt, inputs, describe, typeGraphs }`.
+    /// `index.json`: `{ version, createdAt, inputs, search, describe, typeGraphs }`.
     let encode (p: Persisted) : string =
         Json.record
             [ "version", Json.str p.Version
               "createdAt", Json.str p.CreatedAt
               "inputs", Json.strings p.Inputs
+              "search", Json.str p.Search
               "describe", p.Describe
               "typeGraphs", p.TypeGraphs |> Json.array typeGraphJson ]
         |> Serializer.toJson
@@ -911,6 +915,7 @@ module Index =
                     Ok { Version = Json.getStr "version" doc
                          CreatedAt = Json.getStr "createdAt" doc
                          Inputs = Json.items "inputs" doc |> List.map (fun x -> match x with JsonValue.String s -> s | _ -> "")
+                         Search = (match Json.prop "search" doc with Some (JsonValue.String s) when s <> "" -> s | _ -> "lexical")
                          Describe = describe
                          TypeGraphs = Json.items "typeGraphs" doc |> List.map typeGraphOfJson }
         with e -> Error $"Could not parse the haya index: {e.Message}"

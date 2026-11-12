@@ -29,7 +29,7 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
-  --arms <list>            bare,baseline,cli,static,codegraph (default baseline,cli,static)
+  --arms <list>            bare,baseline,cli,cli-hybrid,static,codegraph (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
   --out <dir>              default evals/results/<timestamp>/
@@ -46,7 +46,7 @@ if (args.help) {
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
-for (const a of ARMS) if (!["bare", "baseline", "cli", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
+for (const a of ARMS) if (!["bare", "baseline", "cli", "cli-hybrid", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
 const REPEATS = Number(args.repeats ?? 3);
 const MODEL = String(args.model ?? "claude-sonnet-5-5");
 const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
@@ -201,6 +201,8 @@ const SAMPLE = join(ROOT, "evals/sample-data");
 const CACHE = join(OUT, "_cache");
 const BIN = join(CACHE, "bin");
 const INDEX_DIR = join(CACHE, "index");
+const INDEX_HYBRID_DIR = join(CACHE, "index-hybrid"); // `haya index --search hybrid`, for the cli-hybrid arm
+const BIN_HYBRID = join(CACHE, "bin-hybrid"); // its haya wrapper (FERRET_OFFLINE=1)
 const ARCH_DIR = join(CACHE, "architecture");
 // codegraph (tree-sitter graph in SQLite), installed via mise, not on PATH. Telemetry is always off.
 const CODEGRAPH_BIN = resolve(String(args["codegraph-bin"] ?? process.env.CODEGRAPH_BIN ??
@@ -231,15 +233,24 @@ function ensureWrapper() {
   writeFileSync(p, `#!/bin/sh\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
   chmodSync(p, 0o755);
 }
+// The semantic model is downloaded once while the hybrid index is built (default per-user cache, outside the repo); runs
+// are offline so they can never hit the network.
+function ensureHybridWrapper() {
+  mkdirSync(BIN_HYBRID, { recursive: true });
+  const p = join(BIN_HYBRID, "haya");
+  writeFileSync(p, `#!/bin/sh\nexport FERRET_OFFLINE=1\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
+  chmodSync(p, 0o755);
+}
 
 // Built once per session, outside any timed run. Runs in the original sample-data (needs obj/ and the Haya project
 // reference). The absolute prefix is then stripped from index.json so the agent never sees the repo path.
-function ensureIndex() {
-  if (existsSync(join(INDEX_DIR, "index.json"))) return;
-  console.log("Building the haya index (once, about 30 s)...");
-  mkdirSync(INDEX_DIR, { recursive: true });
-  sh(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, ...appSolutions()], SAMPLE);
-  const f = join(INDEX_DIR, "index.json");
+function ensureIndex(hybrid = false) {
+  const dir = hybrid ? INDEX_HYBRID_DIR : INDEX_DIR;
+  if (existsSync(join(dir, "index.json"))) return;
+  console.log(`Building the haya index${hybrid ? " (hybrid; downloads the ~32 MB model on first use)" : ""} (once, about 30-60 s)...`);
+  mkdirSync(dir, { recursive: true });
+  sh(["dotnet", TOOL_DLL, "index", ...(hybrid ? ["--search", "hybrid"] : []), "--index", dir, ...appSolutions()], SAMPLE);
+  const f = join(dir, "index.json");
   writeFileSync(f, readFileSync(f, "utf8").replaceAll(SAMPLE + "/", ""));
 }
 
@@ -286,6 +297,7 @@ function prepareWorkDir(arm: string): string {
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
   if (arm === "cli") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
+  if (arm === "cli-hybrid") cpSync(INDEX_HYBRID_DIR, join(dir, ".haya", "index"), { recursive: true });
   if (arm === "codegraph") cpSync(CG_INDEX, join(dir, ".codegraph"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
   return dir;
@@ -299,7 +311,7 @@ const READ_ONLY_SHELL = [
 function claudeArgv(task: Task, arm: string): string[] {
   const tools = ["Read", "Grep", "Glob"];
   const allowed = ["Read", "Grep", "Glob"];
-  if (arm === "cli") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
+  if (arm === "cli" || arm === "cli-hybrid") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
   if (arm === "codegraph") { tools.push("Bash"); allowed.push("Bash(codegraph *)"); }
   // dontAsk still auto-approves read-only shell commands (cat, sed, ls, ...), which would give the Bash arms extra file
   // access. Deny them in every arm so the only file access is Read/Grep/Glob plus the arm's own CLI.
@@ -323,6 +335,7 @@ function claudeArgv(task: Task, arm: string): string[] {
 function claudeEnv(arm: string): Record<string, string> {
   const env: Record<string, string> = { ...(process.env as Record<string, string>), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
   if (arm === "cli" || arm === "codegraph") env.PATH = `${BIN}:${env.PATH}`;
+  if (arm === "cli-hybrid") env.PATH = `${BIN_HYBRID}:${env.PATH}`;
   return env;
 }
 
@@ -610,7 +623,7 @@ function rescore(dir: string): number {
   const out = resolve(String(args.out ?? src));
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "results.jsonl"), rows.map((x) => JSON.stringify(x)).join("\n") + "\n");
-  const arms = ["bare", "baseline", "cli", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
+  const arms = ["bare", "baseline", "cli", "cli-hybrid", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
   const ctx: Ctx = {
     model: rows[0]?.model ?? MODEL, repeats: Math.max(1, ...rows.map((r) => r.repeat)), arms,
     tasks: ALL_TASKS.filter((t) => rows.some((r) => r.task === t.id)),
@@ -635,6 +648,10 @@ async function main() {
       console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
     }
+    if (ARMS.includes("cli-hybrid")) {
+      console.log(`\n# once: haya wrapper ${join(BIN_HYBRID, "haya")} -> FERRET_OFFLINE=1 dotnet ${TOOL_DLL} "$@"`);
+      console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--search", "hybrid", "--index", INDEX_HYBRID_DIR, "<50 app .sln files>"])})  # downloads the semantic model once into the per-user cache; then strip the absolute path from index.json`);
+    }
     if (ARMS.includes("codegraph")) {
       console.log(`\n# once: codegraph wrapper ${join(BIN, "codegraph")} -> ${CODEGRAPH_BIN} "$@" (CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1)`);
       console.log(`# once: filtered copy of sample-data -> ${CG_SRC}; (cd there && ${CODEGRAPH_BIN} init .); keep .codegraph/ as ${CG_INDEX}`);
@@ -643,13 +660,14 @@ async function main() {
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
-      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" ? ` PATH=${BIN}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
+      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" ? ` PATH=${BIN}:$PATH` : arm === "cli-hybrid" ? ` PATH=${BIN_HYBRID}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;
   }
   mkdirSync(OUT, { recursive: true });
   if (ARMS.includes("cli")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("cli-hybrid")) { ensureHybridWrapper(); ensureIndex(true); }
   if (ARMS.includes("codegraph")) { ensureCodegraphWrapper(); ensureCodegraph(); }
   if (ARMS.includes("static")) ensureArchitecture();
 

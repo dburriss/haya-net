@@ -107,12 +107,14 @@ type DatadogArgs =
 type IndexArgs =
     | [<MainCommand; Last>] InputPath of input_path: string list
     | [<AltCommandLine("-o"); CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--search")>] Search of mode: string
     | [<CustomCommandLine("--include-references")>] IncludeReferences
     | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
     | [<AltCommandLine("-v")>] Verbose
     interface IArgParserTemplate with
         member s.Usage =
             match s with
+            | Search _ -> "Search mode: lexical (default) | hybrid (experimental: also builds a semantic index; downloads a ~32 MB model once)"
             | InputPath _ -> "Solutions and/or haya describe files (json/yaml) to index. Several can be given; one solution is one app"
             | IndexDir _ -> "Index directory (default: .haya/index, or index.path in config)"
             | IncludeReferences -> CliText.includeReferencesUsage
@@ -134,6 +136,7 @@ type FindArgs =
     | [<CustomCommandLine("--owner")>] Owner of owner: string
     | [<CustomCommandLine("--index")>] IndexDir of dir: string
     | [<CustomCommandLine("--input")>] Input of path: string
+    | [<CustomCommandLine("--mode")>] Mode of mode: string
     | Refresh
     | Json
     | Limit of n: int
@@ -141,6 +144,7 @@ type FindArgs =
     interface IArgParserTemplate with
         member s.Usage =
             match s with
+            | Mode _ -> "lexical | hybrid. Default: the mode the index was built with (haya index --search)"
             | Terms _ -> "Words to rank entities by (names, responsibilities, owners, member names)"
             | Kind _ -> "Only system | app | person | type"
             | Sys _ -> "Only entities in this system (case-insensitive)"
@@ -518,13 +522,15 @@ module Cli =
             let dir = indexDirOf cfg (pr.TryGetResult IndexArgs.IndexDir)
             let includeRefs, globs = referenceSettings cfg (pr.Contains IndexArgs.IncludeReferences) (pr.GetResults IndexArgs.IncludeAssembly)
             let options = analysisOptions includeRefs globs (pr.Contains IndexArgs.Verbose)
+            let search = pr.GetResult(IndexArgs.Search, "lexical").ToLowerInvariant()
+            if not (List.contains search IndexStore.searchModes) then pr.Raise $"Unknown --search '{search}'. Use lexical | hybrid"
             Some (fun () -> task {
                 let watch = Diagnostics.Stopwatch.StartNew()
-                match! IndexStore.build dir options currentDir inputs with
+                match! IndexStore.build dir options search currentDir inputs with
                 | Error e -> return Error (1, e)
                 | Ok (store, docs) ->
                     let links = store.Index.Links.Length
-                    return Ok (0, $"Indexed {store.Index.Entities.Length} entities, {links} links, {docs} docs in {watch.ElapsedMilliseconds} ms -> {dir}")
+                    return Ok (0, $"Indexed {store.Index.Entities.Length} entities, {links} links, {docs} docs ({search} search) in {watch.ElapsedMilliseconds} ms -> {dir}")
             })
         else None
 
@@ -574,9 +580,14 @@ module Cli =
                 let limit = pr.GetResult(FindArgs.Limit, 20)
                 let offset = pr.GetResult(FindArgs.Offset, 0)
                 let json = pr.Contains FindArgs.Json
+                let mode =
+                    pr.TryGetResult FindArgs.Mode
+                    |> Option.map (fun m ->
+                        let m = m.ToLowerInvariant()
+                        if List.contains m IndexStore.searchModes then m else pr.Raise $"Unknown --mode '{m}'. Use lexical | hybrid")
                 Some (fun () ->
                     withStore (indexDirOf cfg (pr.TryGetResult FindArgs.IndexDir)) (pr.Contains FindArgs.Refresh) (pr.GetResults FindArgs.Input) cfg (fun store ->
-                        let hits, total = IndexStore.find store terms kind (pr.TryGetResult FindArgs.Sys) (pr.TryGetResult FindArgs.Owner) limit offset
+                        let hits, total = IndexStore.find store terms kind (pr.TryGetResult FindArgs.Sys) (pr.TryGetResult FindArgs.Owner) mode limit offset
                         if json then Ok (0, Index.findJson hits total offset)
                         else textOut store (Index.renderFind hits total offset)))
             | Some (QueryArgs.Neighbours pr) ->

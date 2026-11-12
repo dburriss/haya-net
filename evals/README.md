@@ -1,7 +1,7 @@
 # Agent code-context evals
 
 Does a coding agent answer code and architecture questions better, or cheaper, when it can use `haya query`? This
-harness runs headless Claude Code over a fixed task set in four arms (plus an optional `codegraph` comparison arm) and compares accuracy, cost, tokens, turns and
+harness runs headless Claude Code over a fixed task set in four arms (plus optional `codegraph` and `cli-hybrid` comparison arms) and compares accuracy, cost, tokens, turns and
 tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/adr/ADR021-agent-query-index.md`.
 
 ## Layout
@@ -52,10 +52,11 @@ the root is ignored; counts are looked for in the prose) and get `rescored_heuri
 | `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
 | `cli` | baseline plus `.haya/index` and a `haya` wrapper on PATH; `CLAUDE.md` adds a note on `haya query find\|neighbours\|get\|impact` and the id style | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the query CLI |
+| `cli-hybrid` | exactly `cli` (same `CLAUDE.md`, tools and deny list) but the index was built with `haya index --search hybrid`, so `find` fuses BM25 and semantic (bge-small, int8) rankings with RRF; the `haya` wrapper (`_cache/bin-hybrid`) sets `FERRET_OFFLINE=1` | as `cli` | whether semantic search helps vocabulary-mismatch questions (experimental, see ADR021) |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` index and a `codegraph` wrapper on PATH; `CLAUDE.md` describes `codegraph explore\|query\|callers\|callees\|impact\|node` | baseline tools plus `Bash(codegraph *)` (other Bash is denied) | a general tree-sitter code graph (https://github.com/colbymchenry/codegraph) as the alternative to Haya's architecture index; it sees code only, not the annotations' meaning |
 | `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
 
-`bare` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,static,codegraph`. Its `CLAUDE.md` is identical to
+`bare`, `cli-hybrid` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,cli-hybrid,static,codegraph`. Its `CLAUDE.md` is identical to
 baseline's. `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
 (balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
 `[Obsolete]`, and tidies the blank lines so the code reads naturally.
@@ -89,6 +90,24 @@ not on PATH, the harness uses `~/.local/share/mise/installs/github-colbymchenry-
 of `sample-data` (same exclusions as the work dirs, so FACTS.md cannot leak) into `_cache/codegraph-index`; the `.codegraph/`
 folder holds only relative paths and is copied into each work dir. The wrapper sets `CODEGRAPH_TELEMETRY=0` and
 `DO_NOT_TRACK=1`. `codegraph_calls` is counted like `haya_calls`.
+
+The `cli-hybrid` index is built into `_cache/index-hybrid` with `haya index --search hybrid` (about 35 s once the model is
+present). The first build downloads the bge-small-en-v1.5 int8 model (~32 MB) once into the per-user cache
+(`<local app data>/haya/ferret`, or `FERRET_MODEL_DIR` when set); it is not copied into the index or the work dirs, and runs
+never touch the network (`FERRET_OFFLINE=1` in the wrapper). The Ferret index files key on the work dir path, so the first
+`haya` call in each `cli-hybrid` run re-embeds the 2.2K documents (about 3 s of wall time, counted in that run's duration).
+Index files hold no absolute repo path (`index.json` has the prefix stripped, as for `cli`).
+
+`haya index --search lexical|hybrid` (default lexical) records the mode in `index.json`; `haya query find` uses it unless
+`--mode lexical|hybrid` overrides.
+
+### Offline retrieval check
+
+`bun evals/retrieval.ts [--out <dir>] [--rebuild] [--verbose]` needs no agent and costs nothing: it builds a lexical and a hybrid
+index (sequentially) from `sample-data` into `<out>` (default `results/retrieval`), runs `haya query find --json` with each
+localization task prompt (target: the class) and each routing, ownership and impact prompt (target: the expected app(s), a hit is
+the app or anything inside it), and with 16 hand-written paraphrases that share no identifier or responsibility word with their
+target. It prints recall@1/5/10 per group and mode, the ranks that differ, and the index build time and size.
 
 The index (about 30 s) and the `architecture/` files are built once per session, outside any timed run.
 

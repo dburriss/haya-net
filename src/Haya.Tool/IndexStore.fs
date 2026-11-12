@@ -49,25 +49,43 @@ module IndexStore =
         IO.File.WriteAllText(docsFile dir, "{\n" + String.concat ",\n" map + "\n}\n")
         names.Length
 
-    let private client (dir: string) =
-        new FerretClient(FerretOptions(Roots = [| docsDir dir |], CacheDir = ferretDir dir))
+    /// The semantic model lives outside the index (and the repo). `FERRET_MODEL_DIR` when set; otherwise a per-user cache
+    /// (`<local app data>/haya/ferret`) that Ferret downloads it into on first use (never with `FERRET_OFFLINE=1`).
+    /// Lexical search never calls this.
+    let private modelDir () : string =
+        match Environment.GetEnvironmentVariable "FERRET_MODEL_DIR" with
+        | null | "" ->
+            let cache = IO.combine (IO.combine (Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData) "haya") "ferret"
+            use c = new FerretClient(FerretOptions(CacheDir = cache))
+            c.EnsureModel()
+        | d -> d
+
+    let private client (dir: string) (mode: string) =
+        let options = FerretOptions(Roots = [| docsDir dir |], CacheDir = ferretDir dir)
+        if mode = "hybrid" then options.ModelDir <- modelDir ()
+        new FerretClient(options)
+
+    /// `lexical` | `hybrid` (BM25 plus embeddings fused with RRF; downloads a ~32 MB model into Ferret's cache on first use).
+    let searchModes = [ "lexical"; "hybrid" ]
+
+    let private ferretMode (mode: string) = if mode = "hybrid" then Hybrid else Lexical
 
     /// Analyses `paths` (members and type graph), writes the index and its docs, and builds the Ferret index.
-    let build (dir: string) (options: AnalysisOptions) (currentDirectory: string) (paths: string list) : Task<Result<Store * int, string>> = task {
+    let build (dir: string) (options: AnalysisOptions) (search: string) (currentDirectory: string) (paths: string list) : Task<Result<Store * int, string>> = task {
         let options = { options with Members = true; TypeGraph = true }
         match! loadApps options currentDirectory paths with
         | Error e -> return Error e
         | Ok loaded ->
             let typeGraphs = typeGraphsOf loaded
             let inputs = paths |> List.map (fun p -> IO.Path.GetFullPath(p, currentDirectory))
-            let persisted = Index.persist (DateTimeOffset.UtcNow.ToString "o") inputs loaded.Apps typeGraphs
+            let persisted = Index.persist (DateTimeOffset.UtcNow.ToString "o") inputs search loaded.Apps typeGraphs
             let index = indexOf loaded.Apps typeGraphs
             IO.Directory.CreateDirectory dir |> ignore
             IO.File.WriteAllText(indexFile dir, Index.encode persisted)
             let docs = writeDocs dir index
             if IO.Directory.Exists(ferretDir dir) then IO.Directory.Delete(ferretDir dir, true)
-            use ferret = client dir
-            ferret.BuildIndex Lexical |> ignore
+            use ferret = client dir search
+            ferret.BuildIndex (ferretMode search) |> ignore
             return Ok ({ Dir = dir; Persisted = persisted; Index = index; Built = true }, docs)
     }
 
@@ -90,15 +108,16 @@ module IndexStore =
         let exists = IO.File.Exists(indexFile dir)
         if exists && not refresh then return load dir
         else
-            let recorded =
-                if exists then (match readPersisted dir with Ok p -> p.Inputs | Error _ -> []) else []
+            let recordedIndex = if exists then (match readPersisted dir with Ok p -> Some p | Error _ -> None) else None
+            let recorded = recordedIndex |> Option.map (_.Inputs) |> Option.defaultValue []
+            let search = recordedIndex |> Option.map (_.Search) |> Option.defaultValue "lexical"
             let slns () = IO.Directory.GetFiles(currentDirectory, "*.sln") |> Array.sort |> List.ofArray
             let paths =
                 [ inputs; recorded; configured; slns () ] |> List.tryFind (fun xs -> not xs.IsEmpty)
             match paths with
             | None -> return Error $"No index at {dir}. Run: haya index <solution or describe files...>"
             | Some paths ->
-                match! build dir options currentDirectory paths with
+                match! build dir options search currentDirectory paths with
                 | Ok (store, _) -> return Ok store
                 | Error e -> return Error e
     }
@@ -116,17 +135,19 @@ module IndexStore =
 
     let header (store: Store) = $"haya index · {age store} · {store.Index.Entities.Length} entities"
 
-    /// Ranked search: Ferret over the entity docs (rank order kept, never a score threshold), then the filters, then
+    /// Ranked search: Ferret over the entity docs (`mode` overrides the mode recorded in the index; `hybrid` needs the
+    /// semantic index, which only `haya index --search hybrid` builds) (rank order kept, never a score threshold), then the filters, then
     /// skip and take. Returns the page and the number of matches after filtering. Falls back to a case-insensitive
     /// substring match on name and full name when Ferret finds nothing. Matches beyond `(offset + limit) * 5` ranked
     /// docs are not counted.
-    let find (store: Store) (query: string) (kind: Index.EntityKind option) (system: string option) (owner: string option) (limit: int) (offset: int) : Index.Entity list * int =
+    let find (store: Store) (query: string) (kind: Index.EntityKind option) (system: string option) (owner: string option) (mode: string option) (limit: int) (offset: int) : Index.Entity list * int =
         let allowed = Index.filter store.Index kind system owner |> List.map (_.Id) |> Set.ofList
         let fileToId =
             let text = IO.File.ReadAllText(docsFile store.Dir)
             Text.Json.JsonSerializer.Deserialize<Collections.Generic.Dictionary<string, string>>(text)
-        use ferret = client store.Dir
-        let result = ferret.Search(query, (offset + limit) * 5, Lexical)
+        let mode = mode |> Option.defaultValue store.Persisted.Search
+        use ferret = client store.Dir mode
+        let result = ferret.Search(query, (offset + limit) * 5, ferretMode mode)
         let ranked =
             result.Docs
             |> Seq.choose (fun d ->
