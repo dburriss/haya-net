@@ -91,6 +91,8 @@ export interface TypeNodeInfo {
   source: string;
   /** An interface or abstract class. */
   abstract: boolean;
+  /** 1-based line of the declaration in `source`. */
+  line: number;
 }
 
 /** Code in `from` refers to `to`; `inherits` when `to` is in an `extends` or `implements` clause of `from`. */
@@ -481,6 +483,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           key: fromKey,
           name: d.name?.text ?? "default",
           source: makeRelativePath(cwd, d.getSourceFile().fileName),
+          line: d.getSourceFile().getLineAndCharacterOfPosition((d.name ?? d).getStart()).line + 1,
           abstract: ts.isInterfaceDeclaration(d) || (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Abstract) !== 0,
         });
       }

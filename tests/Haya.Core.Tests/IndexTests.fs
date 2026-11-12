@@ -1,0 +1,392 @@
+module IndexTests
+
+open Haya.Core
+open Haya.Core.Analysis
+open Haya.Roslyn
+open Xunit
+
+// The agent index (Index.fs): entities and links over the resolved graph and the type graph, queries, rendering, persistence.
+
+// ---------------------------------------------------------------- a hand-made app
+
+let private meta : MetaDescriptor =
+    { AppName = "Orders"; Description = "Takes orders"; System = "Shop"; Repository = "org/orders"; Owner = "Orders Team"
+      Tech = ".NET"; Kind = AppKind.Api; Lifecycle = "production"; Tier = "1" }
+
+let private collaborator name system direction (component': string) : CollaboratorDescriptor =
+    { Direction = direction; Tech = ""; Protocol = "HTTPS"; DataDescription = "Ship order"; Description = "Ships"
+      AppName = name; System = system; Relationship = Relationship.Internal; ComponentName = component'
+      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified }
+
+let private person : CollaboratorDescriptor =
+    { collaborator "Customer" "" Direction.Upstream "OrderController" with Kind = AppKind.Person; Protocol = ""; DataDescription = "Places orders" }
+
+let private dep name via : ComponentDependency = { Name = name; Source = "Orders.cs"; Via = via }
+
+let private detail name deps : ComponentDetail =
+    { Name = name; Source = "Orders.cs"; Constructors = [ [ { Name = "repo"; Type = "OrderRepository" } ] ]
+      Members = [ { Name = "PlaceOrder"; Kind = MemberKind.Method; Type = "Task"; Parameters = [ { Name = "id"; Type = "string" } ] } ]
+      Dependencies = deps }
+
+let private resp name text : Descriptor =
+    Responsibility { Description = text; ComponentName = name; ComponentSource = "Orders.cs" }
+
+let private app =
+    App.ofDescriptors
+        [ Meta meta
+          resp "OrderController" "Accepts orders"
+          resp "OrderService" "Prices and stores orders"
+          resp "AuditTrail" "Only known from a describe file"
+          Collaborator (collaborator "Shipping" "Logistics" Direction.Downstream "OrderService")
+          Collaborator person ]
+    |> App.withComponents
+        [ detail "OrderController" [ dep "OrderService" [ "OrderFacade" ] ]
+          detail "OrderService" []
+          detail "AuditTrail" [] ]
+
+let private tnode (key: string) name line : TypeNode =
+    { Key = key; Name = name; Source = "Orders.cs"; Abstract = false; Line = line }
+
+let private controller = tnode "Orders::global::Shop.Orders.OrderController" "OrderController" 10
+let private facade = tnode "Orders::global::Shop.Orders.OrderFacade" "OrderFacade" 20
+let private service = tnode "Orders::global::Shop.Orders.OrderService" "OrderService" 30
+let private iface = { tnode "Orders::global::Shop.Orders.IOrderFacade" "IOrderFacade" 5 with Abstract = true }
+let private repo = tnode "Orders::global::Shop.Data.OrderRepository" "OrderRepository" 40
+
+let private edge a (b: TypeNode) inherits : TypeEdge = { From = (a: TypeNode).Key; To = b.Key; Inherits = inherits }
+
+let private typeGraph : Index.TypeGraph =
+    { App = "Orders"
+      Nodes = [ controller; facade; service; iface; repo ]
+      Edges =
+        [ edge controller facade false
+          edge facade service false
+          edge facade iface true
+          edge service repo false
+          edge service service false                                   // a self edge is dropped
+          { From = service.Key; To = "Orders::global::Not.There"; Inherits = false } ] } // an unknown node is dropped
+
+let private build () =
+    Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ typeGraph ]
+
+let private ids (xs: Index.Entity list) = xs |> List.map (_.Id)
+
+// ---------------------------------------------------------------- ids and entities
+
+[<Fact>]
+let ``Systems, apps and persons use the node ids, types the qualified name`` () =
+    let ix = build ()
+    Assert.True((Index.tryFind ix "sys:shop").IsSome)
+    Assert.True((Index.tryFind ix "app:shop_orders").IsSome)
+    Assert.True((Index.tryFind ix "sys:logistics").IsSome)
+    Assert.True((Index.tryFind ix "person:person_customer").IsSome)
+    // the assembly and global:: are stripped from the key
+    Assert.True((Index.tryFind ix "t:Shop.Orders.OrderController").IsSome)
+    Assert.True((Index.tryFind ix "t:Shop.Data.OrderRepository").IsSome)
+    Assert.Equal("Shop.Orders.OrderController", (Index.tryFind ix "t:Shop.Orders.OrderController").Value.FullName)
+
+[<Fact>]
+let ``An annotated class is one entity with its responsibilities, members and line`` () =
+    let ix = build ()
+    let e = (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    Assert.True(e.Annotated)
+    Assert.Equal(30, e.Line)
+    Assert.Equal("Orders.cs", e.Source)
+    Assert.Equal("Prices and stores orders", e.Summary)
+    Assert.Equal<string list>([ "Prices and stores orders" ], e.Responsibilities)
+    Assert.Equal("PlaceOrder", e.Members.Head.Name)
+    Assert.Equal(1, e.Constructors.Length)
+    Assert.Equal("Orders Team", e.Owner)
+    Assert.Equal("Shop", e.System)
+    Assert.Equal("Orders", e.App)
+    Assert.Equal(1, ix.Entities |> List.filter (fun x -> x.Name = "OrderService" && x.Kind = Index.Type) |> List.length)
+
+[<Fact>]
+let ``An unannotated type is an entity too`` () =
+    let e = (Index.tryFind (build ()) "t:Shop.Orders.OrderFacade").Value
+    Assert.False(e.Annotated)
+    Assert.Equal("", e.Summary)
+    Assert.Equal(20, e.Line)
+
+[<Fact>]
+let ``A component with no type node becomes an entity without a line, by its plain name`` () =
+    let e = (Index.tryFind (build ()) "t:AuditTrail").Value
+    Assert.True(e.Annotated)
+    Assert.Equal(0, e.Line)
+    Assert.Equal("Only known from a describe file", e.Summary)
+
+[<Fact>]
+let ``Without any type graph every component is still an entity`` () =
+    let ix = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) []
+    Assert.Equal<string list>([ "t:AuditTrail"; "t:OrderController"; "t:OrderService" ], ix.Entities |> List.filter (fun e -> e.Kind = Index.Type) |> ids)
+
+[<Fact>]
+let ``TypeScript keys use the type name`` () =
+    let ts = { typeGraph with Nodes = [ { Key = "src/orders.ts:123"; Name = "OrderService"; Source = "Orders.cs"; Abstract = false; Line = 3 } ]; Edges = [] }
+    let ix = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ ts ]
+    Assert.Equal(3, (Index.tryFind ix "t:OrderService").Value.Line)
+
+[<Fact>]
+let ``A duplicate id gets ~2, ~3 in a fixed order`` () =
+    let at source line key = { Key = key; Name = "Dup"; Source = source; Abstract = false; Line = line }
+    let nodes = [ at "b.cs" 1 "A::global::N.Dup"; at "a.cs" 9 "B::global::N.Dup"; at "a.cs" 2 "C::global::N.Dup" ]
+    let g : Index.TypeGraph = { App = "Orders"; Nodes = nodes; Edges = [] }
+    let build order = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ { g with Nodes = order } ]
+    let a = build nodes
+    let b = build (List.rev nodes)
+    Assert.Equal<string list>([ "t:N.Dup"; "t:N.Dup~2"; "t:N.Dup~3" ], a.Entities |> List.filter (fun e -> e.Name = "Dup") |> ids)
+    Assert.Equal(2, (Index.tryFind a "t:N.Dup").Value.Line)
+    Assert.Equal(9, (Index.tryFind a "t:N.Dup~2").Value.Line)
+    Assert.Equal(1, (Index.tryFind a "t:N.Dup~3").Value.Line)
+    Assert.Equal(a, b)
+
+// ---------------------------------------------------------------- links
+
+let private has (ix: Index.Index) from target kind =
+    ix.Links |> List.exists (fun l -> l.From = from && l.To = target && l.Kind = kind)
+
+[<Fact>]
+let ``Contains links system to app and app to types`` () =
+    let ix = build ()
+    Assert.True(has ix "sys:shop" "app:shop_orders" Index.Contains)
+    Assert.True(has ix "app:shop_orders" "t:Shop.Orders.OrderService" Index.Contains)
+    Assert.True(has ix "app:shop_orders" "t:AuditTrail" Index.Contains)
+
+[<Fact>]
+let ``References and Inherits come from the type graph, dropping self and unknown edges`` () =
+    let ix = build ()
+    Assert.True(has ix "t:Shop.Orders.OrderController" "t:Shop.Orders.OrderFacade" Index.References)
+    Assert.True(has ix "t:Shop.Orders.OrderFacade" "t:Shop.Orders.IOrderFacade" Index.Inherits)
+    Assert.False(has ix "t:Shop.Orders.OrderService" "t:Shop.Orders.OrderService" Index.References)
+    let fromService = ix.Links |> List.filter (fun l -> l.From = "t:Shop.Orders.OrderService" && l.Kind = Index.References)
+    Assert.Equal(1, fromService.Length)
+
+[<Fact>]
+let ``DependsOn carries the via`` () =
+    let l = build () |> fun ix -> ix.Links |> List.find (fun l -> l.Kind = Index.DependsOn)
+    Assert.Equal("t:Shop.Orders.OrderController", l.From)
+    Assert.Equal("t:Shop.Orders.OrderService", l.To)
+    Assert.Equal<string list>([ "OrderFacade" ], l.Via)
+
+[<Fact>]
+let ``Collaborates links nodes and the classes that call them`` () =
+    let ix = build ()
+    let app2shipping = ix.Links |> List.find (fun l -> l.From = "app:shop_orders" && l.To = "sys:logistics")
+    Assert.Equal(Index.Collaborates, app2shipping.Kind)
+    Assert.Equal("Ship order", app2shipping.Label)
+    Assert.Equal("HTTPS", app2shipping.Protocol)
+    Assert.Equal("downstream", app2shipping.Direction)
+    Assert.True(has ix "t:Shop.Orders.OrderService" "sys:logistics" Index.Collaborates)
+    // an upstream person: the edge runs person -> app, the class is linked to the person
+    Assert.True(has ix "person:person_customer" "app:shop_orders" Index.Collaborates)
+    Assert.True(has ix "t:Shop.Orders.OrderController" "person:person_customer" Index.Collaborates)
+
+[<Fact>]
+let ``Output is deterministic`` () =
+    let a = build ()
+    let b = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ { typeGraph with Nodes = List.rev typeGraph.Nodes; Edges = List.rev typeGraph.Edges } ]
+    Assert.Equal<Index.Link list>(a.Links, b.Links)
+    Assert.Equal<string list>(ids a.Entities, ids b.Entities)
+
+// ---------------------------------------------------------------- queries
+
+let private branchIds (t: Index.Tree) = t.Branches |> List.map (fun b -> b.Entity.Id)
+
+[<Fact>]
+let ``neighbours follows the direction`` () =
+    let ix = build ()
+    let n dir = (Index.neighbours ix "t:Shop.Orders.OrderFacade" dir [] 1).Value |> branchIds
+    Assert.Equal<string list>([ "t:Shop.Orders.IOrderFacade"; "t:Shop.Orders.OrderService" ], n Index.Out |> List.sort)
+    Assert.Equal<string list>([ "app:shop_orders"; "t:Shop.Orders.OrderController" ], n Index.In |> List.sort)
+    Assert.Equal(4, (n Index.Both).Length)
+
+[<Fact>]
+let ``neighbours filters link kinds`` () =
+    let ix = build ()
+    let t = (Index.neighbours ix "t:Shop.Orders.OrderFacade" Index.Both [ Index.Inherits ] 1).Value
+    Assert.Equal<string list>([ "t:Shop.Orders.IOrderFacade" ], branchIds t)
+    Assert.Equal(Index.Inherits, t.Branches.Head.Link.Kind)
+    Assert.Equal(Index.Out, t.Branches.Head.Way)
+
+[<Fact>]
+let ``neighbours clamps depth to 1..2 and visits an entity once`` () =
+    let ix = build ()
+    let at d = (Index.neighbours ix "t:Shop.Orders.OrderController" Index.Out [ Index.References ] d).Value
+    Assert.True((at 0).Branches.Head.Children.IsEmpty)
+    let two = at 2
+    Assert.Equal<string list>([ "t:Shop.Orders.OrderFacade" ], branchIds two)
+    Assert.Equal<string list>([ "t:Shop.Orders.OrderService" ], two.Branches.Head.Children |> List.map (_.Entity.Id))
+    // depth 5 is 2: the third hop (the repository) is not reached
+    let five = at 5
+    Assert.True(five.Branches.Head.Children.Head.Children.IsEmpty)
+    // a cycle: both ways from the controller reach the facade only once, and the root never reappears
+    let both = (Index.neighbours ix "t:Shop.Orders.OrderFacade" Index.Both [ Index.References; Index.DependsOn ] 2).Value
+    let all = both.Branches |> List.collect (fun b -> b.Entity.Id :: (b.Children |> List.map (_.Entity.Id)))
+    Assert.Equal(all.Length, (List.distinct all).Length)
+    Assert.DoesNotContain("t:Shop.Orders.OrderFacade", all)
+
+[<Fact>]
+let ``neighbours of an unknown id is None`` () =
+    Assert.True((Index.neighbours (build ()) "t:Nope" Index.Both [] 1).IsNone)
+
+[<Fact>]
+let ``filter by kind, system and owner ignores case`` () =
+    let ix = build ()
+    Assert.Equal<string list>([ "app:shop_orders" ], Index.filter ix (Some Index.App) None None |> ids)
+    Assert.Equal<string list>([ "person:person_customer" ], Index.filter ix (Some Index.Person) None None |> ids)
+    let shop = Index.filter ix None (Some "SHOP") None
+    Assert.Contains("app:shop_orders", ids shop)
+    Assert.Contains("t:Shop.Orders.OrderService", ids shop)
+    Assert.DoesNotContain("sys:logistics", ids shop)
+    let owned = Index.filter ix (Some Index.Type) None (Some "orders team")
+    Assert.Equal(6, owned.Length)
+    Assert.Empty(Index.filter ix None None (Some "nobody"))
+    Assert.Equal(ix.Entities.Length, (Index.filter ix None None None).Length)
+
+[<Fact>]
+let ``document starts with the id and splits camelCase`` () =
+    let ix = build ()
+    let doc = Index.document ix (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    let lines = doc.Split '\n'
+    Assert.Equal("t:Shop.Orders.OrderService", lines[0])
+    Assert.Contains("order service", lines)
+    Assert.Contains("shop orders order service", lines)
+    Assert.Contains("place order", lines)
+    Assert.Contains("Prices and stores orders", lines)
+    Assert.Contains("Orders Team", lines)
+    // collaborators on its links: name and label
+    Assert.Contains("Logistics", lines)
+    Assert.Contains("Ship order", lines)
+
+[<Fact>]
+let ``Words split on case, dots and underscores`` () =
+    let ix = build ()
+    let e = { (Index.tryFind ix "t:AuditTrail").Value with Name = "PaymentGatewayClient"; FullName = "My_App.HTTPClient" }
+    let lines = (Index.document ix e).Split '\n'
+    Assert.Contains("payment gateway client", lines)
+    Assert.Contains("my app http client", lines)
+
+// ---------------------------------------------------------------- rendering
+
+[<Fact>]
+let ``renderFind has one line per hit and a paging hint`` () =
+    let ix = build ()
+    let hits = Index.filter ix (Some Index.Type) None None |> List.truncate 2
+    let text = Index.renderFind hits 6 0
+    let lines = text.Split '\n'
+    Assert.Equal(3, lines.Length)
+    Assert.StartsWith("t:AuditTrail  type  AuditTrail — Only known from a describe file", lines[0])
+    Assert.Contains("--offset 2", lines[2])
+    Assert.Contains("--kind", lines[2])
+    Assert.Contains("--system", lines[2])
+    Assert.DoesNotContain("more", Index.renderFind hits 2 0)
+    Assert.Contains("Orders.cs:", Index.renderFind [ (Index.tryFind ix "t:Shop.Orders.OrderService").Value ] 1 0)
+
+[<Fact>]
+let ``renderNeighbours draws arrows, link kinds and via`` () =
+    let ix = build ()
+    let tree = (Index.neighbours ix "t:Shop.Orders.OrderController" Index.Both [] 1).Value
+    let text = Index.renderNeighbours tree
+    Assert.Contains("-> dependsOn via OrderFacade  t:Shop.Orders.OrderService", text)
+    Assert.Contains("<- contains  app:shop_orders  app", text)
+    Assert.Contains("-> collaborates \"Places orders\"  person:person_customer", text)
+
+[<Fact>]
+let ``renderNeighbours caps long output and says how to narrow`` () =
+    let many = [ for i in 1 .. 80 -> tnode (sprintf "A::global::N.T%03d" i) (sprintf "T%03d" i) i ]
+    let hub = tnode "A::global::N.Hub" "Hub" 1
+    let g : Index.TypeGraph = { App = "Orders"; Nodes = hub :: many; Edges = many |> List.map (fun m -> edge hub m false) }
+    let ix = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ g ]
+    let text = Index.renderNeighbours (Index.neighbours ix "t:N.Hub" Index.Out [] 1).Value
+    let lines = text.Split '\n'
+    Assert.Equal(Index.MaxNeighbourLines + 1, lines.Length)
+    Assert.Contains("--edges", lines[lines.Length - 1])
+    Assert.Contains("--depth 1", lines[lines.Length - 1])
+    Assert.Contains("--direction", lines[lines.Length - 1])
+
+[<Fact>]
+let ``renderGet is concise by default and full on request`` () =
+    let ix = build ()
+    let e = (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    let concise = Index.renderGet e (Index.links ix e.Id) false
+    Assert.Contains("t:Shop.Orders.OrderService  type  OrderService", concise)
+    Assert.Contains("at: Orders.cs:30", concise)
+    Assert.Contains("owner: Orders Team", concise)
+    Assert.Contains("links out: references 1, collaborates 1", concise)
+    Assert.Contains("links in: contains 1, references 1, dependsOn 1", concise)
+    Assert.DoesNotContain("members:", concise)
+    let full = Index.renderGet e (Index.links ix e.Id) true
+    Assert.Contains("members:", full)
+    Assert.Contains("method PlaceOrder(string id): Task", full)
+    Assert.Contains("constructors:", full)
+    Assert.Contains("<- references  t:Shop.Orders.OrderFacade", full)
+
+[<Fact>]
+let ``JSON results are valid JSON`` () =
+    let ix = build ()
+    let e = (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    let parse (s: string) = Flexi.Json.JsonValue.Parse s |> ignore
+    parse (Index.findJson [ e ] 1 0)
+    parse (Index.neighboursJson (Index.neighbours ix e.Id Index.Both [] 2).Value)
+    parse (Index.getJson e (Index.links ix e.Id) true)
+
+// ---------------------------------------------------------------- persistence
+
+[<Fact>]
+let ``Persisted index round-trips and rebuilds the same index`` () =
+    let p = Index.persist "2026-01-01T00:00:00Z" [ "Orders.sln" ] [ app ] [ typeGraph ]
+    match Index.decode (Index.encode p) with
+    | Error e -> failwith e
+    | Ok back ->
+        Assert.Equal(Index.Version, back.Version)
+        Assert.Equal("2026-01-01T00:00:00Z", back.CreatedAt)
+        Assert.Equal<string list>([ "Orders.sln" ], back.Inputs)
+        Assert.Equal<Index.TypeGraph list>([ typeGraph ], back.TypeGraphs)
+        let apps = Index.apps back |> Result.defaultWith failwith
+        let rebuilt = Index.ofGraph (Graph.ofApps Detail.Members apps) back.TypeGraphs
+        let fresh = build ()
+        Assert.Equal<Index.Link list>(fresh.Links, rebuilt.Links)
+        Assert.Equal<Index.Entity list>(fresh.Entities, rebuilt.Entities)
+
+[<Fact>]
+let ``Decoding something else is an error`` () =
+    Assert.True((Index.decode "{}" |> Result.isError))
+    Assert.True((Index.decode "not json" |> Result.isError))
+
+// ---------------------------------------------------------------- the example solution
+
+let private example =
+    lazy (
+        task {
+            let! sln = "../../../../../examples/dotnet/Example.sln" |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
+            let! a = sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = true } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+            let apps = [ App.ofDescriptors a.Descriptors |> App.withComponents a.Components ]
+            let nodes, edges = a.TypeGraph.Value
+            let ix = Index.ofGraph (Graph.ofApps Detail.Members apps) [ { App = "PaymentsApi"; Nodes = nodes; Edges = edges } ]
+            return ix
+        } |> Async.AwaitTask |> Async.RunSynchronously)
+
+[<Fact>]
+let ``The example's types have ids, annotations and lines`` () =
+    let ix = example.Value
+    let e = (Index.tryFind ix "t:Example.CreditCardPaymentUsecase").Value
+    Assert.True(e.Annotated)
+    Assert.True(e.Line > 0)
+    Assert.Contains("HayaEcomm.cs", e.Source)
+    Assert.Equal("Handles order processing", e.Summary)
+    // an unannotated type
+    let g = (Index.tryFind ix "t:Example.CardGateway").Value
+    Assert.False(g.Annotated)
+    Assert.True(g.Line > 0)
+    // every type entity of the C# example has a line
+    Assert.True(ix.Entities |> List.filter (fun x -> x.Kind = Index.Type) |> List.forall (fun x -> x.Line > 0))
+
+[<Fact>]
+let ``The example's links`` () =
+    let ix = example.Value
+    Assert.True(has ix "t:Example.PaymentsController" "t:Example.PaymentService" Index.References)
+    Assert.True(has ix "t:Example.CardPaymentFlow" "t:Example.IPaymentFlow" Index.Inherits)
+    let via = ix.Links |> List.find (fun l -> l.Kind = Index.DependsOn && l.From = "t:Example.PaymentsController" && l.To = "t:Example.VisaPaymentService")
+    Assert.Equal<string list>([ "PaymentService"; "CardGateway" ], via.Via)
+    Assert.True(ix.Links |> List.exists (fun l -> l.Kind = Index.Collaborates && l.From = "t:Example.VisaPaymentService"))
+    Assert.True(ix.Links |> List.exists (fun l -> l.Kind = Index.Contains && l.To = "t:Example.CardGateway"))

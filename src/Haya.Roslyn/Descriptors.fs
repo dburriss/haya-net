@@ -125,7 +125,13 @@ module Descriptors =
         { Descriptors: Descriptor list
           Components: ComponentDetail list
           Referenced: (string * string) list
-          Dependencies: {| Types: int; Edges: int; Milliseconds: int64 |} option }
+          Dependencies: {| Types: int; Edges: int; Milliseconds: int64 |} option
+          /// The type graph (every class and interface declared in the source), when it was built: at `Members` or `TypeGraph`.
+          TypeGraph: (TypeNode list * TypeEdge list) option }
+
+    /// How much to collect beyond the descriptors. `Members`: each annotated class's constructors, public members and
+    /// dependencies (and so the type graph). `TypeGraph`: the type graph on its own, without the component details.
+    type AnalysisDepth = { Members: bool; TypeGraph: bool }
 
     /// The class carries a `[Responsibility]` or `[Collaborator]` (an assembly's `[Meta]` is not a class).
     let private isAnnotatedClass (symbol: ISymbol) =
@@ -134,9 +140,9 @@ module Descriptors =
             not (t.GetAttributes() |> Roslyn.filterAttributes [ typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName ] |> List.isEmpty)
         | _ -> false
 
-    /// Analyse the solution. With `members`, also collect each annotated class's constructors and public members
-    /// (`Detail.Members`); without, no extra work is done.
-    let getAnalysisWithMembers (members: bool) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
+    /// Analyse the solution. With `depth.Members`, also collect each annotated class's constructors and public members
+    /// (`Detail.Members`) and their dependencies; with `depth.TypeGraph` build the type graph; with neither, no extra work is done.
+    let getAnalysisWithOptions (depth: AnalysisDepth) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
         task {
             let! classes = attributeNames
                            |> List.map (fun n -> Roslyn.findClassesWithAttribute n solution)
@@ -155,28 +161,32 @@ module Descriptors =
             // Only the types: an assembly-level Meta of a package describes another app, so it is never read.
             let fromReferences = referencedTypes |> List.collect (fun (_, t) -> mapDescriptors rootPath t)
             let components =
-                if not members then [] else
+                if not depth.Members then [] else
                 (classes |> Seq.concat |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
                 |> List.filter isAnnotatedClass
                 |> List.map (fun s -> Roslyn.componentDetail s.Name (componentSource rootPath s) (s :?> INamedTypeSymbol))
             // ADR018: the annotated classes each class reaches, walked over every type declared in the source
-            let! components, stats =
-                if not members then Task.FromResult (components, None) else
+            let! components, stats, graph =
+                if not (depth.Members || depth.TypeGraph) then Task.FromResult (components, None, None) else
                 task {
                     let watch = Diagnostics.Stopwatch.StartNew()
                     let! nodes, edges = Roslyn.typeGraph (fun t -> isAnnotatedClass t) (componentSource rootPath) solution
-                    let result = Dependencies.attach nodes edges components
-                    return result, Some {| Types = nodes.Length; Edges = edges.Length; Milliseconds = watch.ElapsedMilliseconds |}
+                    if depth.Members then
+                        let result = Dependencies.attach nodes edges components
+                        return result, Some {| Types = nodes.Length; Edges = edges.Length; Milliseconds = watch.ElapsedMilliseconds |}, Some (nodes, edges)
+                    else
+                        return components, None, Some (nodes, edges)
                 }
             return { Descriptors = toDescriptors classes @ fromReferences @ toDescriptors meta
                      Components = components
                      Referenced = referencedTypes |> List.map (fun (a, t) -> a.Name, t.ToDisplayString())
-                     Dependencies = stats }
+                     Dependencies = stats
+                     TypeGraph = graph }
         }
 
     let getAnalysisWith (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
-        getAnalysisWithMembers false references rootPath attributeNames solution
+        getAnalysisWithOptions { Members = false; TypeGraph = false } references rootPath attributeNames solution
 
     let getDescriptorsWith (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
         task {

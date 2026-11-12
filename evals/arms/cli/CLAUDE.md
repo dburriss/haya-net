@@ -1,0 +1,7 @@
+This is a multi-repo sample of an online shop, one folder per system.
+
+`haya query` answers questions about the architecture and the code from a prebuilt index. Use it before a change that crosses apps, and when you do not know where something is.
+- `haya query find <terms>` ranked search of systems, apps and types (`--kind system|app|person|type`, `--system`, `--owner`)
+- `haya query neighbours <id>` what an entity contains, references, inherits, depends on or collaborates with (`--direction in|out|both`, `--edges`, `--depth 1|2`)
+- `haya query get <id>` details of one entity (`--full`)
+Ids look like `sys:ordering`, `app:ordering_checkout_api`, `t:Shop.Ordering.CheckoutApi.CheckoutApi`. Take them from `find` output. Then read the source for the exact code.

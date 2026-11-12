@@ -1,0 +1,97 @@
+# Agent code-context evals
+
+Does a coding agent answer code and architecture questions better, or cheaper, when it can use `haya query`? This
+harness runs headless Claude Code over a fixed task set in three arms and compares accuracy, cost, tokens, turns and
+tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/adr/ADR021-agent-query-index.md`.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its 114 planted facts. Not edited by the harness. |
+| `tasks.yaml` | 31 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 16 `system` (ownership, impact, routing, `via` chains, derived from `examples/org-explorer/describe/*`). |
+| `arms/<arm>/CLAUDE.md` | The memory file each arm gets. |
+| `run.ts` | The runner (Bun, no dependencies). |
+| `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
+
+Task schema: `id`, `kind`, `target`, `prompt`, `expected` (strings), `check` (`all`|`any`). Case and path separators are
+normalised before matching. Localization tasks expect the file path (relative to the system folder) and the class;
+system tasks expect app, team or class names. Prompts never mention Haya. `bun evals/run.ts --validate` checks that
+every expected string exists in the sample data or describe files.
+
+## Arms
+
+- **baseline**: `CLAUDE.md` is one line. Tools: Read, Grep, Glob.
+- **cli**: baseline text plus a short note on `haya query find|neighbours|get` and the id style. Tools: Read, Grep, Glob and
+  `Bash(haya *)`. The index (`.haya/index`) is built before the run and a `haya` wrapper is put on PATH. Any other Bash
+  command is denied and counted as a tool error.
+- **static**: the same facts, delivered as files. The runner runs `haya describe -d members -f yaml` per system into
+  `architecture/<system>.yaml`; `CLAUDE.md` points at the folder. Tools: Read, Grep, Glob.
+
+Each run gets a fresh temp copy of `sample-data` without `bin`, `obj`, `FACTS.md`, `CONVENTIONS.md`, `README.md`,
+`check.ts` and `Directory.Build.props`, so the agent cannot read the answers or find the repo path (absolute paths are also
+stripped from the index). The copy is deleted after the run unless `--keep`.
+
+## Run
+
+Prerequisites: `claude` on PATH and logged in, Bun, the .NET SDK, then
+
+```bash
+dotnet build src/Haya.Tool                         # produces src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll
+dotnet build evals/sample-data/<each system>/<System>.sln   # the index needs obj/ for every app (or build each system)
+bun evals/run.ts --dry-run --tasks all --arms baseline,cli,static --repeats 1   # prints every command
+bun evals/run.ts --tasks all --arms baseline,cli,static --repeats 3             # the full run
+bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-haiku-5-5   # a cheap smoke test
+```
+
+Flags: `--tasks <ids|all>`, `--arms`, `--repeats` (3), `--model` (`claude-sonnet-5-5`), `--out`, `--max-budget <usd>` (per run,
+default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--keep`, `--dry-run`, `--validate`.
+
+The index (about 30 s) and the `architecture/` files are built once per session, outside any timed run.
+
+### The exact claude command
+
+Run with the work dir as cwd, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and for `cli` `PATH=<out>/_cache/bin:$PATH`:
+
+```bash
+claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet-5-5 \
+  --tools Read,Grep,Glob[,Bash] --allowedTools 'Read,Grep,Glob[,Bash(haya *)]' --permission-mode dontAsk \
+  --setting-sources project --strict-mcp-config --disable-slash-commands --no-session-persistence \
+  --max-budget-usd 1
+```
+
+- `--tools` limits the tool set (and its token overhead); `--allowedTools` plus `dontAsk` means nothing prompts and
+  anything not allowed is denied.
+- `--setting-sources project` skips user and local settings (hooks, plugins, permissions); `--strict-mcp-config` with no
+  `--mcp-config` means no MCP servers; there are no skills or slash commands. The work dir is outside any repo, so only
+  its own `CLAUDE.md` is read.
+- `stream-json --verbose` is used instead of `json` so tool calls and tool errors can be counted. The final `result`
+  message carries `result`, `total_cost_usd`, `num_turns`, `duration_ms` and `usage`.
+- `--bare` was not used: it only authenticates with `ANTHROPIC_API_KEY` and skips CLAUDE.md discovery, which the arms need.
+
+Each `results.jsonl` row: task, kind, arm, repeat, model, correct, answer, cost_usd, turns, duration_ms, the four token
+counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `tools` (calls by tool name), error.
+
+## Cost warning
+
+A full run is 31 tasks x 3 arms x 3 repeats = 279 agent sessions. At Sonnet prices expect on the order of tens of USD
+(a session reads 25-70k tokens, mostly cached); `--max-budget` caps each session, not the whole run. Start with the
+smoke test above, then one arm and one repeat, before the full matrix.
+
+## Go / no-go
+
+From the research doc: continue if the Haya arm (here `cli`) matches baseline correctness with clearly fewer tokens or
+turns, or answers system questions the baseline gets wrong. `summary.md` computes this as: cli accuracy >= baseline, and
+mean tokens or mean turns at least 20% lower, or higher accuracy on system tasks. Treat it as indicative: with a few
+repeats the difference between arms is mostly noise.
+
+## Known limitations
+
+- The `static` and `cli` arms share the same facts (both come from the same describe at `members` plus, for cli, the type
+  graph). Static beating or matching cli says the content helps, not that the CLI does; static is only a fair contrast for
+  the architecture layer (system tasks).
+- The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions.
+- `check` is string containment: it can pass an answer that lists extra apps, and fail a correct answer that uses other
+  names. Read the `answer` field of failures before trusting a number.
+- Cached tokens dominate; compare `total_tokens` and `cost_usd` together.
+- `evals/sample-data` line numbers in `FACTS.md` are not used by the checks.

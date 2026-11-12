@@ -24,3 +24,4 @@ Why Haya is built the way it is. Each record is one decision; newer records can 
 | [ADR018](ADR018-component-dependencies.md) | Dependencies between annotated classes, walked through unannotated types, under `members`; describe format 0.6, graph format 0.5 | |
 | [ADR019](ADR019-viewer-deep-links.md) | The explorer keeps its view in the address hash: shown apps, opened apps, selection | |
 | [ADR020](ADR020-layered-config.md) | Layered configuration: env vars, local and global `config.json`, sectioned keys, `haya config` | |
+| [ADR021](ADR021-agent-query-index.md) | A persisted index for coding agents: `haya index` and `haya query` (find, neighbours, get), .NET only | Experimental |

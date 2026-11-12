@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SupplierFeed", "SupplierFeed.csproj", "{50C5A666-B052-4007-8E32-3EEBCEA97EFD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|x64.Build.0 = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Debug|x86.Build.0 = Debug|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|x64.ActiveCfg = Release|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|x64.Build.0 = Release|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|x86.ActiveCfg = Release|Any CPU
+		{50C5A666-B052-4007-8E32-3EEBCEA97EFD}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

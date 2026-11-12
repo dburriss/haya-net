@@ -15,6 +15,8 @@ module Program =
             let result = 
                 match pr with
                 | IsConfigCommand result -> result
+                | IsIndexCommand run -> run () |> Async.AwaitTask |> Async.RunSynchronously
+                | IsQueryCommand run -> run () |> Async.AwaitTask |> Async.RunSynchronously
                 | IsCrcCommand cmd ->
                     execCrcAsync cmd |> Async.AwaitTask |> Async.RunSynchronously
                 | IsDescribeCommand cmd ->
@@ -34,7 +36,7 @@ module Program =
             | Error(code, msg) ->
                 eprintfn "Error: %s" msg
                 // a failed `config get` is an answer, not a usage mistake
-                if not (pr.Contains CliArguments.Config) then eprintfn "%s" (parser.PrintUsage())
+                if not (pr.Contains CliArguments.Config || pr.Contains CliArguments.Query || pr.Contains CliArguments.Index) then eprintfn "%s" (parser.PrintUsage())
                 code
                 
         with :? ArguParseException as e ->

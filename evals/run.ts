@@ -1,0 +1,394 @@
+#!/usr/bin/env bun
+// Eval runner: does a coding agent answer code and architecture questions better or cheaper with `haya query`?
+// See evals/README.md. No dependencies beyond Bun and the `claude` CLI.
+import {
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+
+// ------------------------------------------------------------------ args
+const ROOT = resolve(dirname(import.meta.path), "..");
+const EVALS = join(ROOT, "evals");
+
+function parseArgs(argv: string[]) {
+  const o: Record<string, string | boolean> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("--")) throw new Error(`Unexpected argument ${a}`);
+    const k = a.slice(2);
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith("--")) o[k] = true;
+    else { o[k] = next; i++; }
+  }
+  return o;
+}
+const args = parseArgs(process.argv.slice(2));
+if (args.help) {
+  console.log(`bun evals/run.ts [flags]
+  --tasks <ids|all>        comma separated task ids (default all)
+  --arms <list>            baseline,cli,static (default all three)
+  --repeats <n>            runs per task and arm (default 3)
+  --model <id>             default claude-sonnet-5-5
+  --out <dir>              default evals/results/<timestamp>/
+  --max-budget <usd>       passed to claude --max-budget-usd, per run (default 1)
+  --timeout <seconds>      per run (default 600)
+  --tool <path>            Haya.Tool.dll (default src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll)
+  --keep                   keep the temp work dirs
+  --dry-run                print the commands, run nothing
+  --validate               check every expected string against the sample data and describe files, then exit`);
+  process.exit(0);
+}
+const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
+for (const a of ARMS) if (!["baseline", "cli", "static"].includes(a)) throw new Error(`Unknown arm ${a}`);
+const REPEATS = Number(args.repeats ?? 3);
+const MODEL = String(args.model ?? "claude-sonnet-5-5");
+const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
+const TIMEOUT_S = Number(args.timeout ?? 600);
+const DRY = args["dry-run"] === true;
+const KEEP = args.keep === true;
+const TOOL_DLL = resolve(String(args.tool ?? join(ROOT, "src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll")));
+const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
+const OUT = resolve(String(args.out ?? join(EVALS, "results", stamp)));
+
+// ------------------------------------------------------------------ tasks
+type Task = {
+  id: string; kind: "localization" | "system"; target: string; prompt: string;
+  expected: string[]; check: "all" | "any"; fact?: string; subtype?: string; tags?: string[];
+};
+const tasksFile = readFileSync(join(EVALS, "tasks.yaml"), "utf8");
+const ALL_TASKS: Task[] = (Bun as any).YAML.parse(tasksFile);
+
+const norm = (s: string) => s.toLowerCase().replaceAll("\\", "/");
+function score(task: Task, answer: string): boolean {
+  const a = norm(answer);
+  const hit = (e: string) => a.includes(norm(e));
+  return task.check === "all" ? task.expected.every(hit) : task.expected.some(hit);
+}
+
+const wanted = String(args.tasks ?? "all");
+const TASKS = wanted === "all"
+  ? ALL_TASKS
+  : wanted.split(",").map((id) => {
+      const t = ALL_TASKS.find((x) => x.id === id.trim());
+      if (!t) throw new Error(`Unknown task ${id}`);
+      return t;
+    });
+
+// ------------------------------------------------------------------ shell helpers
+const q = (s: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
+const show = (argv: string[]) => argv.map(q).join(" ");
+
+function sh(argv: string[], cwd: string) {
+  const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`${show(argv)} failed (${r.exitCode}):\n${r.stdout}\n${r.stderr}`);
+  return r.stdout.toString();
+}
+
+// ------------------------------------------------------------------ sample data, caches, work dirs
+const SAMPLE = join(ROOT, "evals/sample-data");
+const CACHE = join(OUT, "_cache");
+const BIN = join(CACHE, "bin");
+const INDEX_DIR = join(CACHE, "index");
+const ARCH_DIR = join(CACHE, "architecture");
+const EXCLUDE = new Set(["bin", "obj", "FACTS.md", "CONVENTIONS.md", "README.md", "check.ts", "Directory.Build.props", ".DS_Store"]);
+
+function appSolutions(): string[] {
+  const out: string[] = [];
+  for (const sys of readdirSync(SAMPLE).sort()) {
+    const sd = join(SAMPLE, sys);
+    if (!statSync(sd).isDirectory() || sys === "Stubs") continue;
+    for (const app of readdirSync(sd).sort()) {
+      const sln = join(sd, app, `${app}.sln`);
+      if (existsSync(sln)) out.push(relative(SAMPLE, sln));
+    }
+  }
+  return out;
+}
+function systemDirs(): string[] {
+  return readdirSync(SAMPLE).sort().filter((d) => statSync(join(SAMPLE, d)).isDirectory() && d !== "Stubs");
+}
+
+function ensureWrapper() {
+  mkdirSync(BIN, { recursive: true });
+  const p = join(BIN, "haya");
+  writeFileSync(p, `#!/bin/sh\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
+  chmodSync(p, 0o755);
+}
+
+// Built once per session, outside any timed run. Runs in the original sample-data (needs obj/ and the Haya project
+// reference). The absolute prefix is then stripped from index.json so the agent never sees the repo path.
+function ensureIndex() {
+  if (existsSync(join(INDEX_DIR, "index.json"))) return;
+  console.log("Building the haya index (once, about 30 s)...");
+  mkdirSync(INDEX_DIR, { recursive: true });
+  sh(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, ...appSolutions()], SAMPLE);
+  const f = join(INDEX_DIR, "index.json");
+  writeFileSync(f, readFileSync(f, "utf8").replaceAll(SAMPLE + "/", ""));
+}
+
+// One describe file per system at `members`, as org-explorer does.
+function ensureArchitecture() {
+  if (existsSync(ARCH_DIR) && readdirSync(ARCH_DIR).length > 0) return;
+  console.log("Generating architecture/ (once)...");
+  mkdirSync(ARCH_DIR, { recursive: true });
+  for (const sys of systemDirs()) {
+    const slns = readdirSync(join(SAMPLE, sys)).sort()
+      .map((app) => join(sys, app, `${app}.sln`)).filter((p) => existsSync(join(SAMPLE, p)));
+    sh(["dotnet", TOOL_DLL, "describe", "-d", "members", "-f", "yaml", "-o", join(ARCH_DIR, `${sys.toLowerCase()}.yaml`), ...slns], SAMPLE);
+  }
+  for (const f of readdirSync(ARCH_DIR)) {
+    const p = join(ARCH_DIR, f);
+    writeFileSync(p, readFileSync(p, "utf8").replaceAll(SAMPLE + "/", ""));
+  }
+}
+
+function prepareWorkDir(arm: string): string {
+  const dir = mkdtempSync(join(tmpdir(), `haya-eval-${arm}-`));
+  cpSync(SAMPLE, dir, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
+  cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
+  if (arm === "cli") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
+  if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
+  return dir;
+}
+
+// ------------------------------------------------------------------ claude command
+function claudeArgv(task: Task, arm: string): string[] {
+  const tools = ["Read", "Grep", "Glob"];
+  const allowed = ["Read", "Grep", "Glob"];
+  if (arm === "cli") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
+  const argv = [
+    "claude", "-p", task.prompt,
+    "--output-format", "stream-json", "--verbose",
+    "--model", MODEL,
+    "--tools", tools.join(","),
+    "--allowedTools", allowed.join(","),
+    "--permission-mode", "dontAsk",
+    "--setting-sources", "project",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--no-session-persistence",
+  ];
+  if (MAX_BUDGET !== "0") argv.push("--max-budget-usd", MAX_BUDGET);
+  return argv;
+}
+function claudeEnv(arm: string): Record<string, string> {
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+  if (arm === "cli") env.PATH = `${BIN}:${env.PATH}`;
+  return env;
+}
+
+// ------------------------------------------------------------------ one run
+type Row = {
+  task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; answer: string;
+  is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
+  input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
+  tool_calls: number; tool_errors: number; haya_calls: number; tools: Record<string, number>; stop_reason?: string; error?: string;
+};
+
+async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
+  const work = prepareWorkDir(arm);
+  const argv = claudeArgv(task, arm);
+  const base: Row = {
+    task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, answer: "", is_error: true,
+    cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
+    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, tools: {},
+  };
+  try {
+    const proc = Bun.spawn(argv, { cwd: work, env: claudeEnv(arm), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const timer = setTimeout(() => proc.kill(), TIMEOUT_S * 1000);
+    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    await proc.exited;
+    clearTimeout(timer);
+    mkdirSync(join(OUT, "raw"), { recursive: true });
+    writeFileSync(join(OUT, "raw", `${task.id}-${arm}-${repeat}.jsonl`), stdout);
+
+    const toolNames = new Map<string, string>(); // tool_use id -> name
+    for (const line of stdout.split("\n")) {
+      if (!line.trim()) continue;
+      let m: any;
+      try { m = JSON.parse(line); } catch { continue; }
+      if (m.type === "assistant") {
+        for (const b of m.message?.content ?? []) {
+          if (b.type !== "tool_use") continue;
+          base.tool_calls++;
+          base.tools[b.name] = (base.tools[b.name] ?? 0) + 1;
+          toolNames.set(b.id, b.name);
+          if (b.name === "Bash" && /(^|[\s;&|(])haya\s/.test(String(b.input?.command ?? ""))) base.haya_calls++;
+        }
+      } else if (m.type === "user") {
+        for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
+          if (b.type === "tool_result" && b.is_error) base.tool_errors++;
+        }
+      } else if (m.type === "result") {
+        const u = m.usage ?? {};
+        base.answer = String(m.result ?? "");
+        base.is_error = m.is_error === true;
+        base.cost_usd = m.total_cost_usd ?? null;
+        base.turns = m.num_turns ?? null;
+        base.duration_ms = m.duration_ms ?? null;
+        base.input_tokens = u.input_tokens ?? 0;
+        base.output_tokens = u.output_tokens ?? 0;
+        base.cache_creation_tokens = u.cache_creation_input_tokens ?? 0;
+        base.cache_read_tokens = u.cache_read_input_tokens ?? 0;
+        base.stop_reason = m.subtype;
+      }
+    }
+    base.total_tokens = base.input_tokens + base.output_tokens + base.cache_creation_tokens + base.cache_read_tokens;
+    if (!base.answer && !base.error) base.error = (stderr || "no result message").slice(0, 500);
+    base.correct = !base.is_error && score(task, base.answer);
+  } catch (e: any) {
+    base.error = String(e?.message ?? e).slice(0, 500);
+  } finally {
+    if (!KEEP) rmSync(work, { recursive: true, force: true });
+    else console.log(`  kept ${work}`);
+  }
+  return base;
+}
+
+// ------------------------------------------------------------------ summary
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+const f = (n: number, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : "-");
+const pct = (n: number) => (Number.isFinite(n) ? `${(n * 100).toFixed(0)}%` : "-");
+
+function summarise(rows: Row[]): string {
+  const lines: string[] = [];
+  lines.push(`# Eval summary`, "", `Model \`${MODEL}\`, ${rows.length} runs, ${REPEATS} repeat(s). Generated ${new Date().toISOString()}.`, "");
+  const arms = ARMS.filter((a) => rows.some((r) => r.arm === a));
+  const stats = (rs: Row[]) => ({
+    n: rs.length,
+    acc: mean(rs.map((r) => (r.correct ? 1 : 0))),
+    cost: mean(rs.filter((r) => r.cost_usd != null).map((r) => r.cost_usd!)),
+    tokens: mean(rs.map((r) => r.total_tokens)),
+    out: mean(rs.map((r) => r.output_tokens)),
+    turns: mean(rs.filter((r) => r.turns != null).map((r) => r.turns!)),
+    tools: mean(rs.map((r) => r.tool_calls)),
+    errs: mean(rs.map((r) => r.tool_errors)),
+    haya: mean(rs.map((r) => r.haya_calls)),
+    secs: mean(rs.filter((r) => r.duration_ms != null).map((r) => r.duration_ms! / 1000)),
+  });
+  lines.push("## Per arm and task kind", "",
+    "| arm | kind | runs | accuracy | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean secs |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+  const table: Record<string, ReturnType<typeof stats>> = {};
+  for (const arm of arms) for (const kind of ["localization", "system", "all"]) {
+    const rs = rows.filter((r) => r.arm === arm && (kind === "all" || r.kind === kind));
+    if (!rs.length) continue;
+    const s = stats(rs);
+    table[`${arm}/${kind}`] = s;
+    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.secs, 1)} |`);
+  }
+  lines.push("", "Tokens (all) = input + output + cache creation + cache read. Cost is `total_cost_usd` from the claude result.", "");
+
+  lines.push("## Per task", "", `| task | kind | ${arms.map((a) => `${a} correct`).join(" | ")} |`, `| --- | --- | ${arms.map(() => "---:").join(" | ")} |`);
+  for (const t of TASKS) {
+    const cells = arms.map((a) => {
+      const rs = rows.filter((r) => r.task === t.id && r.arm === a);
+      return rs.length ? `${rs.filter((r) => r.correct).length}/${rs.length}` : "-";
+    });
+    lines.push(`| ${t.id} | ${t.kind} | ${cells.join(" | ")} |`);
+  }
+
+  lines.push("", "## Go / no-go", "",
+    "Rule (from `research/agent-code-context.md`): continue if the Haya arm matches baseline correctness with clearly fewer",
+    "tokens or turns, or answers system questions the baseline gets wrong. Here the Haya arm is `cli`; `static` separates",
+    "the content from the delivery.", "");
+  const b = table["baseline/all"], c = table["cli/all"], bs = table["baseline/system"], cs = table["cli/system"];
+  if (b && c) {
+    const matches = c.acc >= b.acc - 1e-9;
+    const fewerTokens = c.tokens <= 0.8 * b.tokens, fewerTurns = c.turns <= 0.8 * b.turns;
+    const sysBetter = bs && cs ? cs.acc > bs.acc + 1e-9 : false;
+    lines.push(`- cli vs baseline accuracy: ${pct(c.acc)} vs ${pct(b.acc)} (${matches ? "matches or beats" : "below"})`);
+    lines.push(`- mean tokens: ${f(c.tokens, 0)} vs ${f(b.tokens, 0)} (${fewerTokens ? "clearly fewer, at least 20% less" : "not clearly fewer"})`);
+    lines.push(`- mean turns: ${f(c.turns, 1)} vs ${f(b.turns, 1)} (${fewerTurns ? "clearly fewer, at least 20% less" : "not clearly fewer"})`);
+    if (bs && cs) lines.push(`- system questions: ${pct(cs.acc)} vs ${pct(bs.acc)} (${sysBetter ? "cli answers more" : "no gain"})`);
+    const go = (matches && (fewerTokens || fewerTurns)) || sysBetter;
+    lines.push("", `**Indicative verdict: ${go ? "GO" : "NO-GO"}.** ${rows.length < 60 ? "Few runs, so treat this as a smoke test, not evidence." : ""}`);
+    const st = table["static/all"];
+    if (st) lines.push(`- static arm for contrast: accuracy ${pct(st.acc)}, mean tokens ${f(st.tokens, 0)}, mean turns ${f(st.turns, 1)}. If static matches cli, the content helps but the CLI delivery adds nothing.`);
+  } else {
+    lines.push("The baseline and cli arms were not both run, so no verdict can be given.");
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+// ------------------------------------------------------------------ validate
+function validate(): number {
+  const bad: string[] = [];
+  const describeText = readdirSync(join(ROOT, "examples/org-explorer/describe"))
+    .map((f) => readFileSync(join(ROOT, "examples/org-explorer/describe", f), "utf8")).join("\n");
+  const sampleFiles: string[] = [];
+  const walk = (d: string) => {
+    for (const n of readdirSync(d)) {
+      if (EXCLUDE.has(n)) continue;
+      const p = join(d, n);
+      statSync(p).isDirectory() ? walk(p) : sampleFiles.push(p);
+    }
+  };
+  walk(SAMPLE);
+  const csText = sampleFiles.filter((p) => p.endsWith(".cs")).map((p) => [p, readFileSync(p, "utf8")] as const);
+  for (const t of ALL_TASKS) {
+    for (const e of t.expected) {
+      if (t.kind === "localization" && e.includes("/")) {
+        const hits = csText.filter(([p]) => norm(p).endsWith("/" + norm(e)));
+        if (!hits.length) bad.push(`${t.id}: file ${e} not found`);
+      } else if (t.kind === "localization") {
+        const re = new RegExp(`\\b(class|record|struct|interface|enum)\\s+${e}\\b`);
+        if (!csText.some(([, c]) => re.test(c))) bad.push(`${t.id}: type ${e} not declared`);
+      } else if (!new RegExp(`\\b${e}\\b`).test(describeText) && !csText.some(([, c]) => new RegExp(`\\b${e}\\b`).test(c))) {
+        bad.push(`${t.id}: ${e} not in describe files or sample code`);
+      }
+    }
+    if (t.kind === "localization" && t.expected.length === 2 && t.expected[0].includes("/")) {
+      const [file, cls] = t.expected;
+      const [, content] = csText.find(([p]) => norm(p).endsWith("/" + norm(file))) ?? [];
+      if (content && !new RegExp(`\\b${cls}\\b`).test(content)) bad.push(`${t.id}: ${cls} is not in ${file}`);
+    }
+  }
+  const counts = ALL_TASKS.reduce((m, t) => ((m[t.kind] = (m[t.kind] ?? 0) + 1), m), {} as Record<string, number>);
+  console.log(`tasks: ${JSON.stringify(counts)}`);
+  console.log(bad.length ? `PROBLEMS:\n${bad.join("\n")}` : "all expected strings found");
+  return bad.length ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ main
+async function main() {
+  console.log(`# ${TASKS.length} task(s) x ${ARMS.length} arm(s) x ${REPEATS} repeat(s) = ${TASKS.length * ARMS.length * REPEATS} runs, model ${MODEL}`);
+  console.log(`# out ${OUT}`);
+  if (DRY) {
+    if (ARMS.includes("cli")) {
+      console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
+      console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
+    }
+    if (ARMS.includes("static")) console.log(`# once, per system dir: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "describe", "-d", "members", "-f", "yaml", "-o", join(ARCH_DIR, "<system>.yaml"), "<system>/<App>/<App>.sln ..."])})`);
+    for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
+      console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
+      console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
+        (arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : ""));
+      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" ? ` PATH=${BIN}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
+    }
+    return;
+  }
+  mkdirSync(OUT, { recursive: true });
+  if (ARMS.includes("cli")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("static")) ensureArchitecture();
+
+  const rows: Row[] = [];
+  const out = join(OUT, "results.jsonl");
+  writeFileSync(out, "");
+  let i = 0;
+  const total = TASKS.length * ARMS.length * REPEATS;
+  for (let r = 1; r <= REPEATS; r++) for (const t of TASKS) for (const arm of ARMS) {
+    i++;
+    process.stdout.write(`[${i}/${total}] ${t.id} ${arm} #${r} ... `);
+    const row = await runOne(t, arm, r);
+    rows.push(row);
+    writeFileSync(out, rows.map((x) => JSON.stringify(x)).join("\n") + "\n");
+    console.log(`${row.correct ? "correct" : row.error ? `ERROR ${row.error.slice(0, 80)}` : "wrong"}  $${f(row.cost_usd ?? NaN, 4)}  ${row.turns ?? "-"} turns  ${row.tool_calls} tool calls`);
+  }
+  writeFileSync(join(OUT, "summary.md"), summarise(rows));
+  console.log(`\nWrote ${out} and ${join(OUT, "summary.md")}`);
+}
+if (args.validate) process.exit(validate());
+await main();

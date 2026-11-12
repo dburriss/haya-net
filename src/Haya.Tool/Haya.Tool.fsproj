@@ -32,6 +32,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="Inputs.fs" />
+        <Compile Include="IndexStore.fs" />
         <Compile Include="Cli.fs" />
         <Compile Include="Program.fs"/>
     </ItemGroup>
@@ -43,6 +45,7 @@
 
     <ItemGroup>
       <PackageReference Include="Argu" Version="6.2.5" />
+      <PackageReference Include="Ferret" Version="0.4.0" />
     </ItemGroup>
 
 </Project>

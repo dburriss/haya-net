@@ -590,3 +590,6 @@ devenv.local.nix
 
 # pre-commit
 .pre-commit-config.yaml
+
+# haya agent query index
+.haya/index/

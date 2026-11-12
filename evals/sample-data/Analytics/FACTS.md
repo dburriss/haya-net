@@ -1,0 +1,12 @@
+# Analytics facts
+
+Planted facts for the code-question eval. File paths are relative to `evals/sample-data/Analytics/`.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| ANL-01 | How many events are pulled from one topic in a single cycle? | At most 500 messages per topic per cycle, and the whole cycle is one warehouse insert. A read also stops early when a topic has nothing new for two seconds | EventCollector/EventCollector.cs:22 (ChunkSize), :56 (insert), :85 (ReadBatch) | EventCollector.ChunkSize, EventCollector.CollectOnce, OrderEventsClient.ReadBatch |
+| ANL-02 | What happens to an event the collector cannot read, or to an order event whose type it does not know? | Neither is dropped. Each one is written to the `dead_letters` table with its topic, offset and payload, and the cycle carries on. Unknown order types are refused by the parser | EventCollector/EventCollector.cs:35 (order), :49 (catalogue); EventCollector/Domain.cs:19 (known types), :36 (JSON error) | EventCollector.CollectOnce, DataWarehouseClient.Park, EventParser.ParseOrderEvent |
+| ANL-03 | When is a Kafka offset committed, and what does a crash in the middle of a cycle cause? | Only after the cycle's rows are inserted: the last message of each topic is committed at the end. A crash before that replays the batch (at-least-once) and never skips rows | EventCollector/EventCollector.cs:56 (insert), :61 and :63 (commit); :99 (OrderEventsClient.Commit) | EventCollector.CollectOnce, OrderEventsClient.Commit |
+| ANL-04 | How long does the warehouse keep raw events before they are removed? | 400 days: each daily partition expires after that. Dead letters are kept for 90 days | DataWarehouse/Schema.cs:15 (events), :46 (dead letters) | EventsTable.PartitionExpiryDays, DeadLettersTable.Definition |
+| ANL-05 | How stale can a dashboard number be? | Up to 15 minutes. A rendered dashboard is reused from a cache until it is 15 minutes old | ReportingUi/ReportingUi.cs:21 (cache); ReportingUi/Dashboards.cs:42 (Get) | ReportingUi._cache, DashboardCache.Get |
+| ANL-06 | How long can a dashboard tile's query run before the page gives up on it? | 30 seconds. The query is cancelled, the tile shows "Data delayed" with no rows, and the rest of the page still renders | ReportingUi/ReportingUi.cs:60 (budget), :65 (CancelAfter); ReportingUi/Dashboards.cs:11 (status) | DataWarehouseClient.RunTile, TileResult.From |

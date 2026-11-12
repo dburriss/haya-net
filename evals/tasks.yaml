@@ -1,0 +1,317 @@
+# Eval tasks. Schema per task:
+#   id, kind (localization|system), target, prompt, expected (strings), check (all|any)
+# Optional: fact (id in sample-data FACTS.md), tags, note.
+# Scoring (run.ts): the answer and every expected string are lower-cased with "\" turned into "/";
+# `all` needs every expected string to appear in the answer, `any` needs one.
+# Localization expected = [file path relative to the system folder, class]. System expected = app or team names.
+# `bun evals/run.ts --validate` checks every expected string against the sample data and the org-explorer describe files.
+
+# ---------------------------------------------------------------- localization (15)
+- id: L01
+  kind: localization
+  target: evals/sample-data
+  fact: ORD-06
+  prompt: >-
+    Small orders are not checked for fraud at all. Where is the cut-off below which a checkout skips fraud scoring
+    decided? Answer with the file path and the class.member.
+  expected: [CheckoutApi/Domain.cs, FraudPolicy]
+  check: all
+
+- id: L02
+  kind: localization
+  target: evals/sample-data
+  fact: ORD-09
+  prompt: >-
+    Which code decides whether an order can still be cancelled, given the state it is in? Answer with the file path
+    and the class.member.
+  expected: [OrderService/Domain.cs, OrderStateMachine]
+  check: all
+
+- id: L03
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-05
+  tags: [vocab-mismatch]
+  prompt: >-
+    How long is a card authorisation good for before it lapses, and where is that value set? Answer with the file
+    path and the class.member.
+  expected: [PaymentGateway/CardRouter.cs, CardRouter]
+  check: all
+
+- id: L04
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-09
+  tags: [vocab-mismatch]
+  prompt: >-
+    What stops someone from correcting or deleting a ledger row once it has been stored? Answer with the file path
+    and the class.member where that protection is defined.
+  expected: [LedgerDb/LedgerDb.cs, LedgerDb]
+  check: all
+
+- id: L05
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-14
+  prompt: >-
+    How is the VAT on an invoice worked out and rounded? Answer with the file path and the class.member that does it.
+  expected: [InvoiceWorker/InvoiceBuilder.cs, InvoiceBuilder]
+  check: all
+
+- id: L06
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-15
+  tags: [vocab-mismatch]
+  prompt: >-
+    If a client asks for a product picture 500 pixels wide, what width does it actually get, and where is that
+    decided? Answer with the file path and the class.member.
+  expected: [ImageService/Variants.cs, WidthLadder]
+  check: all
+
+- id: L07
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-19
+  tags: [vocab-mismatch]
+  prompt: >-
+    A supplier sends a price that is wildly different from the one we have. Which code stops it going live
+    automatically? Answer with the file path and the class.member.
+  expected: [ProductImporter/Domain.cs, PriceCheck]
+  check: all
+
+- id: L08
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-26
+  tags: [vocab-mismatch]
+  prompt: >-
+    Why is a brand new product's star rating not simply the average of its reviews? Answer with the file path and the
+    class.member where the rating is calculated.
+  expected: [ReviewsApi/Domain.cs, RatingSummary]
+  check: all
+
+- id: L09
+  kind: localization
+  target: evals/sample-data
+  fact: IDN-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    What protects a customer account against someone guessing passwords, and where is the limit defined? Answer with
+    the file path and the class.member.
+  expected: [AuthApi/Domain.cs, LoginAttemptTracker]
+  check: all
+
+- id: L10
+  kind: localization
+  target: evals/sample-data
+  fact: NTF-04
+  tags: [vocab-mismatch]
+  prompt: >-
+    At what time of night are marketing texts held back, and which code decides it? Answer with the file path and the
+    class.member.
+  expected: [SmsGateway/Domain.cs, QuietHours]
+  check: all
+
+- id: L11
+  kind: localization
+  target: evals/sample-data
+  fact: SHP-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    When does an order miss the day's pickup by the courier and slip to the next day? Answer with the file path and
+    the class.member.
+  expected: [ShipmentApi/Domain.cs, DispatchCalendar]
+  check: all
+
+- id: L12
+  kind: localization
+  target: evals/sample-data
+  fact: SHP-04
+  prompt: >-
+    Where is it decided that a parcel goes with DHL rather than PostNL? Answer with the file path and the
+    class.member.
+  expected: [CarrierGateway/Domain.cs, CarrierRouting]
+  check: all
+
+- id: L13
+  kind: localization
+  target: evals/sample-data
+  fact: STF-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    After how long away is a shopper logged out of the web shop? Answer with the file path and the class.member that
+    holds the limits.
+  expected: [WebShop/Domain.cs, SessionPolicy]
+  check: all
+
+- id: L14
+  kind: localization
+  target: evals/sample-data
+  fact: WHS-10
+  tags: [vocab-mismatch]
+  prompt: >-
+    What guarantees at the database level that more units cannot be reserved than are physically on the shelf? Answer
+    with the file path and the class.member where it is defined.
+  expected: [StockDb/StockDb.cs, StockDb]
+  check: all
+
+- id: L15
+  kind: localization
+  target: evals/sample-data
+  fact: ANL-04
+  tags: [vocab-mismatch]
+  prompt: >-
+    How long do we keep raw business events in the analytics store before they are removed? Answer with the file path
+    and the class.member that sets it.
+  expected: [DataWarehouse/Schema.cs, EventsTable]
+  check: all
+
+# ---------------------------------------------------------------- system (16)
+# Answers derive from examples/org-explorer/describe/*, which evals/sample-data mirrors (sample-data/check.ts).
+- id: S01
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which team owns the app that scores orders for fraud risk, and what is that app called?
+  expected: [FraudCheck, Billing]
+  check: all
+
+- id: S02
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which app carries the stream of product change events, and which team owns it?
+  expected: [CatalogEvents, Catalog]
+  check: all
+
+- id: S03
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps call PaymentsApi?
+  expected: [CheckoutApi]
+  check: all
+
+- id: S04
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps call OrderService directly?
+  expected: [CheckoutApi, ReturnsApi]
+  check: all
+
+- id: S05
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    If the message format of the OrderEvents topic changes, which consuming apps would be affected? List every
+    consumer, across all systems.
+  expected: [OrderReadModel, EventCollector, InvoiceWorker, ShipmentApi]
+  check: all
+
+- id: S06
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps read from the CatalogEvents topic?
+  expected: [SearchIndexer, EventCollector]
+  check: all
+
+- id: S07
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    We want to change the API of the StockLevels app. Which other apps call it?
+  expected: [CatalogApi, PickingApp]
+  check: all
+
+- id: S08
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps outside the Identity system call AuthApi?
+  expected: [WebShop, MobileBff]
+  check: all
+
+- id: S09
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps post to or read from the LedgerService?
+  expected: [PaymentGateway, RefundService, InvoiceWorker]
+  check: all
+
+- id: S10
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app is responsible for holding stock for an order, and which team owns it?
+  expected: [StockReservation, Warehouse]
+  check: all
+
+- id: S11
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app sends text messages to customers, and which external provider does it hand them to?
+  expected: [SmsGateway, Twilio]
+  check: all
+
+- id: S12
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app guides warehouse pickers through an order, and which team owns it?
+  expected: [PickingApp, Warehouse]
+  check: all
+
+- id: S13
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    Through which classes does CheckoutApi reach the payments client (PaymentsApiClient)? Name the intermediate
+    classes or interfaces in order.
+  expected: [CheckoutHandler, IPaymentPort]
+  check: all
+
+- id: S14
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    Through which classes does the CatalogApi class reach StockLevelsClient? Name the intermediate classes in order.
+  expected: [ProductQuery, AvailabilityService]
+  check: all
+
+- id: S15
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    In the Billing system, how does InvoiceWorker reach the client that sends the invoice email? Which intermediate
+    class does it go through?
+  expected: [InvoiceMailer, EmailGatewayClient]
+  check: all
+
+- id: S16
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which apps in the shop are marked as deprecated?
+  expected: [ProductImporter, SupplierFeed]
+  check: all

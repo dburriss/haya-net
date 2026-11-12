@@ -104,6 +104,103 @@ type DatadogArgs =
             | OutputPath _ -> "Path to output folder or file (default: ./entity.datadog.yaml)"
             | Format _ -> "Output format. json | yaml (default: yaml)"
 
+type IndexArgs =
+    | [<MainCommand; Last>] InputPath of input_path: string list
+    | [<AltCommandLine("-o"); CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--include-references")>] IncludeReferences
+    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
+    | [<AltCommandLine("-v")>] Verbose
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | InputPath _ -> "Solutions and/or haya describe files (json/yaml) to index. Several can be given; one solution is one app"
+            | IndexDir _ -> "Index directory (default: .haya/index, or index.path in config)"
+            | IncludeReferences -> CliText.includeReferencesUsage
+            | IncludeAssembly _ -> CliText.includeAssemblyUsage
+            | Verbose -> CliText.verboseUsage
+
+module QueryText =
+    let index = "Index directory (default: .haya/index, or index.path in config)"
+    let input = "Solution or describe file to build the index from when there is none. Repeatable"
+    let refresh = "Rebuild the index from its inputs before answering"
+    let json = "Output JSON instead of compact text"
+    let limit = "Most results to return (default: 20)"
+    let offset = "Results to skip, for paging (default: 0)"
+
+type FindArgs =
+    | [<MainCommand>] Terms of terms: string list
+    | [<CustomCommandLine("--kind")>] Kind of kind: string
+    | [<CustomCommandLine("--system")>] Sys of system: string
+    | [<CustomCommandLine("--owner")>] Owner of owner: string
+    | [<CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--input")>] Input of path: string
+    | Refresh
+    | Json
+    | Limit of n: int
+    | Offset of n: int
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | Terms _ -> "Words to rank entities by (names, responsibilities, owners, member names)"
+            | Kind _ -> "Only system | app | person | type"
+            | Sys _ -> "Only entities in this system (case-insensitive)"
+            | Owner _ -> "Only entities with this owner (case-insensitive)"
+            | IndexDir _ -> QueryText.index
+            | Input _ -> QueryText.input
+            | Refresh -> QueryText.refresh
+            | Json -> QueryText.json
+            | Limit _ -> QueryText.limit
+            | Offset _ -> QueryText.offset
+
+type NeighboursArgs =
+    | [<MainCommand>] Id of id: string
+    | [<CustomCommandLine("--direction")>] Direction of way: string
+    | [<CustomCommandLine("--edges")>] Edges of kinds: string
+    | [<CustomCommandLine("--depth")>] Depth of n: int
+    | [<CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--input")>] Input of path: string
+    | Refresh
+    | Json
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | Id _ -> "Entity id from find, e.g. t:Example.CreditCardPaymentUsecase or app:PaymentsApi"
+            | Direction _ -> "out | in | both (default: both)"
+            | Edges _ -> "Comma-separated link kinds: contains,references,inherits,dependsOn,collaborates (default: all)"
+            | Depth _ -> "1 or 2 hops (default: 1)"
+            | IndexDir _ -> QueryText.index
+            | Input _ -> QueryText.input
+            | Refresh -> QueryText.refresh
+            | Json -> QueryText.json
+
+type GetArgs =
+    | [<MainCommand>] Id of id: string
+    | Full
+    | [<CustomCommandLine("--index")>] IndexDir of dir: string
+    | [<CustomCommandLine("--input")>] Input of path: string
+    | Refresh
+    | Json
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | Id _ -> "Entity id from find"
+            | Full -> "Also list members, constructors and every link at depth 1"
+            | IndexDir _ -> QueryText.index
+            | Input _ -> QueryText.input
+            | Refresh -> QueryText.refresh
+            | Json -> QueryText.json
+
+type QueryArgs =
+    | [<CliPrefix(CliPrefix.None)>] Find of ParseResults<FindArgs>
+    | [<CliPrefix(CliPrefix.None)>] Neighbours of ParseResults<NeighboursArgs>
+    | [<CliPrefix(CliPrefix.None)>] Get of ParseResults<GetArgs>
+    interface IArgParserTemplate with
+        member s.Usage =
+            match s with
+            | Find _ -> "Ranked search of systems, apps and types: find <terms...> [--kind k] [--system s] [--owner o]"
+            | Neighbours _ -> "Links around an entity as a tree: neighbours <id> [--direction out|in|both] [--edges kinds] [--depth 1|2]"
+            | Get _ -> "Details of one entity: get <id> [--full]"
+
 type ConfigArgs =
     | [<MainCommand>] Words of words: string list
     | Local
@@ -124,6 +221,8 @@ type CliArguments =
     | [<CliPrefix(CliPrefix.None)>] Backstage of ParseResults<BackstageArgs>
     | [<CliPrefix(CliPrefix.None)>] Datadog of ParseResults<DatadogArgs>
     | [<CliPrefix(CliPrefix.None)>] Diagram of ParseResults<DiagramArgs>
+    | [<CliPrefix(CliPrefix.None)>] Index of ParseResults<IndexArgs>
+    | [<CliPrefix(CliPrefix.None)>] Query of ParseResults<QueryArgs>
     interface IArgParserTemplate with
         member s.Usage =
             match s with
@@ -133,10 +232,13 @@ type CliArguments =
             | Backstage _ -> "Generate Backstage catalog data"
             | Datadog _ -> "Generate Datadog Software Catalog entities"
             | Diagram _ -> "Generate diagram files"
+            | Index _ -> "Build the code and architecture index that `query` reads (default .haya/index)"
+            | Query _ -> "Ask the index: find <terms>, neighbours <id>, get <id>. Compact text for coding agents, --json for tools"
 
 module Cli =
     open Haya.Core.Analysis
     open Haya.Roslyn
+    open Haya.Tool.Inputs
     open System
     open System.Threading.Tasks
     
@@ -159,47 +261,6 @@ module Cli =
     let private referenceSettings (cfg: Config.Resolved) (includeFlag: bool) (globs: string list) =
         let include' = includeFlag || (Config.flag cfg "dotnet.references.include" = Some true)
         include', (globs @ Config.list cfg "dotnet.references.assemblies") |> List.distinct
-
-    /// How a solution is analysed beyond its own source: which compiled references to read, whether to report them, and
-    /// whether to collect the constructors and members of the annotated classes (`Detail.Members`).
-    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool }
-
-    let analysisOptions (includeReferences: bool) (assemblyGlobs: string list) (verbose: bool) =
-        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false }
-
-    /// The apps of one input: a haya describe file (json/yaml) or an analysed solution (one app).
-    let private loadOne (options: AnalysisOptions) (currentDirectory: string) (path: string) : Task<Result<App list, string>> = task {
-        if not (IO.fileExists path) then return Error $"Input not found: {path}"
-        elif Decode.isDescribeFile path then
-            return Decode.apps path (IO.readAllText path)
-        else
-            let! sln = path |> Roslyn.openSolution
-            let! analysis = sln |> Descriptors.getAnalysisWithMembers options.Members options.References currentDirectory Descriptors.attributeNames
-            if options.Verbose then
-                for (assembly, typeName) in analysis.Referenced do
-                    printfn "Including %s: %s" assembly typeName
-                match analysis.Dependencies with
-                | Some d -> printfn "Dependencies: %d types, %d edges in %d ms" d.Types d.Edges d.Milliseconds
-                | None -> ()
-            return Ok [ App.ofDescriptors analysis.Descriptors |> App.withLanguage Language.DotNet |> App.withComponents analysis.Components ]
-    }
-
-    /// Loads every input and merges them into one system (warnings about conflicts go to stderr).
-    let loadApps (options: AnalysisOptions) (currentDirectory: string) (paths: string list) : Task<Result<App list, string>> = task {
-        let apps = ref []
-        let error = ref None
-        for path in paths do
-            if error.Value.IsNone then
-                match! loadOne options currentDirectory path with
-                | Ok loaded -> apps.Value <- apps.Value @ loaded
-                | Error e -> error.Value <- Some e
-        match error.Value with
-        | Some e -> return Error e
-        | None ->
-            let merged, warnings = Merge.apps apps.Value
-            for w in warnings do eprintfn "Warning: %s" w
-            return Ok merged
-    }
 
     let private inputList (inputs: string list) (raise': string -> list<string>) =
         if List.isEmpty inputs then raise' "At least one input path is required" else inputs
@@ -237,7 +298,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Describe.serialize cmd apps
                 |> IO.write cmd.OutputPath |> function
@@ -269,7 +331,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Crc.sprintMarkdown cmd apps
                 |> IO.write cmd.OutputPath |> function
@@ -302,7 +365,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Backstage.generateCatalog cmd apps
                 |> IO.write cmd.OutputPath
@@ -336,7 +400,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Datadog.generateCatalog cmd apps
                 |> IO.write cmd.OutputPath
@@ -376,7 +441,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Diagram.generateDiagram cmd apps
                 |> IO.write cmd.OutputPath
@@ -415,4 +481,117 @@ module Cli =
                 | [ "unset"; key ] -> ofResult (Config.unset target key) (fun f -> $"Removed {key} ({f})")
                 | _ -> pr.Raise "Usage: haya config list | get <key> | set <key> <value> | unset <key>"
             Some result
+        else None
+
+
+    // ------------------------------------------------------------------------------------------ index and query
+
+    let private indexDirOf (cfg: Config.Resolved) (flag: string option) =
+        flag |> Option.orElse (Config.text cfg "index.path") |> Option.defaultValue IndexStore.defaultDir
+
+    /// `haya index [--index dir] <inputs...>`.
+    let (|IsIndexCommand|_|) (parserResults: ParseResults<CliArguments>) : (unit -> Task<Result<int * string, int * string>>) option =
+        if parserResults.Contains(CliArguments.Index) then
+            let currentDir = Environment.CurrentDirectory
+            let pr = parserResults.GetResult(CliArguments.Index)
+            let cfg = loadConfig currentDir pr.Raise
+            let inputs = inputList (pr.GetResults(IndexArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+            let dir = indexDirOf cfg (pr.TryGetResult IndexArgs.IndexDir)
+            let includeRefs, globs = referenceSettings cfg (pr.Contains IndexArgs.IncludeReferences) (pr.GetResults IndexArgs.IncludeAssembly)
+            let options = analysisOptions includeRefs globs (pr.Contains IndexArgs.Verbose)
+            Some (fun () -> task {
+                let watch = Diagnostics.Stopwatch.StartNew()
+                match! IndexStore.build dir options currentDir inputs with
+                | Error e -> return Error (1, e)
+                | Ok (store, docs) ->
+                    let links = store.Index.Links.Length
+                    return Ok (0, $"Indexed {store.Index.Entities.Length} entities, {links} links, {docs} docs in {watch.ElapsedMilliseconds} ms -> {dir}")
+            })
+        else None
+
+    let private fail (message: string) : Result<int * string, int * string> = Error (1, message)
+
+    /// "No entity <id>. Try: haya query find <name>" and up to 5 ids containing the text.
+    let private unknownEntity (store: IndexStore.Store) (id: string) =
+        let text = (if id.Contains ':' then id.Substring(id.IndexOf ':' + 1) else id).ToLowerInvariant()
+        let similar =
+            store.Index.Entities
+            |> List.filter (fun e -> text <> "" && e.Id.ToLowerInvariant().Contains text)
+            |> List.truncate 5
+            |> List.map (_.Id)
+        let hint = if similar.IsEmpty then "" else "\nDid you mean: " + String.concat ", " similar
+        fail $"No entity {id}. Try: haya query find <name>{hint}"
+
+    let private withStore (dir: string) (refresh: bool) (inputs: string list) (cfg: Config.Resolved) (run: IndexStore.Store -> Result<int * string, int * string>) = task {
+        let currentDir = Environment.CurrentDirectory
+        let includeRefs, globs = referenceSettings cfg false []
+        let options = analysisOptions includeRefs globs false
+        match! IndexStore.loadOrBuild dir refresh options currentDir inputs (Config.list cfg "index.inputs") with
+        | Error e -> return fail e
+        | Ok store -> return run store
+    }
+
+    let private textOut (store: IndexStore.Store) (body: string) = Ok (0, IndexStore.header store + "\n" + body)
+
+    /// `haya query find | neighbours | get`.
+    let (|IsQueryCommand|_|) (parserResults: ParseResults<CliArguments>) : (unit -> Task<Result<int * string, int * string>>) option =
+        if parserResults.Contains(CliArguments.Query) then
+            let currentDir = Environment.CurrentDirectory
+            let qr = parserResults.GetResult(CliArguments.Query)
+            let cfg = loadConfig currentDir qr.Raise
+            let positional (xs: string list) (what: string) =
+                match xs with
+                | [] -> qr.Raise $"{what} is required"
+                | xs -> xs
+            match qr.TryGetSubCommand() with
+            | Some (QueryArgs.Find pr) ->
+                let terms = positional (pr.GetResults FindArgs.Terms |> List.concat) "Search terms are" |> String.concat " "
+                let kind =
+                    pr.TryGetResult FindArgs.Kind
+                    |> Option.map (fun k ->
+                        match Index.EntityKind.tryParse k with
+                        | Some k -> k
+                        | None -> pr.Raise $"Unknown --kind '{k}'. Use system | app | person | type")
+                let limit = pr.GetResult(FindArgs.Limit, 20)
+                let offset = pr.GetResult(FindArgs.Offset, 0)
+                let json = pr.Contains FindArgs.Json
+                Some (fun () ->
+                    withStore (indexDirOf cfg (pr.TryGetResult FindArgs.IndexDir)) (pr.Contains FindArgs.Refresh) (pr.GetResults FindArgs.Input) cfg (fun store ->
+                        let hits, total = IndexStore.find store terms kind (pr.TryGetResult FindArgs.Sys) (pr.TryGetResult FindArgs.Owner) limit offset
+                        if json then Ok (0, Index.findJson hits total offset)
+                        else textOut store (Index.renderFind hits total offset)))
+            | Some (QueryArgs.Neighbours pr) ->
+                let id = positional (pr.GetResults NeighboursArgs.Id) "An entity id is" |> List.head
+                let way =
+                    match pr.TryGetResult NeighboursArgs.Direction with
+                    | None -> Index.Both
+                    | Some w -> Index.Way.tryParse w |> Option.defaultWith (fun () -> pr.Raise $"Unknown --direction '{w}'. Use out | in | both")
+                let kinds =
+                    match pr.TryGetResult NeighboursArgs.Edges with
+                    | None -> [ Index.Contains; Index.References; Index.Inherits; Index.DependsOn; Index.Collaborates ]
+                    | Some es ->
+                        es.Split([| ','; ' ' |], StringSplitOptions.RemoveEmptyEntries)
+                        |> Array.map (fun k -> Index.LinkKind.tryParse k |> Option.defaultWith (fun () -> pr.Raise $"Unknown edge kind '{k}'. Use contains,references,inherits,dependsOn,collaborates"))
+                        |> List.ofArray
+                let depth = pr.GetResult(NeighboursArgs.Depth, 1)
+                if depth < 1 || depth > 2 then pr.Raise "--depth must be 1 or 2"
+                let json = pr.Contains NeighboursArgs.Json
+                Some (fun () ->
+                    withStore (indexDirOf cfg (pr.TryGetResult NeighboursArgs.IndexDir)) (pr.Contains NeighboursArgs.Refresh) (pr.GetResults NeighboursArgs.Input) cfg (fun store ->
+                        match Index.neighbours store.Index id way kinds depth with
+                        | None -> unknownEntity store id
+                        | Some tree ->
+                            if json then Ok (0, Index.neighboursJson tree) else textOut store (Index.renderNeighbours tree)))
+            | Some (QueryArgs.Get pr) ->
+                let id = positional (pr.GetResults GetArgs.Id) "An entity id is" |> List.head
+                let full = pr.Contains GetArgs.Full
+                let json = pr.Contains GetArgs.Json
+                Some (fun () ->
+                    withStore (indexDirOf cfg (pr.TryGetResult GetArgs.IndexDir)) (pr.Contains GetArgs.Refresh) (pr.GetResults GetArgs.Input) cfg (fun store ->
+                        match Index.tryFind store.Index id with
+                        | None -> unknownEntity store id
+                        | Some e ->
+                            let links = Index.links store.Index id
+                            if json then Ok (0, Index.getJson e links full) else textOut store (Index.renderGet e links full)))
+            | None -> qr.Raise "Usage: haya query find <terms...> | neighbours <id> | get <id>"
         else None

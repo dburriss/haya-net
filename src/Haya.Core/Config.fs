@@ -45,6 +45,8 @@ module Config =
           { Key = "backstage.output"; Kind = KText; Doc = "Output file of backstage" }
           { Key = "datadog.format"; Kind = KChoice dataFormats; Doc = "Default format of datadog" }
           { Key = "datadog.output"; Kind = KText; Doc = "Output file of datadog" }
+          { Key = "index.path"; Kind = KText; Doc = "Directory of the agent query index (default .haya/index)" }
+          { Key = "index.inputs"; Kind = KList; Doc = "Solutions or describe files `haya query` indexes when no index exists" }
           { Key = "viewer.detail"; Kind = KChoice detailsAll; Doc = "How deep the html explorer opens at first" }
           { Key = "viewer.complexity.systems"; Kind = KInts; Doc = "Four thresholds colouring a system border by apps + relationships" }
           { Key = "viewer.complexity.links"; Kind = KInts; Doc = "Four thresholds colouring a system-to-system line by relationships" } ]
