@@ -88,13 +88,15 @@ type Score = { correct: boolean; jaccard: number | null; heuristic?: boolean };
 // The strict final line of a blast answer: `ANSWER: apps=A, B | teams=T, U | counts=2,2` (the last line starting with ANSWER:).
 type Parsed = { apps: string[]; teams: string[]; counts: [number, number] };
 const splitList = (s: string) => s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+// "Billing team" and "Billing" name the same team: owners only say "team" in the annotations, which the bare arm lacks.
+const teamKey = (s: string) => s.trim().toLowerCase().replace(/\s+team$/, "");
 function parseAnswerLine(answer: string): Parsed | null {
   const lines = answer.split("\n").map((l) => l.trim().replace(/^[\s*_`>]+|[\s*_`]+$/g, "")).filter((l) => /^ANSWER:/i.test(l));
   const line = lines[lines.length - 1];
   if (!line) return null;
   const m = /^ANSWER:\s*apps=(.*?)\s*\|\s*teams=(.*?)\s*\|\s*counts=\s*(\d+)\s*,\s*(\d+)\s*$/i.exec(line);
   if (!m) return null;
-  return { apps: splitList(m[1]), teams: splitList(m[2]), counts: [Number(m[3]), Number(m[4])] };
+  return { apps: splitList(m[1]), teams: splitList(m[2]).map(teamKey), counts: [Number(m[3]), Number(m[4])] };
 }
 
 const jaccardOf = (exp: Set<string>, got: Set<string>) => {
@@ -112,7 +114,7 @@ function scoreExact(task: Task, answer: string): Score {
   const expected = task.expected_set ?? [];
   const exp = new Set(expected.map((e) => e.trim().toLowerCase()));
   const got = new Set(p.apps);
-  const expTeams = new Set((task.expected_teams ?? []).map((e) => e.trim().toLowerCase()));
+  const expTeams = new Set((task.expected_teams ?? []).map(teamKey));
   const c = task.expected_counts ?? { apps: expected.length, teams: expTeams.size };
   const countsOk = p.counts[0] === c.apps && p.counts[1] === c.teams && p.counts[0] === got.size && p.counts[1] === new Set(p.teams).size;
   return { correct: sameSet(exp, got) && sameSet(expTeams, new Set(p.teams)) && countsOk, jaccard: jaccardOf(exp, got) };
