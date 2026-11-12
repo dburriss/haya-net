@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Eval runner: does a coding agent answer code and architecture questions better or cheaper with `haya query`?
 // See evals/README.md. No dependencies beyond Bun and the `claude` CLI.
+import { stripHayaDir } from "./strip-haya.ts";
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync,
 } from "node:fs";
@@ -27,7 +28,7 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
-  --arms <list>            baseline,cli,static (default all three)
+  --arms <list>            bare,baseline,cli,static (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
   --out <dir>              default evals/results/<timestamp>/
@@ -41,7 +42,7 @@ if (args.help) {
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
-for (const a of ARMS) if (!["baseline", "cli", "static"].includes(a)) throw new Error(`Unknown arm ${a}`);
+for (const a of ARMS) if (!["bare", "baseline", "cli", "static"].includes(a)) throw new Error(`Unknown arm ${a}`);
 const REPEATS = Number(args.repeats ?? 3);
 const MODEL = String(args.model ?? "claude-sonnet-5-5");
 const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
@@ -194,6 +195,7 @@ function ensureArchitecture() {
 function prepareWorkDir(arm: string): string {
   const dir = mkdtempSync(join(tmpdir(), `haya-eval-${arm}-`));
   cpSync(SAMPLE, dir, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
+  if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
   if (arm === "cli") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
@@ -327,6 +329,20 @@ function summarise(rows: Row[]): string {
     const s = stats(rs);
     table[`${arm}/${kind}`] = s;
     lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.secs, 1)} |`);
+  }
+  const subtypes = ["ownership", "impact", "routing", "via", "blast"].filter((st) => TASKS.some((t) => t.subtype === st));
+  if (subtypes.length) {
+    const subOf = new Map(TASKS.map((t) => [t.id, t.subtype]));
+    lines.push("", "## Accuracy per system-task subtype", "",
+      `| arm | ${subtypes.join(" | ")} |`, `| --- | ${subtypes.map(() => "---:").join(" | ")} |`);
+    for (const arm of arms) {
+      const cells = subtypes.map((st) => {
+        const rs = rows.filter((r) => r.arm === arm && subOf.get(r.task) === st);
+        return rs.length ? `${pct(mean(rs.map((r) => (r.correct ? 1 : 0))))} (${rs.filter((r) => r.correct).length}/${rs.length})` : "-";
+      });
+      lines.push(`| ${arm} | ${cells.join(" | ")} |`);
+    }
+    lines.push("", "Ownership facts (team, tier, lifecycle) exist only in the annotations, so the `bare` arm is not expected to answer them.");
   }
   lines.push("", "Tokens (all) = input + output + cache creation + cache read. Cost is `total_cost_usd` from the claude result.", "");
 
@@ -486,7 +502,7 @@ async function main() {
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : ""));
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : ""));
       console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" ? ` PATH=${BIN}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;

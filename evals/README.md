@@ -1,7 +1,7 @@
 # Agent code-context evals
 
 Does a coding agent answer code and architecture questions better, or cheaper, when it can use `haya query`? This
-harness runs headless Claude Code over a fixed task set in three arms and compares accuracy, cost, tokens, turns and
+harness runs headless Claude Code over a fixed task set in four arms and compares accuracy, cost, tokens, turns and
 tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/adr/ADR021-agent-query-index.md`.
 
 ## Layout
@@ -29,12 +29,21 @@ arm in `summary.md`) as a partial score.
 
 ## Arms
 
-- **baseline**: `CLAUDE.md` is one line. Tools: Read, Grep, Glob.
-- **cli**: baseline text plus a short note on `haya query find|neighbours|get|impact` and the id style. Tools: Read, Grep, Glob and
-  `Bash(haya *)`. The index (`.haya/index`) is built before the run and a `haya` wrapper is put on PATH. Any other Bash
-  command is denied and counted as a tool error.
-- **static**: the same facts, delivered as files. The runner runs `haya describe -d members -f yaml` per system into
-  `architecture/<system>.yaml`; `CLAUDE.md` points at the folder. Tools: Read, Grep, Glob.
+| arm | work dir | tools | isolates |
+| --- | --- | --- | --- |
+| `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
+| `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
+| `cli` | baseline plus `.haya/index` and a `haya` wrapper on PATH; `CLAUDE.md` adds a note on `haya query find\|neighbours\|get\|impact` and the id style | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the query CLI |
+| `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
+
+`bare` is not in the default `--arms`; ask for it with `--arms bare,baseline,cli,static`. Its `CLAUDE.md` is identical to
+baseline's. `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
+(balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
+`[Obsolete]`, and tidies the blank lines so the code reads naturally.
+
+The `bare` arm cannot answer ownership, tier or lifecycle questions unless the docs or code happen to mention them,
+because those facts exist only in the annotations. Read accuracy per subtype (the "Accuracy per system-task subtype"
+table in `summary.md`: ownership, impact, routing, via, blast) rather than the overall figure.
 
 Each run gets a fresh temp copy of `sample-data` without `bin`, `obj`, `FACTS.md`, `CONVENTIONS.md`, `README.md`,
 `check.ts` and `Directory.Build.props`, so the agent cannot read the answers or find the repo path (absolute paths are also
