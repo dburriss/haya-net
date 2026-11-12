@@ -17,6 +17,12 @@ in `evals/README.md`.
 - **Comparison with [codegraph](https://github.com/colbymchenry/codegraph):** a code-level tree-sitter graph tool, tested
   as a fourth arm. It was not cheaper than grep on our code questions, and it behaves like the baseline on architecture
   questions. The two tools cover different layers.
+- **Hybrid search (BM25 plus embeddings) in `find` is roughly neutral on this sample.**
+  - It ranks much better offline: the target is in the top 5 for 45% of vocabulary-mismatch questions, against 18% with
+    lexical search.
+  - That barely moves agent accuracy: Sonnet code questions go from 93% to 98%, and Haiku loses one lookup task.
+  - Cost stays within ±15%.
+  - The bigger lever is what the indexed documents contain: lifecycle, tier and kind are missing today.
 
 ## Contents
 
@@ -42,7 +48,7 @@ Ferret (lexical BM25).
 
 | Subcommand | What it answers |
 | --- | --- |
-| `find <terms>` | ranked entity search. Filters: `--kind`, `--system`, `--owner`. |
+| `find <terms>` | ranked entity search. Filters: `--kind`, `--system`, `--owner`. Lexical by default; an index built with `haya index --search hybrid` also ranks by embeddings, and `--mode` overrides the mode per query. |
 | `neighbours <id>` | what an entity contains, references, inherits, depends on and collaborates with. Options: `--direction`, `--edges`, `--depth ≤ 2`. |
 | `get <id> [--full]` | one entity's details. |
 | `impact <id> [--through-events]` | the apps and teams affected if an app goes down. It walks inbound app-level dependencies, transitively. |
@@ -68,7 +74,14 @@ The index model and all query logic (`Haya.Core/Index.fs`) are Fable-safe. Only 
 The sample is a realistic multi-repo C# organisation that mirrors `examples/org-explorer`. Where org-explorer has only
 definitions, this sample has real classes.
 
-- **Size:** 9 systems, 50 apps and about 26,100 lines of C#.
+- **Size:**
+  - 9 systems and 50 apps.
+  - 660 C# files and 26,101 lines, of which about 20,600 are code.
+  - 74 JSON config files and about 50 READMEs.
+  - 3.8 MB without build output.
+  
+  That is about 500 lines per app: the whole "organisation" is the size of one medium service repo. A real estate
+  with 50 apps would more likely have 0.5–5 million lines.
 - **Repos:** one solution per app, standing in for one repo each. A `<System>.sln` per system exists only for
   building.
 - **Language:** every app is C#, including those that are JavaScript in org-explorer.
@@ -113,12 +126,13 @@ definitions, this sample has real classes.
 | `bare` | sample data with every Haya attribute and `using Haya;` stripped (`strip-haya.ts`) | Read, Grep, Glob | an agent with no Haya at all |
 | `baseline` | annotated sample data | Read, Grep, Glob | the annotations alone |
 | `cli` (haya cli) | baseline plus a prebuilt `.haya/index` and `haya` on PATH | baseline plus `Bash(haya *)` | the Haya query CLI |
+| `cli-hybrid` (haya cli hybrid) | as `cli`, but the index is built with `--search hybrid`, so `find` fuses BM25 and embeddings (bge-small-en-v1.5) with RRF. Runs are offline (`FERRET_OFFLINE=1`). | as `cli` | ranking in `find` |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` (v1.6.2, telemetry off) and `codegraph` on PATH | baseline plus `Bash(codegraph *)` | a code-level graph tool (see [Related work](#related-work-codegraph)) |
 | `static` | baseline plus `architecture/<system>.yaml` from `describe` | Read, Grep, Glob | content vs delivery. Not run in the final matrix; see [Threats](#threats-to-validity). |
 
 **Each arm gets a minimal `CLAUDE.md`:**
 - `bare` and `baseline`: one line, "a multi-repo sample of an online shop, one folder per system".
-- `cli` (162 words) and `codegraph` (169 words) add:
+- `cli` and `cli-hybrid` (162 words, identical) and `codegraph` (169 words) add:
   - when to use the tool;
   - its commands;
   - "read the source for the exact code";
@@ -158,8 +172,8 @@ say "run one command per call".
 
   | Model | Arms | Tasks | Repeats | Runs |
   | --- | --- | --- | ---: | ---: |
-  | Sonnet 5.5 | bare, baseline, haya cli, codegraph | all 41 | 3 | 492 |
-  | Haiku 5.5 | bare, baseline, haya cli, codegraph | all 41 | 3 | 492 |
+  | Sonnet 5.5 | bare, baseline, haya cli, haya cli hybrid, codegraph | all 41 | 3 | 615 |
+  | Haiku 5.5 | bare, baseline, haya cli, haya cli hybrid, codegraph | all 41 | 3 | 615 |
   | Opus 5.5 | bare, baseline, haya cli | 16 architecture tasks | 1 | 48 |
 
   The 16 Opus tasks are:
@@ -168,8 +182,11 @@ say "run one command per call".
   - S10 (routing);
   - S17–S26 (blast radius).
 - **Which runs had the shell lockdown.** The bare and baseline runs predate it. Those arms have no Bash tool, so it
-  doesn't affect them. The haya cli and codegraph arms were all run with it.
-- **Eval spend:** about $44 in total, including the superseded haya cli runs from before the lockdown.
+  doesn't affect them. The haya cli, haya cli hybrid and codegraph arms were all run with it.
+- **Eval spend:** about $48 in total, including the superseded haya cli runs from before the lockdown.
+- **Offline retrieval check (`evals/retrieval.ts`).** This needs no agent and no LLM. It runs `find` with each task's
+  prompt as the query, in lexical and hybrid mode, and scores recall@1, @5 and @10 against the expected class or app.
+  It also runs 16 paraphrased queries that share no words with their target.
 
 ## Results
 
@@ -182,30 +199,34 @@ All numbers are means per run. Cost is the API cost reported by Claude Code. Tok
 | Sonnet | **Code** (54 runs per arm) | bare | 98% | $0.030 | 28.4K | 4.6 |
 | | | baseline | 96% | $0.030 | 28.0K | 4.5 |
 | | | haya cli | 93% | $0.030 | 33.8K | 4.4 |
+| | | haya cli hybrid | 98% | $0.033 | 35.5K | 4.6 |
 | | | codegraph | 93% | $0.057 | 48.4K | 3.9 |
 | | **Architecture** (69 per arm) | bare | 96% | $0.088 | 90.9K | 10.7 |
 | | | baseline | 97% | $0.071 | 59.7K | 7.3 |
 | | | haya cli | **100%** | **$0.021** | **29.3K** | **3.8** |
+| | | haya cli hybrid | **100%** | **$0.022** | **29.4K** | **3.7** |
 | | | codegraph | 93% | $0.088 | 83.0K | 7.1 |
 | Haiku | **Code** (54) | bare | 100% | $0.0023 | 37.1K | 5.3 |
 | | | baseline | 100% | $0.0023 | 34.8K | 5.1 |
 | | | haya cli | 100% | $0.0027 | 52.7K | 6.6 |
+| | | haya cli hybrid | 100% | $0.0029 | 55.9K | 6.6 |
 | | | codegraph | 98% | $0.0032 | 50.0K | 5.2 |
 | | **Architecture** (69) | bare | 88% | $0.0125 | 272.8K | 15.3 |
 | | | baseline | 100% | $0.0093 | 159.3K | 10.1 |
 | | | haya cli | 99% | **$0.0028** | **62.0K** | **7.3** |
+| | | haya cli hybrid | 96% | **$0.0024** | **52.0K** | **6.0** |
 | | | codegraph | 96% | $0.0086 | 152.3K | 11.5 |
 | Opus | **Architecture subset** (16) | bare | 94% | $0.303 | 187.7K | 15.3 |
 | | | baseline | 100% | $0.232 | 120.3K | 9.4 |
 | | | haya cli | 100% | **$0.067** | **44.4K** | **5.2** |
 
-How haya cli and codegraph compare with baseline on cost:
+How each arm compares with baseline on cost:
 
-| Model | haya cli, code | haya cli, architecture | codegraph, code | codegraph, architecture |
-| --- | ---: | ---: | ---: | ---: |
-| Sonnet | +2% | 3.4× cheaper | +91% | +23% |
-| Haiku | +17% | 3.3× cheaper | +39% | −8% |
-| Opus | — | 3.5× cheaper | — | — |
+| Model | haya cli, code | haya cli, architecture | hybrid, code | hybrid, architecture | codegraph, code | codegraph, architecture |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sonnet | +2% | 3.4× cheaper | +10% | 3.3× cheaper | +91% | +23% |
+| Haiku | +17% | 3.3× cheaper | +26% | 3.9× cheaper | +39% | −8% |
+| Opus | — | 3.5× cheaper | — | — | — | — |
 
 ### Architecture by question type
 
@@ -216,10 +237,12 @@ Sonnet and Haiku cover all architecture tasks at 3 repeats. Opus covers its 16-t
 | **Lookup** (ownership, impact, routing) | Haiku | bare | 97% | $0.0032 | 47.3K | 7.1 |
 | | | baseline | 100% | $0.0027 | 37.2K | 5.8 |
 | | | haya cli | 100% | $0.0026 | 57.3K | 7.1 |
+| | | haya cli hybrid | 92% | $0.0021 | 45.3K | 5.2 |
 | | | codegraph | 97% | $0.0032 | 48.3K | 6.3 |
 | | Sonnet | bare | 92% | $0.037 | 32.2K | 6.1 |
 | | | baseline | 100% | $0.030 | 25.4K | 4.6 |
 | | | haya cli | 100% | $0.020 | 27.4K | 3.7 |
+| | | haya cli hybrid | 100% | $0.022 | 29.8K | 3.8 |
 | | | codegraph | 92% | $0.055 | 41.9K | 4.1 |
 | | Opus | bare | 83% | $0.144 | 59.5K | 8.3 |
 | | | baseline | 100% | $0.080 | 28.0K | 5.5 |
@@ -227,10 +250,12 @@ Sonnet and Haiku cover all architecture tasks at 3 repeats. Opus covers its 16-t
 | **Blast radius, dependency reading** | Haiku | bare | 83% | $0.0180 | 384.0K | 19.6 |
 | | | baseline | 100% | $0.0153 | 247.7K | 14.4 |
 | | | haya cli | 94% | **$0.0034** | **70.6K** | **8.5** |
+| | | haya cli hybrid | 100% | **$0.0034** | **69.0K** | **8.7** |
 | | | codegraph | 100% | $0.0131 | 248.2K | 17.7 |
 | | Sonnet | bare | 100% | $0.122 | 125.2K | 13.6 |
 | | | baseline | 100% | $0.100 | 87.2K | 10.9 |
 | | | haya cli | 100% | **$0.021** | **32.5K** | **4.1** |
+| | | haya cli hybrid | 100% | **$0.021** | **29.2K** | **3.6** |
 | | | codegraph | 100% | $0.105 | 117.4K | 10.3 |
 | | Opus | bare | 100% | $0.295 | 188.3K | 16.2 |
 | | | baseline | 100% | $0.276 | 167.4K | 11.5 |
@@ -238,10 +263,12 @@ Sonnet and Haiku cover all architecture tasks at 3 repeats. Opus covers its 16-t
 | **Blast radius, event chain** | Haiku | bare | 67% | $0.0343 | 838.6K | 35.8 |
 | | | baseline | 100% | $0.0220 | 423.6K | 17.8 |
 | | | haya cli | 100% | **$0.0027** | **64.2K** | **6.2** |
+| | | haya cli hybrid | 100% | **$0.0023** | **48.7K** | **4.8** |
 | | | codegraph | 83% | $0.0193 | 346.5K | 19.3 |
 | | Sonnet | bare | 100% | $0.200 | 230.0K | 21.2 |
 | | | baseline | 83% | $0.162 | 130.1K | 10.8 |
 | | | haya cli | 100% | **$0.023** | **30.4K** | **4.0** |
+| | | haya cli hybrid | 100% | **$0.022** | **28.4K** | **3.5** |
 | | | codegraph | 83% | $0.167 | 165.3K | 12.2 |
 | | Opus | bare | 100% | $0.554 | 379.2K | 24.3 |
 | | | baseline | 100% | $0.394 | 187.8K | 12.0 |
@@ -257,24 +284,46 @@ How much cheaper haya cli is than baseline:
 
 ### Code by question type
 
-| Group | Model | bare | baseline | haya cli | codegraph |
-| --- | --- | --- | --- | --- | --- |
-| Localization, literal (4 tasks) | Sonnet | 100% · $0.033 | 100% · $0.031 | 75% · $0.029 | 100% · $0.055 |
-| | Haiku | 100% · $0.0025 | 100% · $0.0024 | 100% · $0.0022 | 100% · $0.0037 |
-| Localization, vocabulary mismatch (11) | Sonnet | 97% · $0.031 | 94% · $0.031 | 97% · $0.032 | 88% · $0.062 |
-| | Haiku | 100% · $0.0024 | 100% · $0.0023 | 100% · $0.0028 | 97% · $0.0031 |
-| `via` chains (3) | Sonnet | 100% · $0.025 | 100% · $0.023 | 100% · $0.026 | 100% · $0.039 (2.8 turns) |
-| | Haiku | 100% · $0.0017 | 100% · $0.0018 | 100% · $0.0025 | 100% · $0.0031 |
+| Group | Model | bare | baseline | haya cli | haya cli hybrid | codegraph |
+| --- | --- | --- | --- | --- | --- | --- |
+| Localization, literal (4 tasks) | Sonnet | 100% · $0.033 | 100% · $0.031 | 75% · $0.029 | 100% · $0.036 | 100% · $0.055 |
+| | Haiku | 100% · $0.0025 | 100% · $0.0024 | 100% · $0.0022 | 100% · $0.0026 | 100% · $0.0037 |
+| Localization, vocabulary mismatch (11) | Sonnet | 97% · $0.031 | 94% · $0.031 | 97% · $0.032 | 97% · $0.033 | 88% · $0.062 |
+| | Haiku | 100% · $0.0024 | 100% · $0.0023 | 100% · $0.0028 | 100% · $0.0030 | 97% · $0.0031 |
+| `via` chains (3) | Sonnet | 100% · $0.025 | 100% · $0.023 | 100% · $0.026 | 100% · $0.028 | 100% · $0.039 (2.8 turns) |
+| | Haiku | 100% · $0.0017 | 100% · $0.0018 | 100% · $0.0025 | 100% · $0.0027 | 100% · $0.0031 |
 
 Each cell is accuracy · cost.
+
+### Offline retrieval: lexical vs hybrid `find`
+
+Run with `evals/retrieval.ts`. The query is the full task prompt. A hit means the expected class, or the expected app
+or anything inside it, is in the top 1, 5 or 10 results.
+
+| Group | Queries | lexical @1 / @5 / @10 | hybrid @1 / @5 / @10 |
+| --- | ---: | --- | --- |
+| Code, literal | 4 | 0 / 25 / 25% | 0 / 25 / 50% |
+| Code, vocabulary mismatch | 11 | 9 / 18 / 18% | **18 / 45 / 55%** |
+| Architecture (lookup tasks) | 13 | 31 / 46 / 85% | 31 / 62 / 77% |
+| Paraphrased questions | 16 | 0 / 31 / 31% | **25 / 63 / 63%** |
+| All | 44 | 11 / 32 / 43% | 23 / 55 / 64% |
+
+- Hybrid is worse on three architecture queries. S03 drops out of the top 10; S08 is missed by both modes; S02
+  slips from rank 1 to 2.
+- The paraphrases were written by someone who knew the corpus, so treat that row as a probe rather than evidence.
+
+Index build: lexical takes 33 s and 7.3 MB; hybrid takes 35 s and 11.1 MB. The 32 MB embedding model is downloaded
+once into a per-user folder, not into the index.
 
 ### Tool use and errors
 
 | Model | Arm | CLI calls per run | Tool errors per run | Main error causes |
 | --- | --- | ---: | ---: | --- |
 | Sonnet | haya cli | 2.0 | 0.10 | a few attempts at `grep` through Bash |
+| | haya cli hybrid | 1.9 | 0.09 | as haya cli |
 | | codegraph | 1.6 | 0.47 | `ls` and `grep` through Bash (denied); 6 `codegraph query` calls with too many arguments |
 | Haiku | haya cli | 4.3 | 0.20 | `--edges calls` (not a valid kind); `find` with no terms |
+| | haya cli hybrid | 3.5 | 0.22 | as haya cli |
 | | codegraph | 2.5 | 0.46 | 18 `codegraph query` calls with too many arguments; `ls`/`find` through Bash |
 | Opus | haya cli | 3.4 | 0.00 | none |
 
@@ -292,6 +341,8 @@ typically 1–3K characters.
 | Sonnet | L09/baseline × 2, L09/bare | Localization near-miss. |
 | Haiku | bare × 7 on blast (S17, S19, S22, S23, S25, S26 × 2) | Missed or extra apps on long walks. Jaccard 0.95–0.97. |
 | Haiku | S18/haya cli, S23/codegraph, S25/codegraph, L11/codegraph, S04/codegraph | One-off near-misses. |
+| Haiku | S16/haya cli hybrid × 3 | "Which apps are deprecated?" answered "none". See [finding 7](#7-hybrid-search-better-ranking-little-agent-gain-and-a-new-failure-mode). |
+| Sonnet | L11/haya cli hybrid × 1 | Localization near-miss. |
 
 ## Findings
 
@@ -307,7 +358,10 @@ typically 1–3K characters.
   - On Sonnet code questions it takes 3.9 turns, against 4.5 for baseline, but costs $0.057 against $0.030.
   - Each `explore` call returns about 10K characters of source, so it trades turns for tokens.
   - It doesn't index comments, which shows on vocabulary-mismatch questions: 88% on Sonnet, against 94% for baseline.
-- **Semantic search (phase 2) would only make sense if larger codebases show misses.** This sample shows none.
+- **Hybrid search in `find` doesn't change this.** Sonnet code accuracy rises from 93% to 98%, entirely from one task
+  (L02) that lexical failed every time. It costs 8% more, and Haiku sees no change. See finding 7.
+- **Semantic search over code (phase 2) would only make sense if larger codebases show misses.** This sample shows
+  none.
 
 ### 2. Architecture questions: the index pays off, about 3.4× on every model
 
@@ -365,6 +419,31 @@ index makes those answers cheap.
 - The same ambiguity is why the blast task had to be asked in two readings, and why a capable model (Sonnet baseline
   on S25) can give a defensible answer that differs from Haya's.
 - A field such as `Interaction = Publishes | Consumes | Calls` would make the event-chain reading exact.
+
+### 7. Hybrid search: better ranking, little agent gain, and a new failure mode
+
+- **Offline, hybrid ranks clearly better on mismatched vocabulary.** The target is in the top 5 for 45% of
+  vocabulary-mismatch prompts, against 18% with lexical search, and for 63% of paraphrased prompts, against 31%.
+- **Agents barely notice.**
+
+  | Model | Code questions | Architecture questions |
+  | --- | --- | --- |
+  | Sonnet | 98% vs 93%, from L02 alone; +8% cost | no change |
+  | Haiku | no change; +7% cost | 96% vs 99%; −14% cost and fewer turns |
+
+  Agents already work around lexical misses by grepping and trying other terms, and most code answers sit within
+  grep's reach on a codebase this small.
+- **Semantic search never says "no match", and weaker models trust what it returns.** On S16 ("which apps are
+  deprecated?"), Haiku failed all 3 hybrid runs:
+  - Lexical `find deprecated` returns "No matches". That pushes Haiku to `get` each app or to grep, and it finds the
+    two deprecated apps.
+  - Hybrid returns plausible-looking results with legacy-sounding names (`SearchIndexer`, `OldQuerySyntax`,
+    `LegacyUrls`). Haiku checked them, saw that they weren't deprecated, and concluded that no app is.
+- **The root cause is a Haya gap that hybrid exposes.** The entity documents that `find` searches include name,
+  responsibilities, owner, system and collaborators, but not lifecycle, tier, app kind or tech. So `deprecated` can't
+  match any app in either mode. Adding these fields matters more than the ranking mode.
+- **Verdict:** keep lexical as the default and hybrid as an option. Revisit it on a real estate, where business
+  language and code names differ more than in this sample.
 
 ### Against the go/no-go rule
 
@@ -426,8 +505,10 @@ replaces grep for locating code on a repo this size.
 ## Threats to validity
 
 - **Small sample.**
-  - 50 apps and 26K lines is small enough for grep to be strong. Larger, noisier estates should favour both indexes,
-    but that is untested.
+  - 50 apps and 26K lines (about 500 lines per app) is small enough for grep to be strong.
+  - Larger, noisier estates should favour both indexes and hybrid search, but that is untested.
+  - The architecture saving should hold or grow with size, because Haya's answers stay at 1–2K tokens while blind
+    exploration grows with the code.
   - The annotations match the code exactly, by construction.
 - **Synthetic tasks.**
   - The tasks were written from `FACTS.md` and the describe files by the same process that built the sample.
@@ -454,6 +535,10 @@ replaces grep for locating code on a repo this size.
 - **Content vs delivery was not measured.** The `static` arm (the same facts as YAML files) only ran in an early
   smoke test. We can't yet say how much of the haya cli gain comes from the CLI and how much from the pre-digested
   content.
+- **Hybrid timing.** Ferret keys its index cache to the folder path, so the first hybrid `find` in each fresh work
+  folder re-embeds the 2,189 documents. That costs about 3 s of wall time and 29 s of CPU. It affects
+  `duration_ms` only, not cost or tokens, which is why this doc compares cost and tokens rather than seconds.
+- **Retrieval probe.** The paraphrased queries in `retrieval.ts` were written by someone who knew the corpus.
 - **Caching.** Cache reads dominate tokens. Cost figures account for this; token counts overstate the difference in
   uncached work.
 - **One harness and one model family:** Claude Code with Claude models only.
@@ -464,22 +549,25 @@ In rough order of value:
 
 1. **Steer by question type in `CLAUDE.md`:** "Use `haya query` for apps, teams, owners, dependencies and impact; grep
    for code." This should remove the remaining code overhead on Haiku.
-2. **Harden the CLI for weaker models:**
+2. **Index lifecycle, tier, app kind and tech in the entity documents.** This fixes S16 in both search modes. Then
+   rerun S16 on Haiku with lexical and hybrid to confirm.
+3. **Harden the CLI for weaker models:**
    - `--edges` aliases;
    - a lifecycle and tier filter on `find`;
    - "did you mean" errors;
    - fix the `find` error message typo;
-   - possibly a single `haya ask` entry point, tested as its own arm.
-3. **Run the `static` arm on all models** to separate content from delivery, and add Opus repeats.
-4. **Add publish and consume direction to `[Collaborator]`.** This makes event-chain impact exact, and helps diagrams
+   - possibly a single `haya ask` entry point, tested as its own arm;
+   - in hybrid mode, mark results that only the semantic ranker found, so agents don't take them as answers.
+4. **Run the `static` arm on all models** to separate content from delivery, and add Opus repeats.
+5. **Add publish and consume direction to `[Collaborator]`.** This makes event-chain impact exact, and helps diagrams
    too.
-5. **Wrap the CLI as an MCP server** now that the query shape is validated, and add the Bun side. `Index.fs` is
+6. **Wrap the CLI as an MCP server** now that the query shape is validated, and add the Bun side. `Index.fs` is
    already Fable-safe.
-6. **Test on a real multi-repo estate with end-to-end tickets,** with codegraph alongside Haya, before considering
-   phase 2 semantic search.
-7. **Fix the harness index race.** Parallel runs crash Roslyn when they build the Haya index from the same solutions.
+7. **Test on a real multi-repo estate with end-to-end tickets,** with codegraph alongside Haya and both search modes,
+   before considering phase 2 semantic search over code.
+8. **Fix the harness index race.** Parallel runs crash Roslyn when they build the Haya index from the same solutions.
    Build once and share the index.
-8. **Fix the bug where annotated C# `record`s are not found.** `Roslyn.findClassesWithAttribute` matches only class
+9. **Fix the bug where annotated C# `record`s are not found.** `Roslyn.findClassesWithAttribute` matches only class
    declarations. Noted in ADR021.
 
 ## Reproducing
@@ -495,6 +583,7 @@ Results are git-ignored and exist only in the local checkout, under `evals/resul
 | `v2-sonnet`, `v2-haiku` | Sonnet, Haiku | all 41 × haya cli, codegraph × 3, with the shell lockdown | haya cli, codegraph |
 | `arch-opus` | Opus | 16 architecture tasks × bare, baseline, cli × 1 | bare, baseline |
 | `v2-opus-cli` | Opus | 16 architecture tasks × haya cli × 1, with the shell lockdown | haya cli |
+| `v2-sonnet-hybrid`, `v2-haiku-hybrid` | Sonnet, Haiku | all 41 × haya cli hybrid × 3, with the shell lockdown | haya cli hybrid |
 
 The cli rows in `loc-*`, `system-*`, `blast-*` and `arch-opus` are from before the shell lockdown and are superseded.
 
@@ -503,7 +592,8 @@ dotnet build src/Haya.Tool
 for s in evals/sample-data/*/; do dotnet build "$s$(basename $s).sln"; done
 mise install github:colbymchenry/codegraph@1.6.2                           # for the codegraph arm
 bun evals/run.ts --validate && bun evals/run.ts --selftest
-bun evals/run.ts --tasks all --arms bare,baseline,cli,codegraph --repeats 3 --model claude-sonnet-5-5 --out evals/results/<name>
+bun evals/retrieval.ts                                                      # offline lexical vs hybrid recall, no LLM
+bun evals/run.ts --tasks all --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-sonnet-5-5 --out evals/results/<name>
 bun evals/run.ts --rescore evals/results/<name>     # regrade blast tasks with the current scorer
 ```
 
@@ -532,6 +622,8 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | Q11 | Staleness check at query time (source mtime or hash vs the index), with a warning or re-index | Index is rebuilt only with `--refresh` or when missing | open |
 | Q12 | MCP wrapper over the same queries | The CLI shape is now validated | open (planned) |
 | Q13 | Bun side: wire `query` to `Index.ofGraph` | `.NET` only today; `Index.fs` is Fable-safe | open (tracked gap) |
+| Q14 | Hybrid search: `haya index --search hybrid`, `find --mode` | Better offline ranking (top 5 for vocabulary mismatch: 18% → 45%); roughly neutral for agents | done (experimental; lexical stays the default) |
+| Q15 | In hybrid mode, flag results that only the semantic ranker found (by source, not by score) | Semantic search never says "no match"; Haiku trusted weak matches on S16 and answered "none" | idea |
 
 ### Haya model and analysis
 
@@ -543,6 +635,7 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | M4 | Index build speed and incremental updates | Haya takes about 35 s for 50 solutions; codegraph builds its index in 1.6 s and syncs incrementally | open |
 | M5 | Decide whether queues and databases count as "apps" in blast radius | Sonnet listed `OrderEvents` (a queue) as an affected app on S25 | open |
 | M6 | Consider a tree-sitter code layer for TypeScript, with the attribute model layered on top | codegraph covers about 34 languages this way | idea |
+| M7 | Put lifecycle, tier, app kind and tech in the entity documents `find` searches (`Index.document`) | `find deprecated` has no match in either mode; this caused the hybrid S16 failures and Haiku's 12 `get` calls on S16 | open |
 
 ### Agent guidance (`CLAUDE.md` for the haya cli arm)
 
@@ -567,7 +660,8 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | H9 | Clean up or label stale result folders | `subset-haiku` predates the bulked-up sample; blast rows in `system-*` use the old scorer; cli rows before `v2-*` predate the lockdown | open |
 | H10 | Count contaminated runs (an arm using a tool it shouldn't) and measure the persistent-context footprint per arm | codegraph's benchmark practice | idea |
 | H11 | Check the Claude sign-in before long runs | The CLI warned the sign-in expires within days; an expiry mid-run would fail it. `claude setup-token` suits unattended jobs | open |
-| H12 | Estimate cost before each run and cap it | `--max-budget` caps per run only; the whole PoC cost about $44 | open |
+| H12 | Estimate cost before each run and cap it | `--max-budget` caps per run only; the whole PoC cost about $48 | open |
+| H13 | Avoid re-embedding per work dir in the hybrid arm (or report wall time separately) | Ferret keys its cache to the folder path; each fresh copy re-embeds 2,189 docs (about 3 s wall, 29 s CPU) | open |
 
 ### Eval design
 
@@ -580,6 +674,8 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | D5 | Ask ambiguous questions in each reading separately | Done for blast radius (dependency vs event chain) after the first runs scored poorly for definitional reasons | done |
 | D6 | Keep a `bare` arm with annotations stripped | It separates what the annotations give from what the index gives (finding 3) | done |
 | D7 | Rerun dependent arms when the sample data changes | The first Haiku results went stale when the sample data was bulked up | done (lesson) |
+| D8 | Check retrieval offline before paying for agent runs | `evals/retrieval.ts` measured the ranking difference for free; the agent runs then showed it mostly doesn't carry through | done |
+| D9 | Add queries that need a "none" or "all" answer, and queries over `[Meta]` fields | S16 was the only such task, and it exposed both M7 and the hybrid failure mode | open |
 
 ### Working process
 
@@ -590,3 +686,4 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | P3 | Don't run dependent steps as parallel tool calls | The index copy and the run that needed it started together, and the run built its own index and crashed | lesson |
 | P4 | Read the failures before trusting a number | Most "failures" in the first blast runs were scoring artefacts (H1, H3) | lesson |
 | P5 | Keep instructions and docs concise | Noted for `CLAUDE.md` and skills; see Q6 and G3 | open |
+| P6 | Verify that a new mode is actually in effect, not just configured | Checked that the default `find` ranking in the hybrid index matched `--mode hybrid` and differed from lexical | lesson |
