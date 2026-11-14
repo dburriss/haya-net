@@ -187,6 +187,8 @@ const cleanName = (s: string) => s.trim().replace(/[`*]/g, "").replace(/\(\s*\)$
 // class, external system or chain element: case-insensitive, backticks and a trailing `()` ignored
 const nameKey = (s: string) => cleanName(s).toLowerCase();
 const squash = (s: string) => s.toLowerCase().replace(/[_\-\s]/g, "");
+// an external system by name or by index id (`sys:twilio`, `sys:payment_provider`): `sys:` prefix dropped, `_`, `-` and spaces ignored
+const systemKey = (s: string) => squash(cleanName(s).replace(/^sys:/i, ""));
 // An app by name, or by index id (`app:billing_payments_api`): `app:` prefix and leading `<system>_` dropped, `_`, `-` and spaces
 // ignored. Unknown names stay as they are (lower case), so `PaymentsApiClient` is not `PaymentsApi`.
 function appKey(v: string): string {
@@ -221,7 +223,7 @@ const setOf = (v: string, key: (x: string) => string): Set<string> =>
   cleanName(v).toLowerCase() === "none" ? new Set() : new Set(v.split(",").map(key).filter(Boolean));
 const chainKey = (v: string): string[] => v.split(/\s*(?:->|→|>)\s*/).map(nameKey).filter(Boolean);
 const FIELD = {
-  path: pathKey, symbol: symbolKey, app: appKey, team: teamKey, name: nameKey,
+  path: pathKey, symbol: symbolKey, app: appKey, team: teamKey, name: nameKey, system: systemKey,
   appset: (v: string) => setOf(v, appKey), chain: chainKey,
 } as const;
 type FieldType = keyof typeof FIELD;
@@ -253,8 +255,8 @@ const FORMATS: Record<Format, FormatSpec> = {
     score: (e, g) => fieldsRight(g.app === appKey(e.app), g.team === teamKey(e.team)),
   },
   "app-external": {
-    template: "ANSWER: app=<app> | external=<system>", fields: { app: "app", external: "name" },
-    score: (e, g) => fieldsRight(g.app === appKey(e.app), g.external === nameKey(e.external)),
+    template: "ANSWER: app=<app> | external=<system>", fields: { app: "app", external: "system" },
+    score: (e, g) => fieldsRight(g.app === appKey(e.app), g.external === systemKey(e.external)),
   },
   apps: {
     template: "ANSWER: apps=<comma-separated app names, or none>", hint: "Use app names; write none if there are none.",
@@ -870,6 +872,7 @@ function selftest(): number {
   check("S11", "correct", "ANSWER: app=SmsGateway | external=Twilio", true, 1);
   check("S11", "wrong external", "ANSWER: app=SmsGateway | external=Stripe", false, 1 / 2);
   check("S11", "backticked, lower case", "`ANSWER: app=smsgateway | external=twilio`", true, 1);
+  check("S11", "index ids", "ANSWER: app=app:notifications_sms_gateway | external=sys:twilio", true, 1);
 
   // apps (S05: OrderReadModel, EventCollector, InvoiceWorker, ShipmentApi; S16: ProductImporter, SupplierFeed)
   const A = (xs: string) => `ANSWER: apps=${xs}`;
