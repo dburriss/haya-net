@@ -72,8 +72,8 @@
   fact: CAT-15
   tags: [vocab-mismatch]
   prompt: >-
-    If a client asks for a product picture 500 pixels wide, what width does it actually get, and where is that
-    decided?
+    If a client asks for a product picture 500 pixels wide, what width does it actually get, and where is the rule
+    defined that picks that width?
   format: location
   expect: { file: ImageService/Variants.cs, class: WidthLadder, members: [Steps, Snap] }
 
