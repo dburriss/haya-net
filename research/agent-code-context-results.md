@@ -12,7 +12,8 @@ in `evals/README.md`.
   - On blast radius it is 4.5–8× cheaper, and it uses about 30–60K tokens whatever the question.
 - **No gain for code-location questions.**
   - Finding a file or class is no more accurate with the index.
-  - It costs about the same as grep on Sonnet and 17% more on Haiku.
+  - It costs about the same as grep on Sonnet and 17% more on Haiku (containment-scored runs; the strict rerun, below,
+    gives -1% on Sonnet and +8% on Haiku).
 - **The accuracy gain comes mostly from the annotations; the cost saving comes from the index.**
 - **Comparison with [codegraph](https://github.com/colbymchenry/codegraph):** a code-level tree-sitter graph tool, tested
   as a fourth arm. It was not cheaper than grep on our code questions, and it behaves like the baseline on architecture
@@ -20,9 +21,17 @@ in `evals/README.md`.
 - **Hybrid search (BM25 plus embeddings) in `find` is roughly neutral on this sample.**
   - It ranks much better offline: the target is in the top 5 for 45% of vocabulary-mismatch questions, against 18% with
     lexical search.
-  - That barely moves agent accuracy: Sonnet code questions go from 93% to 98%, and Haiku loses one lookup task.
+  - That barely moves agent accuracy: Sonnet code questions go from 93% to 98%, and Haiku loses one lookup task
+    (containment-scored; under strict scoring hybrid is 96% on Sonnet code questions and 96% on Haiku, see H7).
   - Cost stays within ±15%.
   - The bigger lever is what the indexed documents contain: lifecycle, tier and kind are missing today.
+- **Strict scoring (H7) confirms the picture on the 31 lookup and code tasks, for Haiku and Sonnet.**
+  - Every answer now ends in a machine-parsed `ANSWER:` line, scored per format, not by substring containment.
+  - haya cli is the only arm at 100% strict accuracy on both models (93/93 runs each). Baseline is 100% on Haiku and
+    99% on Sonnet (92/93).
+  - `bare` drops from 97% to 86% (Haiku) and 92% (Sonnet), because containment passed wrong ownership answers.
+  - The differences between the four annotated arms are 0–4 runs out of 93. Read them as "no arm is clearly worse",
+    not as a ranking.
 
 ## Contents
 
@@ -96,12 +105,12 @@ definitions, this sample has real classes.
 
 ### Tasks (`evals/tasks.yaml`, 41 tasks)
 
-| Group | Tasks | What it asks | Scoring |
+| Group | Tasks | What it asks | Scoring (H7, strict `ANSWER:` line) |
 | --- | --- | --- | --- |
-| Code: localization, literal | 4 (L01–L15 without the tag) | "Where is the code that …", using the code's own words | file path and class name contained in the answer |
-| Code: localization, vocabulary mismatch | 11 (tagged `vocab-mismatch`) | Same, phrased without the identifiers (e.g. "throttle failed logins" → `LoginAttemptTracker`) | same |
-| Code: `via` chains | 3 (S13–S15) | "Through which classes does X reach Y?" | class names contained |
-| Architecture: lookup | 13 (S01–S12, S16) | Ownership, lifecycle, impact of a contract change, "which app is responsible for X" | names contained |
+| Code: localization, literal | 4 (L01–L15 without the tag) | "Where is the code that …", using the code's own words | `location` format: file path and class must match; member optional |
+| Code: localization, vocabulary mismatch | 11 (tagged `vocab-mismatch`) | Same, phrased without the identifiers (e.g. "throttle failed logins" → `LoginAttemptTracker`) | `location`, same |
+| Code: `via` chains | 3 (S13–S15) | "Through which classes does X reach Y?" | `chain` format: the same sequence, both ends included |
+| Architecture: lookup | 13 (S01–S12, S16) | Ownership, lifecycle, impact of a contract change, "which app is responsible for X" | `app-team`, `app-external` (fields equal) or `apps` (same set; `none` is the empty set) |
 | Architecture: blast radius, dependency reading | 6 (S17–S22) | "If X goes down, how many unique apps and teams are affected?" (apps that depend on X, transitively) | exact |
 | Architecture: blast radius, event-chain reading | 4 (S23–S26) | Same, also counting apps that consume events published by affected apps | exact |
 
@@ -117,6 +126,17 @@ definitions, this sample has real classes.
   - Only that line is scored. The app set, the team set and both counts must all match.
   - Team names are normalised, so "Billing" and "Billing team" are equal.
   - A Jaccard score over the apps is also recorded.
+- **Strict scoring for the 31 non-blast tasks (H7).**
+  - Before H7, `check: all/any` was substring containment on the whole answer. It passed answers with extra items and
+    failed answers that used other names.
+  - Now the prompt asks for one `ANSWER:` line in the task's format, and only that line is scored. Formats, the
+    normalisation rules and the row fields are in [`evals/README.md`](../evals/README.md).
+  - **Partial credit** (file, class and member of three; fields right of two; Jaccard of an app set; LCS of a chain) is
+    recorded as `partial`. It never decides `correct`.
+  - The old containment verdict is still stored per row as `correct_containment`, so the two can be compared on the same
+    answer.
+  - `run.ts --validate` recomputes every expectation from `FACTS.md` and the describe files, and checks that the blast
+    prompts are byte-identical (SHA-256) to before.
 - **Prompts never mention Haya or codegraph.**
 
 ### Arms
@@ -160,7 +180,7 @@ say "run one command per call".
   - `--max-budget-usd 1`;
   - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 - **Recorded per run** (`results.jsonl`):
-  - correctness and Jaccard;
+  - correctness (strict), `correct_containment` (the old check on the same answer), `partial` and `format_ok`;
   - cost (`total_cost_usd`);
   - tokens: input, output, cache creation and cache read;
   - turns;
@@ -175,6 +195,12 @@ say "run one command per call".
   | Sonnet 5.5 | bare, baseline, haya cli, haya cli hybrid, codegraph | all 41 | 3 | 615 |
   | Haiku 5.5 | bare, baseline, haya cli, haya cli hybrid, codegraph | all 41 | 3 | 615 |
   | Opus 5.5 | bare, baseline, haya cli | 16 architecture tasks | 1 | 48 |
+  | Sonnet 5.5, H7 (`h7-sonnet`) | bare, baseline, haya cli, haya cli hybrid, codegraph | 31 non-blast tasks (L01–L15, S01–S16) | 3 | 465 |
+  | Haiku 5.5, H7 (`h7-haiku`) | bare, baseline, haya cli, haya cli hybrid, codegraph | 31 non-blast tasks (L01–L15, S01–S16) | 3 | 465 |
+
+  The two H7 rows are strict-scored reruns of the code and lookup tasks. The 615-run rows above are containment-scored
+  (blast rows regraded). The blast tasks (S17–S26) were not rerun: their prompts are byte-identical and their verdicts
+  are unchanged under the new scorer. Opus was not rerun and stays on the old scoring.
 
   The 16 Opus tasks are:
   - S01, S16 (ownership);
@@ -182,8 +208,11 @@ say "run one command per call".
   - S10 (routing);
   - S17–S26 (blast radius).
 - **Which runs had the shell lockdown.** The bare and baseline runs predate it. Those arms have no Bash tool, so it
-  doesn't affect them. The haya cli, haya cli hybrid and codegraph arms were all run with it.
-- **Eval spend:** about $48 in total, including the superseded haya cli runs from before the lockdown.
+  doesn't affect them. The haya cli, haya cli hybrid and codegraph arms were all run with it. In the H7 runs all five
+  arms ran with it, so the mixed-run-dates caveat does not apply to those 31 tasks.
+- **Eval spend:** about $48 in total before H7, including the superseded haya cli runs from before the lockdown. H7
+  added $1.39 (Haiku) and $15.74 (Sonnet), summed from `cost_usd`. The Haiku figure is the first run ($1.35) plus the
+  L06 rerun ($0.04); the merged `h7-haiku/results.jsonl` sums to $1.34 because the first L06 batch ($0.05) was replaced.
 - **Offline retrieval check (`evals/retrieval.ts`).** This needs no agent and no LLM. It runs `find` with each task's
   prompt as the query, in lexical and hybrid mode, and scores recall@1, @5 and @10 against the expected class or app.
   It also runs 16 paraphrased queries that share no words with their target.
@@ -191,6 +220,81 @@ say "run one command per call".
 ## Results
 
 All numbers are means per run. Cost is the API cost reported by Claude Code. Tokens include cached reads.
+
+**Scoring.** The first subsection is strict-scored (H7) and supersedes the Haiku and Sonnet accuracy for the 31 code and
+lookup tasks. Every table after it is containment-scored (blast tasks: exact `ANSWER:` line) and is kept for the cost
+and blast results, and for Opus. Where the two disagree on accuracy, trust the strict table.
+
+### Strict scoring (H7): 31 tasks, Haiku and Sonnet
+
+Tasks L01–L15 (localization) and S01–S16 (lookup and `via`), 5 arms × 3 repeats, 93 runs per arm and model. Zero format
+failures: every answer had a valid `ANSWER:` line.
+
+Strict accuracy against containment on the same answers (all 31 tasks):
+
+| Model | Arm | Strict | Containment | Cost per run | Turns |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Haiku | bare | 86% (80/93) | 97% | $0.0030 | 6.9 |
+| | baseline | **100%** (93/93) | 100% | $0.0026 | 5.8 |
+| | haya cli | **100%** (93/93) | 100% | $0.0025 | 6.2 |
+| | haya cli hybrid | 97% (90/93) | 100% | $0.0029 | 7.9 |
+| | codegraph | 96% (89/93) | 99% | $0.0035 | 6.1 |
+| Sonnet | bare | 92% (86/93) | 97% | $0.0367 | 5.9 |
+| | baseline | 99% (92/93) | 99% | $0.0308 | 4.6 |
+| | haya cli | **100%** (93/93) | 100% | $0.0257 | 4.2 |
+| | haya cli hybrid | 98% (91/93) | 98% | $0.0263 | 4.1 |
+| | codegraph | 96% (89/93) | 97% | $0.0497 | 3.9 |
+
+By task kind (strict accuracy, cost per run):
+
+| Model | Kind | bare | baseline | haya cli | haya cli hybrid | codegraph |
+| --- | --- | --- | --- | --- | --- | --- |
+| Haiku | Localization (45 runs per arm) | 100% · $0.0026 | 100% · $0.0026 | 100% · $0.0028 | 96% · $0.0029 | 100% · $0.0038 |
+| | System (48) | 73% · $0.0033 | 100% · $0.0026 | 100% · $0.0022 | 98% · $0.0030 | 92% · $0.0032 |
+| Sonnet | Localization (45) | 100% · $0.0314 | 98% · $0.0310 | 100% · $0.0308 | 96% · $0.0314 | 93% · $0.0588 |
+| | System (48) | 85% · $0.0417 | 100% · $0.0307 | 100% · $0.0210 | 100% · $0.0215 | 98% · $0.0412 |
+
+System questions by subtype (strict accuracy; ownership is S01, S02, S16; impact is S03–S09; routing is S10–S12;
+`via` is S13–S15):
+
+| Model | Arm | Ownership | Impact | Routing | `via` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Haiku | bare | 33% (3/9) | 95% (20/21) | 33% (3/9) | 100% (9/9) |
+| | baseline | 100% | 100% | 100% | 100% |
+| | haya cli | 100% | 100% | 100% | 100% |
+| | haya cli hybrid | 100% | 100% | 100% | 89% (8/9) |
+| | codegraph | 100% | 81% (17/21) | 100% | 100% |
+| Sonnet | bare | 67% (6/9) | 100% | 56% (5/9) | 100% |
+| | baseline | 100% | 100% | 100% | 100% |
+| | haya cli | 100% | 100% | 100% | 100% |
+| | haya cli hybrid | 100% | 100% | 100% | 100% |
+| | codegraph | 100% | 100% | 89% (8/9) | 100% |
+
+Mean partial credit (all 31 tasks), as a check that the verdicts are not borderline:
+
+| Model | bare | baseline | haya cli | haya cli hybrid | codegraph |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Haiku | 0.90 | 1.00 | 1.00 | 0.98 | 0.95 |
+| Sonnet | 0.95 | 0.99 | 1.00 | 0.99 | 0.96 |
+
+What this shows:
+- **Containment overstated `bare`, and nothing else much.** The gap is 11 points on Haiku and 5 on Sonnet, almost all
+  on ownership and routing tasks. Team short names occur in folder paths, so a wrong or "unknown" team still matched. For
+  the annotated arms the two scorers agree within 0–3 runs.
+- **The annotations help, again.** `bare` fails ownership and routing questions that the annotations answer
+  (S02, S10, S12, S16). That agrees with the old finding 3.
+- **haya cli is the only arm with no miss on either model.** Its lead over baseline is one run (Sonnet L09). Over
+  hybrid and codegraph it is 2–4 runs. With 3 repeats on one sample that is a small margin, not evidence of better
+  accuracy.
+- **Cost agrees with the older runs.** On system tasks haya cli is 1.5× cheaper than baseline on Sonnet ($0.0210 against
+  $0.0307) and 1.2× on Haiku ($0.0022 against $0.0026). On localization it is level on Sonnet ($0.0308 against $0.0310)
+  and about 8% dearer on Haiku ($0.0028 against $0.0026). Overall mean cost per run on Sonnet is $0.0257 against $0.0308
+  for baseline.
+- **codegraph is still the dearest on Sonnet** ($0.0588 per localization run, against $0.0310) and has the fewest turns.
+- The per-run `summary.md` in each folder prints "Indicative verdict: NO-GO". That verdict is computed over these 31
+  lookup and code tasks only, where haya cli ties baseline on accuracy and uses more tokens than baseline on Haiku and
+  Sonnet (48.6K against 38.0K, and 32.3K against 27.5K). It is consistent with the "no gain for code" reading and does
+  not cover blast radius, where the large savings are.
 
 ### Code vs architecture
 
@@ -332,6 +436,8 @@ typically 1–3K characters.
 
 ### Failures
 
+These are the containment-scored runs. The strict H7 failures are in the next subsection.
+
 | Model | Failures (task/arm × count) | Cause |
 | --- | --- | --- |
 | all | S16/bare (Sonnet × 3, Haiku × 1, Opus × 1) | "Which apps are deprecated?" Lifecycle exists only in `[Meta]`, so this can't be answered once the annotations are stripped. Expected. |
@@ -343,6 +449,26 @@ typically 1–3K characters.
 | Haiku | S18/haya cli, S23/codegraph, S25/codegraph, L11/codegraph, S04/codegraph | One-off near-misses. |
 | Haiku | S16/haya cli hybrid × 3 | "Which apps are deprecated?" answered "none". See [finding 7](#7-hybrid-search-better-ranking-little-agent-gain-and-a-new-failure-mode). |
 | Sonnet | L11/haya cli hybrid × 1 | Localization near-miss. |
+
+### Failures in the strict H7 runs
+
+Each failure was read by hand. All were genuine model errors, not scorer artefacts. The one scorer fix after the runs
+(system ids such as `sys:twilio` are accepted like app ids in `external=`) turned one Sonnet row, S11/haya cli hybrid #3,
+to correct. A `bare` answer with a parenthetical (`team=Warehouse (inferred from folder)`) is deliberately left failing.
+
+| Model | Failures (task/arm × count) | Cause |
+| --- | --- | --- |
+| both | S10, S12, S16/bare (S10, S12: Haiku × 3 each, Sonnet × 2 each; S16 × 3 each) | `team=unknown`, or a team guessed from a folder name. S16 answered `apps=none`, or listed every `[Obsolete]` app after saying none. Containment passed the first two because the team short name occurs in a folder path. |
+| Haiku | S02/bare × 3, S08/bare × 1 | Same cause. |
+| Sonnet | L04/codegraph × 3 | Named the client `LedgerDbClient.Insert` instead of `LedgerDb.Migrations`. |
+| Sonnet | L09/baseline × 1, L09/haya cli hybrid × 2 | Picked the decoy `LockoutOptions.MaxFailures` instead of `LoginAttemptTracker`. |
+| Sonnet | S11/codegraph × 1 | Named system Notifications instead of app SmsGateway. |
+| Haiku | S04/codegraph × 3, S03/codegraph × 1 | `apps=none`: it read OrderService as the class, not the app. |
+| Haiku | L03/haya cli hybrid × 1 | Picked the decoy `NetworkHoldDays`. |
+| Haiku | L10/haya cli hybrid × 1 | Gave the call site `SmsGateway.Send`, not the rule. |
+| Haiku | S15/haya cli hybrid × 1 | Added an extra element to the chain. |
+
+Haiku `bare` therefore has 13 misses, Sonnet `bare` 7; the other arms 0–4 each.
 
 ## Findings
 
@@ -360,6 +486,11 @@ typically 1–3K characters.
   - It doesn't index comments, which shows on vocabulary-mismatch questions: 88% on Sonnet, against 94% for baseline.
 - **Hybrid search in `find` doesn't change this.** Sonnet code accuracy rises from 93% to 98%, entirely from one task
   (L02) that lexical failed every time. It costs 8% more, and Haiku sees no change. See finding 7.
+- **Strict rescoring (H7) leaves this unchanged.** Localization accuracy is 93–100% for every arm on both models, and
+  the misses are decoys and call-site-versus-rule confusions (see Failures), spread across arms. haya cli costs
+  $0.0308 against $0.0310 for baseline on Sonnet (-1%) and $0.0028 against $0.0026 on Haiku (about +8%). `bare` is as
+  accurate as baseline on localization (100% on both models), so annotations do nothing for code location either.
+  The differences are 0–3 runs out of 45.
 - **Semantic search over code (phase 2) would only make sense if larger codebases show misses.** This sample shows
   none.
 
@@ -381,6 +512,11 @@ typically 1–3K characters.
 | Haiku | Accuracy 88% → 100% on architecture, and 67% → 100% on event chains. Tokens 273K → 159K. | Accuracy unchanged. Cost 3.3× lower. |
 | Sonnet | Accuracy 96% → 97%. bare already reconstructs the architecture from code, config and READMEs, at 1.5× the tokens. | Event chains 83% → 100%. Cost 3.4× lower. |
 | Opus | Accuracy 94% → 100%. The only miss is S16, which can't be answered without annotations. | Accuracy unchanged. Cost 3.5× lower. |
+
+H7 (strict scoring, Haiku and Sonnet) reproduces the `bare` to `baseline` step on ownership and routing questions:
+`bare` is 33% on Haiku and 56–67% on Sonnet there, against 100% with annotations. The strict `bare` totals are 86%
+(Haiku) and 92% (Sonnet), lower than the containment-scored 88% and 96% architecture figures above, which also include
+blast tasks. The bigger drop is from the scorer, not the model: containment passed team guesses.
 
 The annotations make the answers checkable: they record the owner, the lifecycle, and which app talks to which. The
 index makes those answers cheap.
@@ -455,6 +591,9 @@ turns, or answers system questions the baseline gets wrong.
 | Architecture, all models | yes (99–100%) | yes (2–3× fewer tokens, about 2× fewer turns) | yes (Sonnet, event chains) | **GO** |
 | Code, Sonnet and Haiku | yes (within noise) | no (more tokens, the same turns) | no | **NO-GO** |
 
+Under strict scoring (H7, 31 lookup and code tasks) the first column is stronger for haya cli: 100% on both models,
+with baseline at 100% (Haiku) and 99% (Sonnet). The other two columns do not change for those tasks. The verdict stands.
+
 ## Related work: codegraph
 
 [codegraph](https://github.com/colbymchenry/codegraph) (v1.6.2, MIT) is the closest public tool we found. We read its
@@ -515,16 +654,30 @@ replaces grep for locating code on a repo this size.
   - There are no end-to-end tickets yet; the research doc planned about 10.
 - **Repeats.**
   - Sonnet and Haiku ran 3 repeats per task and arm. Opus ran 1, so its numbers are indicative.
+  - In H7 each arm has 93 runs per model. The gaps between annotated arms are 0–4 runs, so treat them as ties.
   - Accuracy differences of a few points are within noise. For example, haya cli's 75% on Sonnet's 4 literal
     localization tasks comes from one task failing 3 times.
 - **Mixed run dates.**
-  - The bare and baseline arms ran before the shell lockdown; haya cli and codegraph ran after it.
+  - The bare and baseline arms ran before the shell lockdown; haya cli and codegraph ran after it. (Not for the 31 H7
+    tasks: all five arms ran with the lockdown.)
   - The lockdown only changes arms that have Bash, so the comparison holds. But the haya cli and codegraph arms also
     carry an extra "one command per call" line in `CLAUDE.md`.
-- **The scorer changed mid-study.**
+- **The scorer changed mid-study, twice.**
   - The first blast-radius runs were graded by containment and gave false negatives. They were regraded with
     `--rescore` (`blast-*-rescored`, `bare-*-rescored`).
   - The blast rows in `system-*/summary.md` use the old grading; ignore them.
+  - H7 replaced containment with strict `ANSWER:` lines for the 31 non-blast tasks, and only Haiku and Sonnet were rerun
+    (`h7-*`). All older Haiku and Sonnet runs, and all Opus runs, are `scoring: legacy`: the containment verdict is
+    kept, and a heuristic preview is used only to find flips. Of 153 preview flips, about 30 were read by hand: real
+    containment misgrades (a `bare` team that matched a folder path, S16 `none`, L07 naming a call site) plus preview
+    noise. So the older tables in this doc are containment-scored and can overstate `bare`. Opus results were not
+    rerun.
+  - One scorer fix came after the H7 runs (`sys:` ids accepted in `external=`). It flipped one Sonnet row. The
+    parenthetical `bare` answers that still fail are a judgement call, and cost `bare` a few runs.
+- **Prompts changed during H7.** L02 and L07 were tightened before the runs, and L06 after the first Haiku run (6 of 15
+  answers named the call site `ImageService.Resize` instead of `WidthLadder.Snap`; L06 was rerun on Haiku and merged).
+  The question was ambiguous between the rule and its call site. L02, L06 and L07 are therefore not comparable with
+  pre-H7 runs. The blast prompts are byte-identical.
 - **The `CLAUDE.md` text shapes behaviour.**
   - "Use it when you do not know where something is" sends code questions to the tool.
   - The architecture gains depend on the agent knowing that `impact` exists.
@@ -544,6 +697,9 @@ replaces grep for locating code on a repo this size.
 - **One harness and one model family:** Claude Code with Claude models only.
 
 ## Next steps
+
+Done: **H7, strict `ANSWER:`-line scoring for the 31 non-blast tasks.** Result: haya cli is the only arm at 100% on both
+models, `bare` drops to 86% (Haiku) and 92% (Sonnet) from 97%, and the code-versus-architecture conclusions hold.
 
 In rough order of value:
 
@@ -584,6 +740,8 @@ Results are git-ignored and exist only in the local checkout, under `evals/resul
 | `arch-opus` | Opus | 16 architecture tasks × bare, baseline, cli × 1 | bare, baseline |
 | `v2-opus-cli` | Opus | 16 architecture tasks × haya cli × 1, with the shell lockdown | haya cli |
 | `v2-sonnet-hybrid`, `v2-haiku-hybrid` | Sonnet, Haiku | all 41 × haya cli hybrid × 3, with the shell lockdown | haya cli hybrid |
+| `h7-sonnet`, `h7-haiku` | Sonnet, Haiku | the 31 non-blast tasks (L01–L15, S01–S16) × bare, baseline, cli, cli-hybrid, codegraph × 3, strict-scored, all with the shell lockdown | the strict H7 section |
+| `h7-haiku-l06` | Haiku | L06 rerun after its prompt was tightened; merged into `h7-haiku` | (merged) |
 
 The cli rows in `loc-*`, `system-*`, `blast-*` and `arch-opus` are from before the shell lockdown and are superseded.
 
@@ -594,7 +752,10 @@ mise install github:colbymchenry/codegraph@1.6.2                           # for
 bun evals/run.ts --validate && bun evals/run.ts --selftest
 bun evals/retrieval.ts                                                      # offline lexical vs hybrid recall, no LLM
 bun evals/run.ts --tasks all --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-sonnet-5-5 --out evals/results/<name>
-bun evals/run.ts --rescore evals/results/<name>     # regrade blast tasks with the current scorer
+bun evals/run.ts --rescore evals/results/<name>     # regrade old runs with the current scorer (legacy rows keep their containment verdict)
+# H7: 31 non-blast tasks, strict scoring (<31 ids> = L01..L15,S01..S16)
+bun evals/run.ts --tasks <31 ids> --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-haiku-5-5 --out evals/results/h7-haiku
+bun evals/run.ts --tasks <31 ids> --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-sonnet-5-5 --out evals/results/h7-sonnet
 ```
 
 Start parallel runs one after another, not at the same instant: concurrent Haya index builds crash. See
@@ -655,9 +816,9 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | H4 | Shell lockdown: deny read-only shell commands in every arm | `dontAsk` auto-approved `cat`, `sed`, `ls` and the like for the Bash arms, in 0–50% of runs depending on the folder | done |
 | H5 | Fix the index race: build the Haya index once and share it between parallel runs | Concurrent builds crash Roslyn (`ImmutableArray` default instance); it cost three failed starts | open |
 | H6 | Move the analysis scripts into `evals/` (code vs architecture split, per-subtype tables, error classification, CLI output sizes) | They live in the session scratchpad (`all.ts`, `errs.ts`); `summary.md` doesn't show the code vs architecture split | open |
-| H7 | Exact scoring for more task types | `check: all/any` is containment: it passes answers with extra items and fails answers that use other names | open |
+| H7 | Exact scoring for more task types | `check: all/any` was containment: it passed answers with extra items and failed answers that used other names | done: strict `ANSWER:` line for the 31 non-blast tasks; Haiku and Sonnet rerun, Opus and older runs stay legacy |
 | H8 | Keep a compact, committed record of results (`results.jsonl` and `summary.md`, no transcripts) | `evals/results/` is git-ignored, 193 MB, and exists only on one machine | open |
-| H9 | Clean up or label stale result folders | `subset-haiku` predates the bulked-up sample; blast rows in `system-*` use the old scorer; cli rows before `v2-*` predate the lockdown | open |
+| H9 | Clean up or label stale result folders | `subset-haiku` predates the bulked-up sample; blast rows in `system-*` use the old scorer; cli rows before `v2-*` predate the lockdown; every pre-`h7-*` Haiku and Sonnet folder is containment-scored (legacy) | open |
 | H10 | Count contaminated runs (an arm using a tool it shouldn't) and measure the persistent-context footprint per arm | codegraph's benchmark practice | idea |
 | H11 | Check the Claude sign-in before long runs | The CLI warned the sign-in expires within days; an expiry mid-run would fail it. `claude setup-token` suits unattended jobs | open |
 | H12 | Estimate cost before each run and cap it | `--max-budget` caps per run only; the whole PoC cost about $48 | open |
@@ -668,14 +829,14 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | # | Point | Evidence | Status |
 | --- | --- | --- | --- |
 | D1 | Run the `static` arm on all models | Content vs delivery is unmeasured | open |
-| D2 | 3 repeats for Opus | Opus has 1 repeat; its numbers are indicative | open |
+| D2 | 3 repeats for Opus, and a strict-scored rerun | Opus has 1 repeat and legacy (containment) scoring; its numbers are indicative | open |
 | D3 | Test on a real multi-repo estate, with end-to-end tickets | 50 apps and 26K lines favour grep; tasks are synthetic | open |
 | D4 | Run codegraph as an MCP server with its own instructions | We tested it as a CLI with our `CLAUDE.md`, off its home ground | open |
 | D5 | Ask ambiguous questions in each reading separately | Done for blast radius (dependency vs event chain) after the first runs scored poorly for definitional reasons | done |
 | D6 | Keep a `bare` arm with annotations stripped | It separates what the annotations give from what the index gives (finding 3) | done |
 | D7 | Rerun dependent arms when the sample data changes | The first Haiku results went stale when the sample data was bulked up | done (lesson) |
 | D8 | Check retrieval offline before paying for agent runs | `evals/retrieval.ts` measured the ranking difference for free; the agent runs then showed it mostly doesn't carry through | done |
-| D9 | Add queries that need a "none" or "all" answer, and queries over `[Meta]` fields | S16 was the only such task, and it exposed both M7 and the hybrid failure mode | open |
+| D9 | Add queries that need a "none" or "all" answer, and queries over `[Meta]` fields | S16 was the only such task, and it exposed both M7 and the hybrid failure mode. Strict scoring now grades `none` as the empty set, and S16 still fails for `bare` (both models) | open |
 
 ### Working process
 
