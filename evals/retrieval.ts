@@ -20,7 +20,7 @@ const TOOL = resolve(String(args.tool ?? join(ROOT, "src/Haya.Tool/bin/Debug/net
 const SAMPLE = join(ROOT, "evals/sample-data");
 const KS = [1, 5, 10];
 
-type Task = { id: string; kind: string; subtype?: string; tags?: string[]; prompt: string; expected: string[] };
+type Task = { id: string; kind: string; subtype?: string; tags?: string[]; prompt: string; format: string; expect: any };
 const tasks: Task[] = (Bun as any).YAML.parse(readFileSync(join(ROOT, "evals/tasks.yaml"), "utf8"));
 
 const apps = new Set<string>();
@@ -37,9 +37,9 @@ for (const sys of readdirSync(SAMPLE).sort()) {
 type Q = { id: string; group: string; query: string; types: string[]; apps: string[] };
 const queries: Q[] = [];
 for (const t of tasks) {
-  if (t.kind === "localization") queries.push({ id: t.id, group: t.tags?.includes("vocab-mismatch") ? "loc-vocab" : "loc-literal", query: t.prompt, types: [t.expected[1]], apps: [] });
+  if (t.kind === "localization") queries.push({ id: t.id, group: t.tags?.includes("vocab-mismatch") ? "loc-vocab" : "loc-literal", query: t.prompt, types: [t.expect.class], apps: [] });
   else if (t.kind === "system" && ["routing", "ownership", "impact"].includes(t.subtype ?? "")) {
-    const target = t.expected.filter((e) => apps.has(e));
+    const target: string[] = (t.format === "apps" ? t.expect.apps : [t.expect.app]).filter((e: string) => apps.has(e));
     if (target.length) queries.push({ id: t.id, group: "architecture", query: t.prompt, types: [], apps: target });
   }
 }

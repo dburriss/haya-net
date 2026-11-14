@@ -15,14 +15,50 @@ tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/
 | `run.ts` | The runner (Bun, no dependencies). |
 | `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
 
-Task schema: `id`, `kind`, `target`, `prompt`, `expected` (strings), `check` (`all`|`any`). Case and path separators are
-normalised before matching. Localization tasks expect the file path (relative to the system folder) and the class;
-system tasks expect app, team or class names. Prompts never mention Haya. `bun evals/run.ts --validate` checks that
-every expected string exists in the sample data or describe files, and recomputes each `blast` answer from the describe files.
-`bun evals/run.ts --selftest` unit-checks the `exact` scorer.
+## Tasks and scoring
 
-`system` tasks with `subtype: blast` or `blast-events` ask "if <App> goes down, how many apps and teams are affected?" and use
-`check: exact`, with `root`, `expected_set` (app names), `expected_teams` and `expected_counts: { apps, teams }`. Two readings:
+A task has `id`, `kind` (`localization` or `system`), `target`, `prompt` (the question only), `format` and `expect`. Optional
+fields: `fact` (a row of `FACTS.md`), `subtype`, `tags`, `derive` (how an `apps` answer is recomputed) and `root` (the app that goes
+down in a blast task). The `expect` shape depends on the format (see the table below).
+
+`run.ts` appends the same sentence to every prompt for every arm: "Finish with exactly one final line in this format:" followed by
+the format's answer template (and a short hint for `apps` and `location`). Only the last line that starts with `ANSWER:` is
+scored; prose is ignored and markdown around the line is stripped. Prompts never mention Haya. The blast prompts are
+byte-identical to the first blast runs (their SHA-256 hashes are frozen in `run.ts`, and `--validate` checks them), so those
+results stay comparable.
+
+| format | tasks | ANSWER line | correct | partial |
+| --- | --- | --- | --- | --- |
+| `location` | L01-L15 | `ANSWER: file=<path> \| symbol=<Class.Member>` | path equals `expect.file` or ends with `/` plus it, and the class matches; the member is optional | (file + class + member) / 3, where the member counts when it is one of `expect.members` |
+| `app-team` | S01, S02, S10, S12 | `ANSWER: app=<app> \| team=<team>` | both fields equal | fields right / 2 |
+| `app-external` | S11 | `ANSWER: app=<app> \| external=<system>` | both fields equal | fields right / 2 |
+| `apps` | S03-S09, S16 | `ANSWER: apps=<comma-separated app names, or none>` | the same set of apps | Jaccard of the two sets |
+| `chain` | S13-S15 | `ANSWER: chain=<Start> > <A> > ... > <End>` | the same sequence, both ends included | longest common subsequence / length of the longer chain |
+| `blast` | S17-S26 | `ANSWER: apps=... \| teams=... \| counts=<apps>,<teams>` | the apps set and the teams set are equal, and both counts equal the expected counts and the sizes of the listed sets; listing the root fails | Jaccard over the apps |
+
+`partial` is graded credit (0 to 1) for the parts that are right. It is averaged per arm in `summary.md`, and it never decides
+`correct`: a blast answer with every app right and the teams wrong has partial 1 and is still incorrect.
+
+Normalisation (applied before comparing):
+
+- Names (class, external system, chain element, member): trimmed, backticks and `*` removed, a trailing `()` dropped, compared
+  case-insensitively. `Class::Member`, `Class.Member` and `Class.Member()` all name the same member; a bare class is fine.
+- Apps in `apps`, `app-team` and `app-external`: the app name (case-insensitive) or its index id, such as
+  `app:billing_payments_api` (the `app:` prefix and the leading system segment are dropped, and `_`, `-` and spaces are
+  ignored). An unknown name is not mapped, so `PaymentsApiClient` is not `PaymentsApi`. In `blast`, apps are compared as
+  trimmed lower-case names only, with no index ids.
+- Teams: `Billing` equals `Billing team` (a trailing ` team` is dropped, case-insensitive).
+- `none` in an `apps` answer is the empty set. An empty `apps=` value is a format failure.
+- Paths: `./`, a leading `evals/sample-data/`, backslashes, and `:line`, `:line-line` or `#Lnn` suffixes are dropped.
+- Chains: the separators `>`, `->` and `→` are equivalent.
+- Keys are case-insensitive. A missing field is a format failure.
+
+A missing or malformed line is `correct: false`, `partial: 0`, `format_ok: false`.
+
+### Blast tasks
+
+`system` tasks with `subtype: blast` or `blast-events` ask "if <App> goes down, how many apps and teams are affected?" They use
+`format: blast`, with `root` and `expect: { apps, teams, counts: { apps, teams } }`. Two readings:
 
 - `blast` (S17-S22), the dependency reading: an app is affected if it depends on the root directly or through other apps (calls
   it, publishes to it or reads from it). An app that only consumes events the root publishes does not count.
@@ -32,18 +68,81 @@ every expected string exists in the sample data or describe files, and recompute
   `haya query impact --through-events` and are cross-checked by `blast-check.ts` (publish or consume is a text heuristic on the
   collaborator's data description, see ADR021).
 
-Every blast prompt tells the agent not to list the root and to finish with exactly one line:
-`ANSWER: apps=<comma-separated app names> | teams=<comma-separated team names> | counts=<apps>,<teams>`. Only that line (the last
-one starting with `ANSWER:`) is scored; the prose is ignored. Correct means the apps equal the expected set and the teams equal the
-expected teams (case-insensitive, trimmed), and both counts equal the expected counts and the sizes of the listed sets. The root in
-the list is an extra, so it fails. A missing or malformed line is incorrect with Jaccard 0. The Jaccard over apps goes to
-`results.jsonl` as `jaccard` (averaged per arm in `summary.md`).
+Every blast prompt tells the agent not to list the root.
 
-`bun evals/run.ts --rescore <results dir> [--out <dir>]` recomputes `correct` and `jaccard` of the blast rows of an existing run with
-the current scorer and rewrites `results.jsonl` and `summary.md` (in place, or into `--out`; copy a run first if you want to keep
-the original). It prints the blast exact rate per arm before and after. Answers from before the `ANSWER:` line existed are
-scored by a heuristic (app names from the bullet or numbered items under the first "affected" heading, before any "teams" heading;
-the root is ignored; counts are looked for in the prose) and get `rescored_heuristic: true`; treat those numbers as approximate.
+### Checks (`--validate`, `--selftest`)
+
+`bun evals/run.ts --validate` runs no agent. It checks:
+
+- `location`: `expect.file`, `class` and `members` against the `FACTS.md` row of `fact`, and against the sample code (the class is
+  declared in the file and each member is mentioned there). A `FACTS.md` row that names the call site rather than the declaring
+  file is noted, not failed.
+- `app-team`, `app-external`: the owner and external system against the describe files.
+- `apps`: `expect.apps` recomputed from the describe files using `derive` (`callers`, `consumers`, `callers-outside-system` or
+  `lifecycle`).
+- `blast`: apps, teams and counts recomputed by `blast-check.ts`, which does not use Haya code. A `blast-events` answer must differ
+  from the dependency reading.
+- `chain`: each class is declared in the start class's folder, and each link is mentioned in the previous class's file (or in the
+  next one's).
+- Every blast prompt hashes to its frozen value, and no prompt contains an `ANSWER:` instruction.
+
+`bun evals/run.ts --selftest` runs hand-written answers through the strict scorer and the preview reader (below), for every
+format, and checks the result.
+
+## Result rows
+
+Each line of `results.jsonl` is one run. The scoring fields:
+
+- `correct`: the strict verdict, false when the run errored or the answer has no valid line. On legacy rows it is the old
+  containment verdict (see `scoring`).
+- `partial`: the graded credit, 0 to 1. Rows from before it have `jaccard` instead; `--rescore` renames it to `partial`.
+- `format_ok`: whether a valid `ANSWER:` line was found (absent on legacy rows).
+- `correct_containment`: the old substring verdict (every term from `expect` appears in the whole answer, case-insensitive),
+  recomputed from `expect`. It reproduces the old verdict and is null for blast.
+- `scoring`: `strict` (the answer has an `ANSWER:` line), `heuristic` (blast with no line; `--rescore` only) or `legacy` (another
+  format with no line; `--rescore` only). Rows from before this field that have no `partial` are treated as legacy.
+- `preview_correct`, `preview_partial` (legacy and heuristic rows) and `preview_line` (legacy rows): a rough strict reading of the
+  old prose answer. See "Rescoring old runs".
+
+The other fields are the cost, turns, duration, token counts, tool and Haya/codegraph call counts, `tools` (calls by tool name)
+and `error`. Older rows may carry `rescored_heuristic: true`; `--rescore` drops it and sets `scoring` instead.
+
+## Rescoring old runs
+
+```bash
+bun evals/run.ts --rescore evals/results/<timestamp> --out evals/results/<timestamp>-rescored
+```
+
+Pass `--out` (recommended). Without it the results in the given folder are overwritten in place. Each row is rescored as follows:
+
+- An answer with an `ANSWER:` line is scored strictly (`scoring: "strict"`, `format_ok: true`).
+- A strict row with no valid line is a format failure: `correct: false`, `partial: 0`.
+- A blast answer with no line is scored by a heuristic: the items under the first "affected" heading, before any "teams" heading;
+  the root is ignored; the counts are read from the prose. It is kept in the blast numbers, flagged `scoring: "heuristic"`, and
+  counted as a format failure (`format_ok: false`). Treat these numbers as approximate.
+- Any other answer with no line is `scoring: "legacy"`. `correct` keeps the old containment verdict, and the row is excluded from
+  strict accuracy. A preview is added: `preview_correct`, `preview_partial` and `preview_line`, from a rough reading of the prose
+  (the first path and class in the first paragraph, the first app, the first list of apps, the first chain). Rows whose preview
+  differs from the old verdict are listed in `flips.tsv`.
+
+The previews are only for finding flips to hand-check (open each flip's `answer_tail` in `flips.tsv`). They are not for headline
+numbers.
+
+The command also prints the blast exact rate per arm before and after, the legacy containment and preview accuracy per arm
+(with pass-to-fail and fail-to-pass flips), and the number of containment recompute mismatches.
+
+## Summary
+
+`summary.md` (written by a run and by `--rescore`):
+
+- Notes at the top: how many rows are legacy (and excluded from the strict figures), and how many blast rows are heuristic.
+- "Per arm and task kind": accuracy (strict), containment (secondary: the old substring check, not for blast), format failures,
+  cost, tokens, output tokens, turns, tool calls and errors, Haya and codegraph calls, seconds.
+- "Accuracy per system-task subtype": ownership, impact, routing, via, blast and blast-events.
+- "Per task": correct runs out of runs, per arm.
+- "Partial credit": mean partial per arm, and the blast exact rate.
+- "Go / no-go": the indicative verdict, from strict accuracy.
+- "Legacy rows (containment vs preview strict)": only when there are legacy rows.
 
 ## Arms
 
@@ -81,8 +180,22 @@ bun evals/run.ts --tasks all --arms baseline,cli,static --repeats 3             
 bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-haiku-5-5   # a cheap smoke test
 ```
 
-Flags: `--tasks <ids|all>`, `--arms`, `--repeats` (3), `--model` (`claude-sonnet-5-5`), `--out`, `--max-budget <usd>` (per run,
-default 1, `0` for none), `--timeout <s>` (600), `--tool <Haya.Tool.dll>`, `--codegraph-bin <path>` (or `CODEGRAPH_BIN`), `--keep`, `--dry-run`, `--validate`, `--selftest`, `--rescore <dir>`.
+Flags (as in `bun evals/run.ts --help`):
+
+- `--tasks <ids|all>`: comma separated task ids (default all).
+- `--arms <list>`: `bare,baseline,cli,cli-hybrid,static,codegraph` (default `baseline,cli,static`).
+- `--repeats <n>`: runs per task and arm (default 3).
+- `--model <id>`: default `claude-sonnet-5-5`.
+- `--out <dir>`: default `evals/results/<timestamp>/`.
+- `--max-budget <usd>`: passed to `claude --max-budget-usd`, per run (default 1).
+- `--timeout <seconds>`: per run (default 600).
+- `--tool <path>`: `Haya.Tool.dll` (default `src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll`).
+- `--keep`: keep the temp work dirs.
+- `--dry-run`: print the commands, run nothing.
+- `--validate`: check every task's expect against FACTS.md, the sample code and the describe files, then exit.
+- `--selftest`: unit-check the ANSWER-line scorer of every format on hand-written answers, then exit.
+- `--rescore <results dir>`: rescore `<dir>/results.jsonl` with the current scorer and rewrite `summary.md`, `results.jsonl` and
+  `flips.tsv` (in place, or into `--out`; always pass `--out` for sets under `evals/results`). See "Rescoring old runs".
 
 The `codegraph` arm needs codegraph v1.6.2 installed with mise (`mise use -g github:colbymchenry/codegraph@1.6.2`); the binary is
 not on PATH, the harness uses `~/.local/share/mise/installs/github-colbymchenry-codegraph/1.6.2/bin/codegraph` unless
@@ -136,9 +249,6 @@ claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet
   message carries `result`, `total_cost_usd`, `num_turns`, `duration_ms` and `usage`.
 - `--bare` was not used: it only authenticates with `ANTHROPIC_API_KEY` and skips CLAUDE.md discovery, which the arms need.
 
-Each `results.jsonl` row: task, kind, arm, repeat, model, correct, answer, cost_usd, turns, duration_ms, the four token
-counts and `total_tokens`, `tool_calls`, `tool_errors`, `haya_calls`, `codegraph_calls`, `tools` (calls by tool name), error.
-
 ## Cost warning
 
 A full run is 41 tasks x 3 arms x 3 repeats = 369 agent sessions. At Sonnet prices expect on the order of tens of USD
@@ -148,8 +258,8 @@ smoke test above, then one arm and one repeat, before the full matrix.
 ## Go / no-go
 
 From the research doc: continue if the Haya arm (here `cli`) matches baseline correctness with clearly fewer tokens or
-turns, or answers system questions the baseline gets wrong. `summary.md` computes this as: cli accuracy >= baseline, and
-mean tokens or mean turns at least 20% lower, or higher accuracy on system tasks. Treat it as indicative: with a few
+turns, or answers system questions the baseline gets wrong. `summary.md` computes this as: cli strict accuracy >= baseline, and
+mean tokens or mean turns at least 20% lower, or higher strict accuracy on system tasks. Treat it as indicative: with a few
 repeats the difference between arms is mostly noise.
 
 ## Known limitations
@@ -158,7 +268,9 @@ repeats the difference between arms is mostly noise.
   graph). Static beating or matching cli says the content helps, not that the CLI does; static is only a fair contrast for
   the architecture layer (system tasks).
 - The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions.
-- `check: all|any` is string containment: it can pass an answer that lists extra apps, and fail a correct answer that uses other
-  names. Read the `answer` field of failures before trusting a number. `check: exact` scores only the `ANSWER:` line.
+- The `ANSWER:` line alone decides `correct`. Containment is only a secondary column (`correct_containment`, kept for comparison
+  with older runs), and the two can disagree in either direction. Runs from before the `ANSWER:` line are legacy: their old
+  verdict is kept for reference and they are left out of strict accuracy. Blast prompts have not changed, so blast rows from
+  older runs can be rescored with `--rescore` (heuristic where there is no line).
 - Cached tokens dominate; compare `total_tokens` and `cost_usd` together.
 - `evals/sample-data` line numbers in `FACTS.md` are not used by the checks.
