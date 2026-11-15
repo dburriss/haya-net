@@ -33,6 +33,17 @@ in `evals/README.md`.
   - The differences between the four annotated arms are 0–4 runs out of 93. Read them as "no arm is clearly worse",
     not as a ranking.
 
+- **Routing by question type plus three `haya query` fixes cut architecture cost again.**
+  - Arm `cli-routed`: `CLAUDE.md` sends architecture questions to `haya query` and code questions to Grep, Glob and Read.
+  - The extra haya calls came from three gaps in `haya query`, not from verbose output: `find` hid apps behind their
+    own types, there was no lifecycle search, and `impact` did not say why an app is affected. All three are fixed.
+  - With the fixes, Haiku lookup questions cost $0.0013 per run (baseline $0.0028) and blast questions $0.0020
+    (baseline $0.018), at 123/123 strict accuracy. Code questions are unchanged, about 10% over baseline.
+  - On Sonnet, lookups cost $0.0173 (baseline $0.0322, haya cli $0.0203) and blast $0.0210 (baseline $0.125), with
+    every architecture answer right. Code questions got worse: 42/45 and $0.0347, against $0.0310 for baseline and
+    $0.0308 for haya cli, which may use `find` on code. Keep haya allowed for code; route only architecture.
+  - Semantic code search (ferret `--sem`) in the routed arm cost the same and lost 4 code answers to decoy files.
+
 ## Contents
 
 1. [What was built](#what-was-built)
@@ -149,6 +160,8 @@ definitions, this sample has real classes.
 | `cli-hybrid` (haya cli hybrid) | as `cli`, but the index is built with `--search hybrid`, so `find` fuses BM25 and embeddings (bge-small-en-v1.5) with RRF. Runs are offline (`FERRET_OFFLINE=1`). | as `cli` | ranking in `find` |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` (v1.6.2, telemetry off) and `codegraph` on PATH | baseline plus `Bash(codegraph *)` | a code-level graph tool (see [Related work](#related-work-codegraph)) |
 | `static` | baseline plus `architecture/<system>.yaml` from `describe` | Read, Grep, Glob | content vs delivery. Not run in the final matrix; see [Threats](#threats-to-validity). |
+| `cli-routed` | as `cli` | as `cli` | routing: `CLAUDE.md` says haya for architecture, Grep/Glob/Read for code, haya then Grep for "code inside a named app" |
+| `cli-routed-sem` | as `cli`, plus a prebuilt ferret semantic index of the working copy (built before the agent starts, not timed) | as `cli` plus `Bash(ferret *)` | ferret `--sem` instead of Grep for code questions |
 
 **Each arm gets a minimal `CLAUDE.md`:**
 - `bare` and `baseline`: one line, "a multi-repo sample of an online shop, one folder per system".
@@ -455,6 +468,96 @@ Values are recall @1 / @5 / @10.
 
 Index build for ferret: 8.3 s for lexical and semantic together (lexical alone is about 0.3 s), 2.9 MB.
 
+### Routing by question type, and three `haya query` fixes
+
+Two new arms on all 41 tasks × 3 (Haiku, `routed-haiku`), then `cli-routed` again after the haya fixes below
+(`routed-haiku-fixes`). Strict scoring. The comparison rows are `h7-haiku` (31 tasks) and `blast-haiku-rescored`
+(blast). Cost is per run.
+
+**Routing works, but on its own does not cut code cost.** `cli-routed` made 0 haya calls on code questions and about 6
+on architecture questions, and was 123/123 correct. `cli-routed-sem` was 119/123: L03 × 3 picked the decoy
+`PaymentGateway/Options.cs` (`CardOptions.NetworkHoldDays`), L11 × 1 named `DeliveryEstimator`, the same decoys the
+offline ferret check ranks high. It cost no less than `cli-routed`, so it was dropped.
+
+| Questions | baseline | cli | cli-routed | cli-routed-sem |
+| --- | --- | --- | --- | --- |
+| Code (45 runs) | 45/45 · $0.0026 · 39k | 45/45 · $0.0028 · 48k | 45/45 · $0.0028 · 49k | 41/45 · $0.0028 · 53k |
+| Lookup (39) | 39/39 · $0.0028 · 38k | 39/39 · $0.0021 · 48k | 39/39 · $0.0024 · 47k | 39/39 · $0.0028 · 53k |
+| Blast (30) | 30/30 · $0.018 · 318k | 29/30 · $0.0031 · 68k (v2) | 30/30 · $0.0028 · 62k | 30/30 · $0.0028 · 67k |
+
+Each cell is correct · cost per run · tokens.
+
+**Where the cost goes.** Weighting by price (cache reads 0.1×, cache writes 1.25×, output 5× the input price), a
+cli-routed code run is about 47% cache writes, 35% output and 18% cache reads. The "tokens" column is mostly cheap cache
+reads. The first-turn context is 5.7K tokens for baseline and bare and 7.6–7.8K for every arm with Bash; the ~1.5K
+Bash tool definition, paid on every turn, explains the code-question gap. haya output is already the smallest per call
+(about 370 tokens, against 500 for Read, 750 for Grep, 850 for ferret `--sem` and 1,700 for codegraph), so trimming it
+is a small lever.
+
+**What the extra haya calls were.** Replaying every haya command in the routed transcripts:
+- **`find` hid apps behind their own types.** `find OrderService` listed 20 types of that app and never the app.
+  `find OrderService --kind app` did not return it at all: `find` took Ferret's top `(offset + limit) × 5` = 100
+  documents and filtered by kind afterwards, and the app's ~100 types outranked it. Agents retried `find` in 37 of
+  60 architecture runs (54 extra calls).
+- **No lifecycle search.** Lifecycle was not in the indexed documents and there was no filter. On S16 ("which apps
+  are deprecated?") routing made things worse: told to use haya for architecture, 4 of 6 runs called `get` on every
+  app, 60–70 calls and up to $0.024 per run, 13% of the whole run's cost. The `cli` arm had grepped for
+  `Lifecycle = "deprecated"` instead.
+- **`impact` gave no reason.** It listed apps by hop without the link that pulls each in, and agents checked it with
+  2.3 `neighbours` calls per blast run on average (17 on one S18 run).
+
+**The fixes** (`afc18e3`, see ADR021 Consequences):
+- `find` filters over the whole ranking, lists exact name or id matches first (systems and apps before types, added
+  even when the lexical window missed them), takes `--lifecycle`, and needs no terms when a filter is given.
+  Lifecycle and tier are in the indexed documents; app lines show a non-production lifecycle (`SupplierFeed
+  [deprecated]`).
+- `impact` prints the reason per app: `needs LedgerService "Post reversal"`, or with `--through-events`
+  `consumes OrderEvents "Consume orders" from OrderService`. The affected sets, hops and teams are unchanged for all
+  52 apps in both modes.
+- `evals/arms/cli-routed/CLAUDE.md` mentions `--lifecycle` and the impact reasons. The offline replay predicted that
+  34 of the 37 `find` retry runs would get the right id in the top 3 of the first call; S16's first call now returns
+  exactly the two deprecated apps.
+
+**cli-routed on Haiku, before and after the fixes:**
+
+| Questions | Correct | Cost | Tokens | Turns | haya calls |
+| --- | --- | --- | --- | --- | --- |
+| Lookup (39 runs) | 39/39 → 39/39 | $0.0024 → **$0.0013** | 47k → 28k | 7.5 → 3.3 | 6.4 → 2.3 |
+| of which S16 (3) | 3/3 → 3/3 | $0.0128 → $0.0006 | 197k → 16k | 51 → 2 | 48 → 1 |
+| Lookup without S16 (36) | 36/36 → 36/36 | $0.0015 → $0.0014 | 34k → 29k | 3.9 → 3.4 | 2.9 → 2.4 |
+| Blast (30) | 30/30 → 30/30 | $0.0028 → **$0.0020** | 62k → 38k | 6.9 → 4.1 | 5.9 → 3.1 |
+| `via` (9) | 9/9 → 9/9 | $0.0027 → $0.0026 | 49k → 43k | 5.1 → 5.1 | 0.8 → 0.8 |
+| Code (45) | 45/45 → 45/45 | $0.0028 → $0.0029 | 49k → 48k | 5.6 → 5.5 | 0 → 0 |
+
+The whole 123-run set cost $0.328 before and $0.265 after. Against baseline, routed haya is now about half the cost on
+lookup questions and about 9× cheaper on blast radius, at the same accuracy. S16 and blast are clear effects; the code
+and `via` differences are within noise at 3 repeats.
+
+**cli-routed on Sonnet, with the fixes** (`routed-sonnet-fixes`, 123 runs, $3.13). There is no routed Sonnet run
+before the fixes, so this compares with haya cli and baseline (`h7-sonnet`; blast from `v2-sonnet` and
+`blast-sonnet-rescored`):
+
+| Questions | baseline | haya cli (before the fixes) | cli-routed (with the fixes) |
+| --- | --- | --- | --- |
+| Code (45 runs) | 44/45 · $0.0310 · 30k · 4.7 turns | 45/45 · $0.0308 · 36k · 4.6 | 42/45 · $0.0347 · 39k · 4.4 |
+| Lookup (39) | 39/39 · $0.0322 · 26k · 4.6 | 39/39 · $0.0203 · 30k · 3.8 | 39/39 · **$0.0173** · 23k · 2.9 |
+| of which S16 (3) | | | 3/3 · $0.0100 · 14k · 2.0 |
+| `via` (9) | 9/9 · $0.0243 · 20k · 3.9 | 9/9 · $0.0240 · 27k · 3.9 | 9/9 · $0.0288 · 30k · 4.0 |
+| Blast (30) | 28/30 · $0.125 · 104k · 10.8 | 30/30 · $0.0219 · 32k · 4.0 | 30/30 · **$0.0210** · 25k · 3.0 |
+
+Each cell is correct · cost per run · tokens · turns.
+
+- **Architecture: the gains hold on Sonnet, smaller than on Haiku.** Lookups are 15% cheaper than haya cli and 46%
+  cheaper than baseline. Blast is about level with haya cli in cost (−4%) but takes a turn less and 23% fewer tokens;
+  Sonnet already made few checking calls (3.0 haya calls before, 2.0 now). S16 takes one haya call.
+- **Code: routing hurts on Sonnet.** 42/45 against 45/45 for haya cli. L09 × 2 named the decoy
+  `AuthApi/Options.cs` (`LockoutOptions.MaxFailures`; baseline also missed it once), and L04 × 1 named
+  `LedgerDb/Roles.cs`. Cost is 12% over baseline and 13% over haya cli. Haya cli is level with baseline on Sonnet
+  because `find` sometimes lands on the right type in one call (L05, L13, L15 are 24–45% cheaper with it than baseline); routing
+  forbids that and leaves only the Bash overhead.
+- **`via` costs 20% more than haya cli,** within the noise of 9 runs.
+
+
 ### Tool use and errors
 
 | Model | Arm | CLI calls per run | Tool errors per run | Main error causes |
@@ -617,6 +720,21 @@ index makes those answers cheap.
 - **Verdict:** keep lexical as the default and hybrid as an option. Revisit it on a real estate, where business
   language and code names differ more than in this sample.
 
+### 8. Agent cost follows the number of calls, and the calls follow gaps in the tool
+
+- **Verbosity was the wrong target.** haya output is the smallest of any tool the agents call. What cost money was
+  turns: each turn re-reads the ~8K prefix and adds output tokens.
+- **Each extra turn traced back to a gap an agent could not see:** a ranking bug that hid apps, a missing filter, and
+  output that did not say why. Fixing them took Haiku's blast runs from 5.9 to 3.1 haya calls and S16 from 48 to 1.
+  Replaying transcripts against a fixed CLI predicted this offline, at no LLM cost.
+- **Routing instructions amplify tool gaps.** "Use haya for architecture" was right for 12 of 13 lookup tasks, but on
+  S16 it made agents brute-force the index instead of grepping. Guidance only helps when the tool can answer.
+- **Code questions keep a fixed overhead from the Bash tool definition** (~1.5K tokens per turn, ~10% of a Haiku code
+  run). An MCP tool with a small schema is the remaining lever there.
+- **Do not forbid the index for code.** On Sonnet, haya cli matched baseline on code because `find` sometimes goes
+  straight to the type; "do not use `haya query find`" for code removed that and cost 3 answers and 13%. Routing
+  should send architecture questions to haya and leave code questions open.
+
 ### Against the go/no-go rule
 
 The rule from the research doc: continue if the Haya arm matches baseline correctness with clearly fewer tokens or
@@ -734,18 +852,22 @@ replaces grep for locating code on a repo this size.
 
 ## Next steps
 
+Done: **routing by question type (`cli-routed`) and the `find`, lifecycle and `impact` fixes** (see Results), on Haiku
+and Sonnet.
+
 Done: **H7, strict `ANSWER:`-line scoring for the 31 non-blast tasks.** Result: haya cli is the only arm at 100% on both
 models, `bare` drops to 86% (Haiku) and 92% (Sonnet) from 97%, and the code-versus-architecture conclusions hold.
 
 In rough order of value:
 
-1. **Steer by question type in `CLAUDE.md`:** "Use `haya query` for apps, teams, owners, dependencies and impact; grep
-   for code." This should remove the remaining code overhead on Haiku.
-2. **Index lifecycle, tier, app kind and tech in the entity documents.** This fixes S16 in both search modes. Then
-   rerun S16 on Haiku with lexical and hybrid to confirm.
+1. **Make the fixed haya the default `cli` guidance, without the code ban.** Keep "use haya for architecture", drop "do
+   not use `haya query find`" for code (it cost Sonnet 3 code answers and 13%), and rerun `cli` with the fixes on
+   both models. The remaining code overhead is the Bash tool definition (Q17).
+2. **Index app kind and tech in the entity documents** (lifecycle and tier are done, and S16 now takes one call).
+   Rerun S16 with hybrid to confirm the semantic failure mode is gone.
 3. **Harden the CLI for weaker models:**
    - `--edges` aliases;
-   - a lifecycle and tier filter on `find`;
+   - a tier filter on `find` (the lifecycle filter is done);
    - "did you mean" errors;
    - fix the `find` error message typo;
    - possibly a single `haya ask` entry point, tested as its own arm;
@@ -778,6 +900,9 @@ Results are git-ignored and exist only in the local checkout, under `evals/resul
 | `v2-sonnet-hybrid`, `v2-haiku-hybrid` | Sonnet, Haiku | all 41 × haya cli hybrid × 3, with the shell lockdown | haya cli hybrid |
 | `h7-sonnet`, `h7-haiku` | Sonnet, Haiku | the 31 non-blast tasks (L01–L15, S01–S16) × bare, baseline, cli, cli-hybrid, codegraph × 3, strict-scored, all with the shell lockdown | the strict H7 section |
 | `h7-haiku-l06` | Haiku | L06 rerun after its prompt was tightened; merged into `h7-haiku` | (merged) |
+| `routed-haiku` | Haiku | all 41 × cli-routed, cli-routed-sem × 3, before the haya fixes | routing section |
+| `routed-haiku-fixes` | Haiku | all 41 × cli-routed × 3, after the haya fixes (`afc18e3`) | routing section |
+| `routed-sonnet-fixes` | Sonnet | all 41 × cli-routed × 3, after the haya fixes | routing section |
 
 The cli rows in `loc-*`, `system-*`, `blast-*` and `arch-opus` are from before the shell lockdown and are superseded.
 
@@ -792,6 +917,10 @@ bun evals/run.ts --rescore evals/results/<name>     # regrade old runs with the 
 # H7: 31 non-blast tasks, strict scoring (<31 ids> = L01..L15,S01..S16)
 bun evals/run.ts --tasks <31 ids> --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-haiku-5-5 --out evals/results/h7-haiku
 bun evals/run.ts --tasks <31 ids> --arms bare,baseline,cli,cli-hybrid,codegraph --repeats 3 --model claude-sonnet-5-5 --out evals/results/h7-sonnet
+# Routing and haya fixes
+bun evals/run.ts --tasks all --arms cli-routed,cli-routed-sem --repeats 3 --model claude-haiku-5-5 --out evals/results/routed-haiku
+bun evals/run.ts --tasks all --arms cli-routed --repeats 3 --model claude-haiku-5-5 --out evals/results/routed-haiku-fixes
+bun evals/run.ts --tasks all --arms cli-routed --repeats 3 --model claude-sonnet-5-5 --out evals/results/routed-sonnet-fixes
 ```
 
 Start parallel runs one after another, not at the same instant: concurrent Haya index builds crash. See
@@ -808,14 +937,16 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | --- | --- | --- | --- |
 | Q1 | `--edges` without a value failed | Haiku passed `--edges` with no kind and got errors | done: the value is optional |
 | Q2 | Accept edge-kind aliases (`calls`, `uses` → `collaborates`) | Haiku: `Unknown edge kind 'calls'`, the main source of its 0.20 tool errors per run | open |
-| Q3 | Fix the `find` error message "Search terms are is required" | `src/Haya.Tool/Cli.fs:567`; seen in Haiku runs | open |
+| Q3 | Fix the `find` error message "Search terms are is required" | `src/Haya.Tool/Cli.fs:567`; seen in Haiku runs | done (with the lifecycle change) |
 | Q4 | "Did you mean" errors for unknown ids, kinds and flags | Errors cost a turn each; weaker models retry blindly | open |
-| Q5 | Filter `find` by lifecycle and tier (and other `[Meta]` fields) | Haiku made 12 `get` calls per run on S16 ("which apps are deprecated?") | open |
+| Q5 | Filter `find` by lifecycle and tier (and other `[Meta]` fields) | Haiku made 12 `get` calls per run on S16 ("which apps are deprecated?"); routed runs up to 70 | done for lifecycle (`--lifecycle`; lifecycle and tier searchable); tier filter open |
 | Q6 | Slim the query output and `CLAUDE.md` | cli `CLAUDE.md` is 162 words; Haiku cli sessions still carry about 55–60K tokens | open (deferred) |
 | Q7 | Measure Haya output bytes per session | Needed to target Q6 and an output budget; codegraph's 5–10K-character results show what an unbudgeted tool costs | open |
 | Q8 | Output budget: hard cap, skeletons for secondary items, no repeats within a session | Borrowed from codegraph's design docs | idea |
 | Q9 | One loose entry point, `haya ask "<question>"`, routing to find/neighbours/impact | codegraph exposes one tool to avoid mis-picks; would target Haiku's flag misuse | idea, test as an arm |
-| Q10 | Say in the output that `impact` is complete, so agents don't re-verify it with `neighbours` | Opus double-checked `impact` before the lockdown | idea |
+| Q10 | Say in the output that `impact` is complete, so agents don't re-verify it with `neighbours` | Opus double-checked `impact` before the lockdown; Haiku made 2.3 checking calls per blast run | done: each app shows the link that pulls it in (5.9 → 3.1 haya calls per blast run) |
+| Q16 | `find` filtered after a 100-document window, so `--kind app` missed apps outranked by their own types; no exact-name priority | `find OrderService --kind app` did not return OrderService; retries in 37 of 60 routed architecture runs | done: filters before the cut, exact matches first |
+| Q17 | A dedicated haya tool (MCP) instead of `Bash(haya *)` | The Bash tool definition adds ~1.5K tokens to every turn: the remaining code-question overhead | open |
 | Q11 | Staleness check at query time (source mtime or hash vs the index), with a warning or re-index | Index is rebuilt only with `--refresh` or when missing | open |
 | Q12 | MCP wrapper over the same queries | The CLI shape is now validated | open (planned) |
 | Q13 | Bun side: wire `query` to `Index.ofGraph` | `.NET` only today; `Index.fs` is Fable-safe | open (tracked gap) |
