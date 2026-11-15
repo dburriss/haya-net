@@ -419,6 +419,42 @@ or anything inside it, is in the top 1, 5 or 10 results.
 Index build: lexical takes 33 s and 7.3 MB; hybrid takes 35 s and 11.1 MB. The 32 MB embedding model is downloaded
 once into a per-user folder, not into the index.
 
+These numbers use the prompts from before H7. H7 trimmed the localization prompts (and tightened L02, L06 and L07), so a
+rerun now gives lower code rows for `find` (literal 0 / 0 / 0% lexical; vocabulary mismatch 18 / 27 / 45% hybrid).
+The architecture and paraphrase rows are unchanged. The old script on the old prompts reproduces the table above.
+
+**ferret against `find`, at file level.** ferret 0.2.0 is a full-text search
+tool with ranked lexical (BM25), semantic and hybrid modes. To compare it with `find`, a hit is the expected file
+(localization), or any file in the target app's folder (architecture and paraphrases). A `find` type hit counts by its
+source file, and a `find` app hit counts when it is the target app. The corpus is the agent's copy of the sample (no
+`FACTS.md` or READMEs), and the prompts are the current H7 ones.
+
+| Group | Queries | `find` lexical | `find` hybrid | ferret `--lex` | ferret `--sem` | ferret `--hybrid` |
+| --- | ---: | --- | --- | --- | --- | --- |
+| Code, literal | 4 | 0 / 0 / 0% | 0 / 0 / 50% | 0 / 75 / 75% | 0 / **100 / 100%** | 0 / 75 / 75% |
+| Code, vocabulary mismatch | 11 | 9 / 18 / 18% | 27 / 27 / 55% | 9 / 55 / 55% | **45 / 73 / 82%** | 45 / 55 / 73% |
+| Architecture (lookup tasks) | 13 | 31 / 46 / 85% | 31 / 62 / 77% | 46 / 69 / 85% | 31 / 62 / 77% | 38 / 69 / 92% |
+| Paraphrased questions | 16 | 0 / 31 / 31% | 25 / 63 / 63% | 25 / 44 / 63% | 38 / 69 / 81% | 38 / 56 / 63% |
+| All | 44 | 11 / 30 / 41% | 25 / 48 / 64% | 25 / 57 / 68% | **34 / 70 / 82%** | 36 / 61 / 75% |
+
+Values are recall @1 / @5 / @10.
+
+- **On code, ferret ranks far better than `find`.** `find` indexes types and their responsibilities, not method bodies
+  or comments, so the file that holds the rule is rarely in its top 5 (2–3 of 15). ferret `--sem` has it in the top 5
+  for 12 of 15, and `--lex` for 9.
+- **Decoys are a ranking problem too.**
+  - `--lex` ranks `PaymentGateway/Options.cs` first for L03, and the target `CardRouter.cs` is not in its top 10.
+  - For L06, `--lex` misses `Variants.cs`, and `--sem` puts the call site `ImageService.cs` first, with the target
+    4th.
+
+  These are the same confusions the agents made in H7.
+- **For architecture questions, `find` and ferret are about level.** The file-level rule here is generous (any file in
+  the app counts). The architecture tasks are answered by `impact`, `neighbours` and the annotations, not by search.
+- The queries are the full questions. An agent writes shorter keyword queries, where `--lex` may do better than it does
+  here.
+
+Index build for ferret: 8.3 s for lexical and semantic together (lexical alone is about 0.3 s), 2.9 MB.
+
 ### Tool use and errors
 
 | Model | Arm | CLI calls per run | Tool errors per run | Main error causes |
