@@ -136,31 +136,48 @@ module IndexStore =
     let header (store: Store) = $"haya index · {age store} · {store.Index.Entities.Length} entities"
 
     /// Ranked search: Ferret over the entity docs (`mode` overrides the mode recorded in the index; `hybrid` needs the
-    /// semantic index, which only `haya index --search hybrid` builds) (rank order kept, never a score threshold), then the filters, then
-    /// skip and take. Returns the page and the number of matches after filtering. Falls back to a case-insensitive
-    /// substring match on name and full name when Ferret finds nothing. Matches beyond `(offset + limit) * 5` ranked
-    /// docs are not counted.
-    let find (store: Store) (query: string) (kind: Index.EntityKind option) (system: string option) (owner: string option) (mode: string option) (limit: int) (offset: int) : Index.Entity list * int =
-        let allowed = Index.filter store.Index kind system owner |> List.map (_.Id) |> Set.ofList
-        let fileToId =
-            let text = IO.File.ReadAllText(docsFile store.Dir)
-            Text.Json.JsonSerializer.Deserialize<Collections.Generic.Dictionary<string, string>>(text)
-        let mode = mode |> Option.defaultValue store.Persisted.Search
-        use ferret = client store.Dir mode
-        let result = ferret.Search(query, (offset + limit) * 5, ferretMode mode)
-        let ranked =
-            result.Docs
-            |> Seq.choose (fun d ->
-                match fileToId.TryGetValue(IO.Path.GetFileName d.File) with
-                | true, id -> Some id
-                | _ -> None)
-            |> List.ofSeq
-        let ids =
-            if ranked.IsEmpty then
-                let q = query.Trim().ToLowerInvariant()
-                store.Index.Entities
-                |> List.filter (fun e -> e.Name.ToLowerInvariant().Contains q || e.FullName.ToLowerInvariant().Contains q)
-                |> List.map (_.Id)
-            else ranked
-        let hits = ids |> List.filter allowed.Contains
-        hits |> List.skip (min offset hits.Length) |> List.truncate limit |> List.map (fun id -> store.Index.ById[id]), hits.Length
+    /// semantic index, which only `haya index --search hybrid` builds) (rank order kept, never a score threshold), then the
+    /// filters, then the entities named exactly by the query move to the top (and are added when they ranked outside the window), then skip and take. Returns the page and the
+    /// number of matches after filtering. Falls back to a case-insensitive substring match on name and full name when
+    /// Ferret finds nothing. With a filter set Ferret is asked for every doc, so filtering runs over the full ranking and
+    /// the total is exact; without one only the top `(offset + limit) * 5` ranked docs are considered (and counted).
+    /// An empty `query` (needs a filter) lists the filtered entities in browsing order (systems, apps, persons, types).
+    let find (store: Store) (query: string) (kind: Index.EntityKind option) (system: string option) (owner: string option) (lifecycle: string option) (mode: string option) (limit: int) (offset: int) : Index.Entity list * int =
+        let filtered = kind.IsSome || system.IsSome || owner.IsSome || lifecycle.IsSome
+        let matching = Index.filter store.Index kind system owner lifecycle
+        let page (hits: Index.Entity list) =
+            hits |> List.skip (min offset hits.Length) |> List.truncate limit, hits.Length
+        if String.IsNullOrWhiteSpace query then
+            page (Index.browseOrder matching)
+        else
+            let allowed = matching |> List.map (_.Id) |> Set.ofList
+            let fileToId =
+                let text = IO.File.ReadAllText(docsFile store.Dir)
+                Text.Json.JsonSerializer.Deserialize<Collections.Generic.Dictionary<string, string>>(text)
+            let mode = mode |> Option.defaultValue store.Persisted.Search
+            use ferret = client store.Dir mode
+            let want = if filtered then max 1 store.Index.Entities.Length else (offset + limit) * 5
+            let result = ferret.Search(query, want, ferretMode mode)
+            let ranked =
+                result.Docs
+                |> Seq.choose (fun d ->
+                    match fileToId.TryGetValue(IO.Path.GetFileName d.File) with
+                    | true, id -> Some id
+                    | _ -> None)
+                |> List.ofSeq
+            let ids =
+                if ranked.IsEmpty then
+                    let q = query.Trim().ToLowerInvariant()
+                    store.Index.Entities
+                    |> List.filter (fun e -> e.Name.ToLowerInvariant().Contains q || e.FullName.ToLowerInvariant().Contains q)
+                    |> List.map (_.Id)
+                else ranked
+            ids
+            |> List.filter allowed.Contains
+            |> List.map (fun id -> store.Index.ById[id])
+            |> fun hits ->
+                // an entity named exactly by the query is a hit even when it ranks outside the Ferret window
+                let seen = hits |> List.map (_.Id) |> Set.ofList
+                hits @ (matching |> List.filter (fun e -> not (seen.Contains e.Id) && Index.namedBy query e))
+            |> Index.exactFirst query
+            |> page

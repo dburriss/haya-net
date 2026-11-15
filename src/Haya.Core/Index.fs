@@ -179,9 +179,19 @@ module Index =
 
     /// The blast radius of an entity: the apps that depend on it, directly or transitively, with the hop each is first reached
     /// at, and the owning teams.
+    type Affected =
+        { Entity: Entity
+          Hop: int
+          /// The entity at the previous hop (or a root) this app depends on, or, for an event consumer, the publisher.
+          Needs: Entity
+          /// The collaborates link connecting this app to `Needs`; for an event consumer, the link to the queue.
+          Link: Link
+          /// The queue the app was reached through (`ThroughEvents`), None for a direct dependency.
+          Queue: Entity option }
+
     type Impact =
         { Root: Entity
-          Affected: (Entity * int) list
+          Affected: Affected list
           Teams: (string * string list) list }
 
     // ------------------------------------------------------------------------------------------ building
@@ -426,15 +436,50 @@ module Index =
     let linksBetween (index: Index) (from: string) (target: string) : Link list =
         Map.tryFind from index.Outgoing |> Option.defaultValue [] |> List.filter (fun l -> l.To = target)
 
-    /// Entities of a kind, in a system and with an owner (names compared ignoring case). `None` does not filter.
-    let filter (index: Index) (kind: EntityKind option) (system: string option) (owner: string option) : Entity list =
+    /// Entities of a kind, in a system, with an owner and at a lifecycle stage (names compared ignoring case). `None` does
+    /// not filter.
+    let filter (index: Index) (kind: EntityKind option) (system: string option) (owner: string option) (lifecycle: string option) : Entity list =
         let same (wanted: string option) (actual: string) =
             match wanted with
             | None -> true
             | Some w -> w.Trim().ToLowerInvariant() = actual.ToLowerInvariant()
         index.Entities
         |> List.filter (fun e ->
-            (match kind with Some k -> e.Kind = k | None -> true) && same system e.System && same owner e.Owner)
+            (match kind with Some k -> e.Kind = k | None -> true)
+            && same system e.System && same owner e.Owner && same lifecycle e.Lifecycle)
+
+    let private kindRank (k: EntityKind) =
+        match k with
+        | System -> 0
+        | App -> 1
+        | Person -> 2
+        | Type -> 3
+
+    /// Entities in a stable browsing order: systems, apps, persons, then types; by name within a kind.
+    let browseOrder (entities: Entity list) : Entity list =
+        entities |> List.sortBy (fun e -> kindRank e.Kind, e.Name.ToLowerInvariant(), e.Id)
+
+    /// Whether `query` names the entity: its name, id (without the `sys:`, `app:`, `person:` or `t:` prefix, with or
+    /// without the leading `<system>_`) or full name equals it, ignoring case, spaces, `_` and `-`.
+    let namedBy (query: string) : Entity -> bool =
+        let norm (s: string) =
+            s.ToLowerInvariant() |> String.filter (fun c -> c <> ' ' && c <> '_' && c <> '-')
+        let q = norm query
+        fun e ->
+            let id =
+                match e.Id.IndexOf ':' with
+                | -1 -> e.Id
+                | i -> e.Id.Substring(i + 1)
+            let sysPrefix = e.System.ToLowerInvariant().Replace(' ', '_') + "_"
+            let dropped =
+                if e.System <> "" && id.ToLowerInvariant().StartsWith sysPrefix then id.Substring sysPrefix.Length else id
+            q <> "" && [ e.Name; id; dropped; e.FullName ] |> List.exists (fun c -> norm c = q)
+
+    /// Stable re-sort that moves the entities named by `query` (see `namedBy`) to the top (systems, apps, persons, then
+    /// types); every other entity keeps its incoming order.
+    let exactFirst (query: string) (entities: Entity list) : Entity list =
+        let exact, rest = entities |> List.partition (namedBy query)
+        (exact |> List.sortBy (fun e -> kindRank e.Kind)) @ rest
 
     /// The entities within `depth` links (1 or 2; clamped) of `id`, as a tree: each child carries the link it was reached
     /// by. Breadth-first, an entity once (the first, shortest way it is reached). `kinds` empty follows every link kind.
@@ -534,7 +579,7 @@ module Index =
                 @ (Map.tryFind q index.Outgoing |> Option.defaultValue [] |> List.map (fun l -> l.To, l))
                 |> List.filter (fun (other, l) -> l.Kind = Collaborates && other.StartsWith "app:" && other <> q)
             let consumersOf (q: string) =
-                participants q |> List.filter (fun (_, l) -> not (isPublish l.Label)) |> List.map fst
+                participants q |> List.filter (fun (_, l) -> not (isPublish l.Label))
             let publishedQueues (p: string) =
                 participants p
                 |> List.filter (fun (other, l) -> isQueue other && isPublish l.Label)
@@ -544,24 +589,37 @@ module Index =
                 let inbound =
                     Map.tryFind target index.Incoming |> Option.defaultValue []
                     |> List.filter (fun l -> l.Kind = Collaborates && isNode l.From && isNode l.To)
-                    |> List.map (_.From)
+                    |> List.map (fun l -> l.From, l, (None: string option))
                 let consumers =
-                    if options.ThroughEvents then publishedQueues target |> List.collect consumersOf else []
-                inbound @ consumers |> List.distinct
-            let rec walk (visited: Set<string>) (frontier: string list) (hop: int) (acc: (string * int) list) =
+                    if options.ThroughEvents then
+                        publishedQueues target
+                        |> List.collect (fun q -> consumersOf q |> List.map (fun (c, l) -> c, l, Some q))
+                    else []
+                inbound @ consumers |> List.distinctBy (fun (i, _, _) -> i)
+            let rec walk (visited: Set<string>) (frontier: string list) (hop: int) (acc: (string * int * string * Link * string option) list) =
                 let next =
-                    frontier |> List.collect dependents |> List.distinct |> List.filter (fun x -> not (visited.Contains x))
+                    frontier
+                    |> List.collect (fun p -> dependents p |> List.map (fun (i, l, q) -> i, hop, p, l, q))
+                    |> List.distinctBy (fun (i, _, _, _, _) -> i)
+                    |> List.filter (fun (i, _, _, _, _) -> not (visited.Contains i))
                 if next.IsEmpty then acc
-                else walk (Set.union visited (Set.ofList next)) next (hop + 1) (acc @ (next |> List.map (fun x -> x, hop)))
+                else
+                    let ids = next |> List.map (fun (i, _, _, _, _) -> i)
+                    walk (Set.union visited (Set.ofList ids)) ids (hop + 1) (acc @ next)
             let found = walk (Set.ofList roots) roots 1 []
+            let entityOr (i: string) = tryFind index i |> Option.defaultValue { emptyEntity with Id = i }
             let affected =
                 found
-                |> List.choose (fun (i, hop) -> tryFind index i |> Option.map (fun e -> e, hop))
-                |> List.sortBy (fun (e, hop) -> hop, e.Name, e.Id)
+                |> List.choose (fun (i, hop, parent, link, queue) ->
+                    tryFind index i
+                    |> Option.map (fun e ->
+                        ({ Entity = e; Hop = hop; Needs = entityOr parent; Link = link
+                           Queue = queue |> Option.map entityOr } : Affected)))
+                |> List.sortBy (fun a -> a.Hop, a.Entity.Name, a.Entity.Id)
             let teams =
                 affected
-                |> List.groupBy (fun (e, _) -> if e.Owner = "" then "(unknown)" else e.Owner)
-                |> List.map (fun (o, xs) -> o, xs |> List.map (fun (e, _) -> e.Name) |> List.distinct |> List.sort)
+                |> List.groupBy (fun a -> if a.Entity.Owner = "" then "(unknown)" else a.Entity.Owner)
+                |> List.map (fun (o, xs) -> o, xs |> List.map (fun a -> a.Entity.Name) |> List.distinct |> List.sort)
                 |> List.sortBy fst
             Some { Root = root; Affected = affected; Teams = teams }
 
@@ -570,7 +628,7 @@ module Index =
 
     /// The text a lexical search engine (BM25) indexes for an entity. The first line is its id; then its name (and the
     /// name split into words), qualified name, kind, summary, responsibilities, owner, system, app, the names of its
-    /// members, and the names and labels of the entities it collaborates with.
+    /// lifecycle, tier, members, and the names and labels of the entities it collaborates with.
     let document (index: Index) (e: Entity) : string =
         let nonEmpty (xs: string list) = xs |> List.filter (fun x -> x <> "")
         let collaborators =
@@ -596,6 +654,8 @@ module Index =
               yield e.System
               yield e.App
               yield Text.spaced e.App
+              yield e.Lifecycle
+              yield e.Tier
               yield! members
               yield! collaborators ]
         |> List.distinct
@@ -608,7 +668,9 @@ module Index =
 
     let private headline (e: Entity) =
         let summary = if e.Summary = "" then "" else " — " + Text.short 80 e.Summary
-        $"{e.Id}  {EntityKind.name e.Kind}  {e.Name}{summary}"
+        let lifecycle =
+            if e.Kind = App && e.Lifecycle <> "" && e.Lifecycle.ToLowerInvariant() <> "production" then $" [{e.Lifecycle}]" else ""
+        $"{e.Id}  {EntityKind.name e.Kind}  {e.Name}{lifecycle}{summary}"
 
     /// One line per hit: `<id>  <kind>  <name> — <summary>  <source:line>`; a hint to narrow or page when more remain.
     let renderFind (hits: Entity list) (total: int) (offset: int) : string =
@@ -713,14 +775,18 @@ module Index =
     /// `<root> down → N apps, M teams`, the apps by hop (`id  name  owner`), then the teams with their apps.
     let renderImpact (i: Impact) : string =
         let owner (e: Entity) = if e.Owner = "" then "(unknown)" else e.Owner
-        let hops = i.Affected |> List.map snd |> List.distinct |> List.sort
+        let hops = i.Affected |> List.map (_.Hop) |> List.distinct |> List.sort
+        let label (l: Link) = if l.Label = "" then "" else $" \"{l.Label}\""
         let header = $"{i.Root.Name} down → {i.Affected.Length} apps, {i.Teams.Length} teams"
         let body =
             [ for h in hops do
                 yield $"hop {h}:"
-                for (e, hop) in i.Affected do
-                    if hop = h then
-                        yield $"  {e.Id}  {e.Name}  {owner e}" ]
+                for a in i.Affected do
+                    if a.Hop = h then
+                        let e = a.Entity
+                        match a.Queue with
+                        | Some q -> yield $"  {e.Id}  {e.Name}  {owner e}  consumes {q.Name}{label a.Link} from {a.Needs.Name}"
+                        | None -> yield $"  {e.Id}  {e.Name}  {owner e}  needs {a.Needs.Name}{label a.Link}" ]
         let teams =
             if i.Teams.IsEmpty then []
             else "teams:" :: (i.Teams |> List.map (fun (o, apps) -> "  " + o + ": " + String.concat ", " apps))
@@ -840,7 +906,15 @@ module Index =
     let impactJson (i: Impact) : string =
         Json.record
             [ "root", entityJson false i.Root
-              "apps", i.Affected |> Json.array (fun (e, hop) -> Json.record [ "hop", Json.int hop; "entity", entityJson false e ])
+              "apps", i.Affected |> Json.array (fun a ->
+                  Json.record
+                      [ "hop", Json.int a.Hop
+                        "entity", entityJson false a.Entity
+                        "needs", Json.str a.Needs.Id
+                        "label", Json.str a.Link.Label
+                        match a.Queue with
+                        | Some q -> "queue", Json.str q.Id
+                        | None -> () ])
               "teams", i.Teams |> Json.array (fun (o, apps) -> Json.record [ "owner", Json.str o; "apps", Json.strings apps ]) ]
         |> Serializer.toJson
 

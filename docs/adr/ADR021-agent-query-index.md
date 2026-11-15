@@ -93,6 +93,14 @@ retrieval alone and the `cli-hybrid` eval arm measures it with an agent. Ranks a
   responsibilities and collaborator names. A question worded differently from the code ("slow" for `Deadline`) will miss
   in lexical mode; `--search hybrid` (see Search mode above) is the experiment for that. It is a change to the ranking in
   `Haya.Tool`, not to the model.
+- **Filters apply to the whole ranking; exact names come first.** `find` with `--kind`, `--system`, `--owner` or
+  `--lifecycle` filters every ranked document before taking a page, so an app outranked by its own types is still found.
+  An entity whose name, id or full name equals the query (ignoring case, spaces, `_` and `-`) is listed first, systems and
+  apps before types, even when the lexical window missed it. With a filter the search terms are optional. The lifecycle and
+  tier are part of an entity's document, and a non-production lifecycle shows on an app's `find` line.
+- **`impact` says why.** Each affected app carries the app it needs (one hop closer to the root) and the collaborator's
+  data description, or the queue it consumes from with `--through-events`, so an agent need not check each hop with
+  `neighbours`. In the evals, those checks and repeated `find` calls were most of the extra calls on architecture questions.
 - **Annotated records are not found today.** `Roslyn.findClassesWithAttribute` only matches classes, so a `record`
   carrying `[Responsibility]` or `[Collaborator]` is not an entity. This is a known gap in the analyser, not in the index.
 - **No publish or consume direction.** A `Collaborator` records who is on the other end and whether that app is upstream

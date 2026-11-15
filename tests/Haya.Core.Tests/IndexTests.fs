@@ -232,16 +232,51 @@ let ``neighbours of an unknown id is None`` () =
 [<Fact>]
 let ``filter by kind, system and owner ignores case`` () =
     let ix = build ()
-    Assert.Equal<string list>([ "app:shop_orders" ], Index.filter ix (Some Index.App) None None |> ids)
-    Assert.Equal<string list>([ "person:person_customer" ], Index.filter ix (Some Index.Person) None None |> ids)
-    let shop = Index.filter ix None (Some "SHOP") None
+    Assert.Equal<string list>([ "app:shop_orders" ], Index.filter ix (Some Index.App) None None None |> ids)
+    Assert.Equal<string list>([ "person:person_customer" ], Index.filter ix (Some Index.Person) None None None |> ids)
+    let shop = Index.filter ix None (Some "SHOP") None None
     Assert.Contains("app:shop_orders", ids shop)
     Assert.Contains("t:Shop.Orders.OrderService", ids shop)
     Assert.DoesNotContain("sys:logistics", ids shop)
-    let owned = Index.filter ix (Some Index.Type) None (Some "orders team")
+    let owned = Index.filter ix (Some Index.Type) None (Some "orders team") None
     Assert.Equal(6, owned.Length)
-    Assert.Empty(Index.filter ix None None (Some "nobody"))
-    Assert.Equal(ix.Entities.Length, (Index.filter ix None None None).Length)
+    Assert.Empty(Index.filter ix None None (Some "nobody") None)
+    Assert.Equal(ix.Entities.Length, (Index.filter ix None None None None).Length)
+
+[<Fact>]
+let ``filter by lifecycle ignores case`` () =
+    let ix = build ()
+    Assert.Equal<string list>([ "app:shop_orders" ], Index.filter ix None None None (Some "PRODUCTION") |> ids)
+    Assert.Empty(Index.filter ix None None None (Some "deprecated"))
+
+[<Fact>]
+let ``exactFirst puts the named entities first, apps before types, others keep their order`` () =
+    let ix = build ()
+    let app = (Index.tryFind ix "app:shop_orders").Value
+    let svc = (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    let other = (Index.tryFind ix "t:AuditTrail").Value
+    let other2 = (Index.tryFind ix "sys:logistics").Value
+    let sorted = Index.exactFirst "Orders" [ other; svc; other2; app ] |> ids
+    Assert.Equal<string list>([ app.Id; other.Id; svc.Id; other2.Id ], sorted)
+
+[<Fact>]
+let ``exactFirst matches the name, the id form and the full name ignoring spaces, underscores and dashes`` () =
+    let ix = build ()
+    let svc = (Index.tryFind ix "t:Shop.Orders.OrderService").Value
+    let other = (Index.tryFind ix "t:AuditTrail").Value
+    for q in [ "OrderService"; "order_service"; "order service"; "order-service"; "shop.orders.orderservice" ] do
+        Assert.Equal<string list>([ svc.Id; other.Id ], Index.exactFirst q [ other; svc ] |> ids)
+    Assert.Equal<string list>([ other.Id; svc.Id ], Index.exactFirst "order" [ other; svc ] |> ids)
+    let app = (Index.tryFind ix "app:shop_orders").Value
+    Assert.Equal<string list>([ app.Id; other.Id ], Index.exactFirst "shop_orders" [ other; app ] |> ids)
+    Assert.Equal<string list>([ app.Id; other.Id ], Index.exactFirst "orders" [ other; app ] |> ids)
+
+[<Fact>]
+let ``document contains the lifecycle and tier`` () =
+    let ix = build ()
+    let lines = (Index.document ix (Index.tryFind ix "app:shop_orders").Value).Split '\n'
+    Assert.Contains("production", lines)
+    Assert.Contains("1", lines)
 
 [<Fact>]
 let ``document starts with the id and splits camelCase`` () =
@@ -269,9 +304,17 @@ let ``Words split on case, dots and underscores`` () =
 // ---------------------------------------------------------------- rendering
 
 [<Fact>]
+let ``renderFind shows a non-production lifecycle on an app line`` () =
+    let ix = build ()
+    let app = (Index.tryFind ix "app:shop_orders").Value
+    Assert.DoesNotContain("[production]", Index.renderFind [ app ] 1 0)
+    Assert.Contains("Orders [deprecated]", Index.renderFind [ { app with Lifecycle = "deprecated" } ] 1 0)
+    Assert.DoesNotContain("[", Index.renderFind [ { app with Lifecycle = "Production" } ] 1 0)
+
+[<Fact>]
 let ``renderFind has one line per hit and a paging hint`` () =
     let ix = build ()
-    let hits = Index.filter ix (Some Index.Type) None None |> List.truncate 2
+    let hits = Index.filter ix (Some Index.Type) None None None |> List.truncate 2
     let text = Index.renderFind hits 6 0
     let lines = text.Split '\n'
     Assert.Equal(3, lines.Length)
@@ -415,7 +458,7 @@ let private impactIndex () =
     let tg : Index.TypeGraph = { App = "Db"; Nodes = [ tnode "Db::global::Shop.Db.Store" "Store" 1 ]; Edges = [] }
     Index.ofGraph (Graph.ofApps Detail.Members apps) [ tg ]
 
-let private affected (i: Index.Impact) = i.Affected |> List.map (fun (e, hop) -> e.Name, hop)
+let private affected (i: Index.Impact) = i.Affected |> List.map (fun a -> a.Entity.Name, a.Hop)
 
 [<Fact>]
 let ``Impact follows who depends on the app, hop by hop, each app once`` () =
@@ -444,7 +487,7 @@ let ``Impact groups the teams by owner, an empty owner under (unknown)`` () =
 let ``Impact ignores persons`` () =
     let ix = impactIndex ()
     let r = (Index.impact ix "app:shop_reports").Value
-    Assert.DoesNotContain(r.Affected, fun (e, _) -> e.Kind = Index.Person)
+    Assert.DoesNotContain(r.Affected, fun a -> a.Entity.Kind = Index.Person)
     // a person that calls an app does not make it affected, and an app only a person calls affects nothing
     Assert.Empty((Index.impact ix "app:shop_reports2").Value.Affected)
 
@@ -456,6 +499,26 @@ let ``Impact resolves a type to its app`` () =
     Assert.Equal("Db", viaType.Root.Name.Replace("Store", "Db"))
     Assert.Equal<(string * int) list>(affected (Index.impact ix "app:shop_db").Value, affected viaType)
     Assert.True((Index.impact ix "app:nope").IsNone)
+
+[<Fact>]
+let ``Impact says why each app is affected: what it needs, and the link`` () =
+    let ix = impactIndex ()
+    let i = (Index.impact ix "app:shop_db").Value
+    let by name = i.Affected |> List.find (fun a -> a.Entity.Name = name)
+    let api = by "Api"
+    Assert.Equal("Db", api.Needs.Name)
+    Assert.Equal("app:shop_api", api.Link.From)
+    Assert.Equal("app:shop_db", api.Link.To)
+    Assert.True(api.Queue.IsNone)
+    // hop 2: Web needs the hop 1 app Api
+    let web = by "Web"
+    Assert.Equal(2, web.Hop)
+    Assert.Equal("Api", web.Needs.Name)
+    let text = Index.renderImpact i
+    Assert.Contains("  app:shop_web  Web  Team W  needs Api", text)
+    let json = Index.impactJson i
+    Assert.Contains("\"needs\": \"app:shop_api\"", json.Replace("\":\"", "\": \""))
+    Assert.DoesNotContain("\"queue\"", json)
 
 // ---------------------------------------------------------------- impact through events
 
@@ -479,7 +542,7 @@ let private eventsIndex () =
           app "Other" AppKind.Api [ "Bus2", "Emits changes" ] ]
     Index.ofGraph (Graph.ofApps Detail.Members apps) []
 
-let private names (i: Index.Impact) = i.Affected |> List.map (fun (e, hop) -> e.Name, hop)
+let private names (i: Index.Impact) = i.Affected |> List.map (fun a -> a.Entity.Name, a.Hop)
 
 [<Fact>]
 let ``Publish verbs are recognised, anything else is a consumer`` () =
@@ -501,6 +564,24 @@ let ``Impact through events adds the consumers of a queue the producer publishes
     // a consumer is not a producer: nothing flows back to the producer or to the other consumer
     let s = (Index.impactWith { ThroughEvents = true } ix "app:shop_sub1").Value
     Assert.Equal<(string * int) list>([ "Ui", 1 ], names s)
+
+[<Fact>]
+let ``Impact through events names the queue and the publisher a consumer is reached from`` () =
+    let ix = eventsIndex ()
+    let i = (Index.impactWith { ThroughEvents = true } ix "app:shop_pub").Value
+    let by name = i.Affected |> List.find (fun a -> a.Entity.Name = name)
+    let sub1 = by "Sub1"
+    Assert.Equal("Pub", sub1.Needs.Name)
+    Assert.Equal("Bus", sub1.Queue.Value.Name)
+    Assert.Equal("Consume orders", sub1.Link.Label)
+    Assert.True((by "Caller").Queue.IsNone)
+    Assert.Equal("Sub1", (by "Ui").Needs.Name)
+    let text = Index.renderImpact i
+    Assert.Contains("consumes Bus \"Consume orders\" from Pub", text)
+    Assert.Contains("needs Pub \"Calls\"", text)
+    let json = (Index.impactJson i).Replace("\":\"", "\": \"")
+    Assert.Contains("\"queue\": \"app:shop_bus\"", json)
+    Assert.Contains("\"label\": \"Consume orders\"", json)
 
 [<Fact>]
 let ``Impact through events follows a producer reached part way along the walk`` () =

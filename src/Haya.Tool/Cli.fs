@@ -134,6 +134,7 @@ type FindArgs =
     | [<CustomCommandLine("--kind")>] Kind of kind: string
     | [<CustomCommandLine("--system")>] Sys of system: string
     | [<CustomCommandLine("--owner")>] Owner of owner: string
+    | [<CustomCommandLine("--lifecycle")>] Lifecycle of stage: string
     | [<CustomCommandLine("--index")>] IndexDir of dir: string
     | [<CustomCommandLine("--input")>] Input of path: string
     | [<CustomCommandLine("--mode")>] Mode of mode: string
@@ -145,10 +146,11 @@ type FindArgs =
         member s.Usage =
             match s with
             | Mode _ -> "lexical | hybrid. Default: the mode the index was built with (haya index --search)"
-            | Terms _ -> "Words to rank entities by (names, responsibilities, owners, member names)"
+            | Terms _ -> "Words to rank entities by (names, responsibilities, owners, member names, lifecycle). Optional when --kind, --system, --owner or --lifecycle is given"
             | Kind _ -> "Only system | app | person | type"
             | Sys _ -> "Only entities in this system (case-insensitive)"
             | Owner _ -> "Only entities with this owner (case-insensitive)"
+            | Lifecycle _ -> "Only apps at this lifecycle stage, e.g. production | deprecated (case-insensitive)"
             | IndexDir _ -> QueryText.index
             | Input _ -> QueryText.input
             | Refresh -> QueryText.refresh
@@ -570,7 +572,9 @@ module Cli =
                 | xs -> xs
             match qr.TryGetSubCommand() with
             | Some (QueryArgs.Find pr) ->
-                let terms = positional (pr.GetResults FindArgs.Terms |> List.concat) "Search terms are" |> String.concat " "
+                let terms = pr.GetResults FindArgs.Terms |> List.concat |> String.concat " "
+                if terms.Trim() = "" && not (pr.Contains FindArgs.Kind || pr.Contains FindArgs.Sys || pr.Contains FindArgs.Owner || pr.Contains FindArgs.Lifecycle) then
+                    qr.Raise "Search terms are required (or a filter: --kind, --system, --owner, --lifecycle)"
                 let kind =
                     pr.TryGetResult FindArgs.Kind
                     |> Option.map (fun k ->
@@ -587,7 +591,7 @@ module Cli =
                         if List.contains m IndexStore.searchModes then m else pr.Raise $"Unknown --mode '{m}'. Use lexical | hybrid")
                 Some (fun () ->
                     withStore (indexDirOf cfg (pr.TryGetResult FindArgs.IndexDir)) (pr.Contains FindArgs.Refresh) (pr.GetResults FindArgs.Input) cfg (fun store ->
-                        let hits, total = IndexStore.find store terms kind (pr.TryGetResult FindArgs.Sys) (pr.TryGetResult FindArgs.Owner) mode limit offset
+                        let hits, total = IndexStore.find store terms kind (pr.TryGetResult FindArgs.Sys) (pr.TryGetResult FindArgs.Owner) (pr.TryGetResult FindArgs.Lifecycle) mode limit offset
                         if json then Ok (0, Index.findJson hits total offset)
                         else textOut store (Index.renderFind hits total offset)))
             | Some (QueryArgs.Neighbours pr) ->
