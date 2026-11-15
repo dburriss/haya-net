@@ -152,10 +152,12 @@ The command also prints the blast exact rate per arm before and after, the legac
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
 | `cli` | baseline plus `.haya/index` and a `haya` wrapper on PATH; `CLAUDE.md` adds a note on `haya query find\|neighbours\|get\|impact` and the id style | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the query CLI |
 | `cli-hybrid` | exactly `cli` (same `CLAUDE.md`, tools and deny list) but the index was built with `haya index --search hybrid`, so `find` fuses BM25 and semantic (bge-small, int8) rankings with RRF; the `haya` wrapper (`_cache/bin-hybrid`) sets `FERRET_OFFLINE=1` | as `cli` | whether semantic search helps vocabulary-mismatch questions (experimental, see ADR021) |
+| `cli-routed` | exactly `cli` (same tools, wrapper, PATH and index) but its `CLAUDE.md` adds a routing rule: architecture questions go to `haya query`, code questions to Grep/Glob/Read | as `cli` | whether telling the agent which tool to use for which kind of question beats leaving the choice open |
+| `cli-routed-sem` | `cli-routed` plus `ferret` (global dotnet tool, v0.2.0): each run gets its own `FERRET_CACHE_DIR` (outside the work dir) with a prebuilt `ferret --index --sem .`, offline (`FERRET_OFFLINE=1`, model from `--ferret-model-dir`/`FERRET_MODEL_DIR`, default `~/.cache/ferret/models/bge-small-en-v1.5-int8`); `CLAUDE.md` routes code questions to `ferret --sem`/`ferret -n` | Read, Grep, Glob plus `Bash(haya *)` and `Bash(ferret *)` | whether semantic code search improves the code (localization) questions; `ferret_calls` is counted like `haya_calls` |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` index and a `codegraph` wrapper on PATH; `CLAUDE.md` describes `codegraph explore\|query\|callers\|callees\|impact\|node` | baseline tools plus `Bash(codegraph *)` (other Bash is denied) | a general tree-sitter code graph (https://github.com/colbymchenry/codegraph) as the alternative to Haya's architecture index; it sees code only, not the annotations' meaning |
 | `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
 
-`bare`, `cli-hybrid` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,cli-hybrid,static,codegraph`. Its `CLAUDE.md` is identical to
+`bare`, `cli-hybrid`, `cli-routed`, `cli-routed-sem` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,cli-hybrid,cli-routed,cli-routed-sem,static,codegraph`. Its `CLAUDE.md` is identical to
 baseline's. `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
 (balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
 `[Obsolete]`, and tidies the blank lines so the code reads naturally.
@@ -183,7 +185,8 @@ bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-
 Flags (as in `bun evals/run.ts --help`):
 
 - `--tasks <ids|all>`: comma separated task ids (default all).
-- `--arms <list>`: `bare,baseline,cli,cli-hybrid,static,codegraph` (default `baseline,cli,static`).
+- `--ferret-model-dir <dir>`: semantic model for `cli-routed-sem` (default `~/.cache/ferret/models/bge-small-en-v1.5-int8`, or env `FERRET_MODEL_DIR`).
+- `--arms <list>`: `bare,baseline,cli,cli-hybrid,cli-routed,cli-routed-sem,static,codegraph` (default `baseline,cli,static`).
 - `--repeats <n>`: runs per task and arm (default 3).
 - `--model <id>`: default `claude-sonnet-5-5`.
 - `--out <dir>`: default `evals/results/<timestamp>/`.

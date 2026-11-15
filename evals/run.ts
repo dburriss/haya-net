@@ -29,13 +29,14 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
-  --arms <list>            bare,baseline,cli,cli-hybrid,static,codegraph (default baseline,cli,static)
+  --arms <list>            bare,baseline,cli,cli-hybrid,cli-routed,cli-routed-sem,static,codegraph (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
   --out <dir>              default evals/results/<timestamp>/
   --max-budget <usd>       passed to claude --max-budget-usd, per run (default 1)
   --timeout <seconds>      per run (default 600)
   --tool <path>            Haya.Tool.dll (default src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll)
+  --ferret-model-dir <dir> semantic model dir for cli-routed-sem (default ~/.cache/ferret/models/bge-small-en-v1.5-int8, or env FERRET_MODEL_DIR)
   --keep                   keep the temp work dirs
   --dry-run                print the commands, run nothing
   --validate               check every task's expect against FACTS.md, the sample code and the describe files, then exit
@@ -49,7 +50,7 @@ if (args.help) {
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
-for (const a of ARMS) if (!["bare", "baseline", "cli", "cli-hybrid", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
+for (const a of ARMS) if (!["bare", "baseline", "cli", "cli-hybrid", "cli-routed", "cli-routed-sem", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
 const REPEATS = Number(args.repeats ?? 3);
 const MODEL = String(args.model ?? "claude-sonnet-5-5");
 const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
@@ -368,6 +369,12 @@ const CODEGRAPH_BIN = resolve(String(args["codegraph-bin"] ?? process.env.CODEGR
   join(process.env.HOME ?? "", ".local/share/mise/installs/github-colbymchenry-codegraph/1.6.2/bin/codegraph")));
 const CG_SRC = join(CACHE, "codegraph-src"); // filtered copy the index is built from
 const CG_INDEX = join(CACHE, "codegraph-index"); // the resulting .codegraph/ folder
+// ferret (ranked lexical/semantic code search), a global dotnet tool, for the cli-routed-sem arm. Its index lives in a cache
+// dir keyed by the search root, so each run gets its own cache dir (outside the work dir), prebuilt before claude starts.
+const FERRET_MODEL_DIR = resolve(String(args["ferret-model-dir"] ?? process.env.FERRET_MODEL_DIR ??
+  join(process.env.HOME ?? "", ".cache/ferret/models/bge-small-en-v1.5-int8")));
+const FERRET_CACHES = new Map<string, string>(); // work dir -> its ferret cache dir
+const ferretEnv = (cache: string): Record<string, string> => ({ FERRET_CACHE_DIR: cache, FERRET_MODEL_DIR, FERRET_OFFLINE: "1" });
 const EXCLUDE = new Set(["bin", "obj", "FACTS.md", "CONVENTIONS.md", "README.md", "check.ts", "Directory.Build.props", ".DS_Store"]);
 
 function appSolutions(): string[] {
@@ -450,15 +457,29 @@ function ensureArchitecture() {
   }
 }
 
+function ensureFerret() {
+  if (!existsSync(join(FERRET_MODEL_DIR, "model_quantized.onnx")))
+    throw new Error(`ferret semantic model not found: ${join(FERRET_MODEL_DIR, "model_quantized.onnx")} is missing (set --ferret-model-dir or FERRET_MODEL_DIR)`);
+  const r = Bun.spawnSync(["ferret", "--version"], { stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error("ferret not found on PATH (dotnet tool install -g ferret)");
+}
+
 function prepareWorkDir(arm: string): string {
   const dir = mkdtempSync(join(tmpdir(), `haya-eval-${arm}-`));
   cpSync(SAMPLE, dir, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
-  if (arm === "cli") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
+  if (arm === "cli" || arm === "cli-routed" || arm === "cli-routed-sem") cpSync(INDEX_DIR, join(dir, ".haya", "index"), { recursive: true });
   if (arm === "cli-hybrid") cpSync(INDEX_HYBRID_DIR, join(dir, ".haya", "index"), { recursive: true });
   if (arm === "codegraph") cpSync(CG_INDEX, join(dir, ".codegraph"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
+  if (arm === "cli-routed-sem") {
+    // prebuilt here, before claude is spawned, so it is not part of the run's duration or cost
+    const cache = mkdtempSync(join(tmpdir(), "haya-eval-ferret-cache-"));
+    FERRET_CACHES.set(dir, cache);
+    const r = Bun.spawnSync(["ferret", "--index", "--sem", "."], { cwd: dir, env: { ...(process.env as Record<string, string>), ...ferretEnv(cache) }, stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode !== 0) throw new Error(`ferret index build failed: ${r.stderr.toString().slice(0, 500)}`);
+  }
   return dir;
 }
 
@@ -470,7 +491,8 @@ const READ_ONLY_SHELL = [
 function claudeArgv(task: Task, arm: string): string[] {
   const tools = ["Read", "Grep", "Glob"];
   const allowed = ["Read", "Grep", "Glob"];
-  if (arm === "cli" || arm === "cli-hybrid") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
+  if (arm === "cli" || arm === "cli-hybrid" || arm === "cli-routed" || arm === "cli-routed-sem") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
+  if (arm === "cli-routed-sem") allowed.push("Bash(ferret *)");
   if (arm === "codegraph") { tools.push("Bash"); allowed.push("Bash(codegraph *)"); }
   // dontAsk still auto-approves read-only shell commands (cat, sed, ls, ...), which would give the Bash arms extra file
   // access. Deny them in every arm so the only file access is Read/Grep/Glob plus the arm's own CLI.
@@ -491,10 +513,11 @@ function claudeArgv(task: Task, arm: string): string[] {
   if (MAX_BUDGET !== "0") argv.push("--max-budget-usd", MAX_BUDGET);
   return argv;
 }
-function claudeEnv(arm: string): Record<string, string> {
+function claudeEnv(arm: string, ferretCache?: string): Record<string, string> {
   const env: Record<string, string> = { ...(process.env as Record<string, string>), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
-  if (arm === "cli" || arm === "codegraph") env.PATH = `${BIN}:${env.PATH}`;
+  if (arm === "cli" || arm === "codegraph" || arm === "cli-routed" || arm === "cli-routed-sem") env.PATH = `${BIN}:${env.PATH}`;
   if (arm === "cli-hybrid") env.PATH = `${BIN_HYBRID}:${env.PATH}`;
+  if (arm === "cli-routed-sem") Object.assign(env, ferretEnv(ferretCache!));
   return env;
 }
 
@@ -503,7 +526,7 @@ type Row = {
   task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; partial: number | null; format_ok: boolean; correct_containment: boolean | null; scoring: "strict" | "legacy" | "heuristic"; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
-  tool_calls: number; tool_errors: number; haya_calls: number; codegraph_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
+  tool_calls: number; tool_errors: number; haya_calls: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
   jaccard?: number | null; // rows from before `partial`
   preview_correct?: boolean; preview_partial?: number; preview_line?: string | null; // legacy and heuristic rows: rough strict reading of the old prose answer
 };
@@ -514,10 +537,10 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const base: Row = {
     task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, partial: null, format_ok: false, correct_containment: null, scoring: "strict", answer: "", is_error: true,
     cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
-    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, codegraph_calls: 0, tools: {},
+    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, codegraph_calls: 0, ferret_calls: 0, tools: {},
   };
   try {
-    const proc = Bun.spawn(argv, { cwd: work, env: claudeEnv(arm), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const proc = Bun.spawn(argv, { cwd: work, env: claudeEnv(arm, FERRET_CACHES.get(work)), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const timer = setTimeout(() => proc.kill(), TIMEOUT_S * 1000);
     const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
     await proc.exited;
@@ -537,6 +560,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
           base.tools[b.name] = (base.tools[b.name] ?? 0) + 1;
           toolNames.set(b.id, b.name);
           if (b.name === "Bash" && /(^|[\s;&|(])haya\s/.test(String(b.input?.command ?? ""))) base.haya_calls++;
+          if (b.name === "Bash" && /(^|[\s;&|(])ferret\s/.test(String(b.input?.command ?? ""))) base.ferret_calls = (base.ferret_calls ?? 0) + 1;
           if (b.name === "Bash" && /(^|[\s;&|(])codegraph\s/.test(String(b.input?.command ?? ""))) base.codegraph_calls = (base.codegraph_calls ?? 0) + 1;
         }
       } else if (m.type === "user") {
@@ -567,8 +591,11 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   } catch (e: any) {
     base.error = String(e?.message ?? e).slice(0, 500);
   } finally {
-    if (!KEEP) rmSync(work, { recursive: true, force: true });
-    else console.log(`  kept ${work}`);
+    if (!KEEP) {
+      rmSync(work, { recursive: true, force: true });
+      const fc = FERRET_CACHES.get(work);
+      if (fc) rmSync(fc, { recursive: true, force: true });
+    } else console.log(`  kept ${work}`);
   }
   return base;
 }
@@ -624,18 +651,20 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
     errs: mean(rs.map((r) => r.tool_errors)),
     haya: mean(rs.map((r) => r.haya_calls)),
     cg: mean(rs.map((r) => r.codegraph_calls ?? 0)),
+    fe: mean(rs.map((r) => r.ferret_calls ?? 0)),
     secs: mean(rs.filter((r) => r.duration_ms != null).map((r) => r.duration_ms! / 1000)),
   });
+  const showFerret = rows.some((r) => r.arm === "cli-routed-sem" || (r.ferret_calls ?? 0) > 0);
   lines.push("## Per arm and task kind", "",
-    "| arm | kind | runs | accuracy (strict) | containment | format failures | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean codegraph calls | mean secs |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    "| arm | kind | runs | accuracy (strict) | containment | format failures | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean codegraph calls |" + (showFerret ? " mean ferret calls |" : "") + " mean secs |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |" + (showFerret ? " ---: |" : "") + " ---: |");
   const table: Record<string, ReturnType<typeof stats>> = {};
   for (const arm of arms) for (const kind of ["localization", "system", "all"]) {
     const rs = rows.filter((r) => r.arm === arm && (kind === "all" || r.kind === kind));
     if (!rs.length) continue;
     const s = stats(rs);
     table[`${arm}/${kind}`] = s;
-    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${pct(s.cont)} | ${s.formatFail} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.cg, 1)} | ${f(s.secs, 1)} |`);
+    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${pct(s.cont)} | ${s.formatFail} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.cg, 1)} |${showFerret ? ` ${f(s.fe, 1)} |` : ""} ${f(s.secs, 1)} |`);
   }
   const subtypes = ["ownership", "impact", "routing", "via", "blast", "blast-events"].filter((st) => TASKS.some((t) => t.subtype === st));
   if (subtypes.length) {
@@ -1133,7 +1162,7 @@ function rescore(dir: string): number {
   const esc = (s: string) => s.replaceAll("\\", "\\\\").replaceAll("\t", "\\t").replaceAll("\r", "").replaceAll("\n", "\\n");
   writeFileSync(join(out, "flips.tsv"), ["task\tformat\tarm\trepeat\told_correct\tpreview_correct\tpreview_partial\tanswer_tail",
     ...flips.map(({ r, oldCorrect }) => [r.task, byId.get(r.task)!.format, r.arm, r.repeat, oldCorrect, r.preview_correct, (r.preview_partial ?? 0).toFixed(2), esc(r.answer.slice(-300))].join("\t"))].join("\n") + "\n");
-  const arms = ["bare", "baseline", "cli", "cli-hybrid", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
+  const arms = ["bare", "baseline", "cli", "cli-hybrid", "cli-routed", "cli-routed-sem", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
   const kinds = { strict: 0, heuristic: 0, legacy: 0 } as Record<string, number>;
   for (const r of rows) kinds[r.scoring]++;
   const ctx: Ctx = {
@@ -1174,6 +1203,16 @@ async function main() {
       console.log(`\n# once: haya wrapper ${join(BIN_HYBRID, "haya")} -> FERRET_OFFLINE=1 dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--search", "hybrid", "--index", INDEX_HYBRID_DIR, "<50 app .sln files>"])})  # downloads the semantic model once into the per-user cache; then strip the absolute path from index.json`);
     }
+    if (ARMS.includes("cli-routed") || ARMS.includes("cli-routed-sem")) {
+      if (!ARMS.includes("cli")) {
+        console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
+        console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "index", "--index", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
+      }
+    }
+    if (ARMS.includes("cli-routed-sem")) {
+      console.log(`\n# once: check ${join(FERRET_MODEL_DIR, "model_quantized.onnx")} exists and \`ferret --version\` runs`);
+      console.log(`# per run, before claude starts (untimed): FERRET_CACHE_DIR=<fresh mkdtemp haya-eval-ferret-cache-*> FERRET_MODEL_DIR=${FERRET_MODEL_DIR} FERRET_OFFLINE=1 (cd <workdir> && ferret --index --sem .); cache dir removed with the work dir`);
+    }
     if (ARMS.includes("codegraph")) {
       console.log(`\n# once: codegraph wrapper ${join(BIN, "codegraph")} -> ${CODEGRAPH_BIN} "$@" (CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1)`);
       console.log(`# once: filtered copy of sample-data -> ${CG_SRC}; (cd there && ${CODEGRAPH_BIN} init .); keep .codegraph/ as ${CG_INDEX}`);
@@ -1182,13 +1221,14 @@ async function main() {
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
-      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" ? ` PATH=${BIN}:$PATH` : arm === "cli-hybrid" ? ` PATH=${BIN_HYBRID}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" || arm === "cli-routed" ? "; .haya/index from the cached index; PATH has the haya wrapper" : arm === "cli-routed-sem" ? "; .haya/index from the cached index; PATH has the haya wrapper; ferret index prebuilt in a per-run FERRET_CACHE_DIR (FERRET_MODEL_DIR, FERRET_OFFLINE=1)" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
+      console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" || arm === "cli-routed" ? ` PATH=${BIN}:$PATH` : arm === "cli-routed-sem" ? ` PATH=${BIN}:$PATH FERRET_CACHE_DIR=<ferret cache> FERRET_MODEL_DIR=${FERRET_MODEL_DIR} FERRET_OFFLINE=1` : arm === "cli-hybrid" ? ` PATH=${BIN_HYBRID}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;
   }
   mkdirSync(OUT, { recursive: true });
-  if (ARMS.includes("cli")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("cli") || ARMS.includes("cli-routed") || ARMS.includes("cli-routed-sem")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("cli-routed-sem")) ensureFerret();
   if (ARMS.includes("cli-hybrid")) { ensureHybridWrapper(); ensureIndex(true); }
   if (ARMS.includes("codegraph")) { ensureCodegraphWrapper(); ensureCodegraph(); }
   if (ARMS.includes("static")) ensureArchitecture();
