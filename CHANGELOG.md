@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Experimental: `haya index --search hybrid` also builds a semantic index and `haya query find` then ranks by BM25 plus embeddings (RRF); `--mode lexical|hybrid` overrides the mode recorded in `index.json`. The ~32 MB model downloads once into a per-user cache (`FERRET_MODEL_DIR`, `FERRET_OFFLINE=1` respected). Default stays lexical. Eval arm `cli-hybrid` and `evals/retrieval.ts` measure it. See ADR021.
 - Experimental: `haya query find` applies `--kind`/`--system`/`--owner` to the whole ranking (before, an app outranked by its own types could be missed), lists exact name or id matches first (systems and apps before types), takes `--lifecycle <stage>`, and needs no search terms when a filter is given (`find --kind app --lifecycle deprecated`). Lifecycle and tier are searchable, and a non-production lifecycle shows on app lines. `haya query impact` shows why each app is affected (`needs <app> "<label>"`, or `consumes <queue> "<label>" from <app>` with `--through-events`); the JSON gains `needs`, `label` and `queue`.
 
+### Fixed
+- `haya <command> --help` and `haya query <find|neighbours|get|impact> --help` print that command's usage; before, a missing input path or search term was reported instead. The `query` usage lists `find --lifecycle` and `impact --through-events`, and the "An entity id is is required" typo is gone.
+
 ## [0.1.0] - 2026-11-12
 
 ### Added

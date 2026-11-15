@@ -221,10 +221,10 @@ type QueryArgs =
     interface IArgParserTemplate with
         member s.Usage =
             match s with
-            | Find _ -> "Ranked search of systems, apps and types: find <terms...> [--kind k] [--system s] [--owner o]"
+            | Find _ -> "Ranked search of systems, apps and types: find <terms...> [--kind k] [--system s] [--owner o] [--lifecycle l] (terms optional with a filter)"
             | Neighbours _ -> "Links around an entity as a tree: neighbours <id> [--direction out|in|both] [--edges kinds] [--depth 1|2]"
             | Get _ -> "Details of one entity: get <id> [--full]"
-            | Impact _ -> "Apps and teams affected if an app goes down: impact <id>"
+            | Impact _ -> "Apps and teams affected if an app goes down, and why: impact <id> [--through-events]"
 
 type ConfigArgs =
     | [<MainCommand>] Words of words: string list
@@ -560,6 +560,29 @@ module Cli =
 
     let private textOut (store: IndexStore.Store) (body: string) = Ok (0, IndexStore.header store + "\n" + body)
 
+    /// `haya <command> --help` (and `haya query <sub> --help`): the usage of the deepest command asked for, before any
+    /// validation of its arguments runs (a missing input path or search term would otherwise win over the help).
+    let (|IsSubcommandHelp|_|) (parserResults: ParseResults<CliArguments>) : string option =
+        let usage (r: ParseResults<'T>) = if r.IsUsageRequested then Some (r.Parser.PrintUsage()) else None
+        match parserResults.TryGetSubCommand() with
+        | Some (CliArguments.Config r) -> usage r
+        | Some (CliArguments.Crc r) -> usage r
+        | Some (CliArguments.Describe r) -> usage r
+        | Some (CliArguments.Backstage r) -> usage r
+        | Some (CliArguments.Datadog r) -> usage r
+        | Some (CliArguments.Diagram r) -> usage r
+        | Some (CliArguments.Index r) -> usage r
+        | Some (CliArguments.Query q) ->
+            let sub =
+                match q.TryGetSubCommand() with
+                | Some (QueryArgs.Find r) -> usage r
+                | Some (QueryArgs.Neighbours r) -> usage r
+                | Some (QueryArgs.Get r) -> usage r
+                | Some (QueryArgs.Impact r) -> usage r
+                | None -> None
+            sub |> Option.orElse (usage q)
+        | None -> None
+
     /// `haya query find | neighbours | get`.
     let (|IsQueryCommand|_|) (parserResults: ParseResults<CliArguments>) : (unit -> Task<Result<int * string, int * string>>) option =
         if parserResults.Contains(CliArguments.Query) then
@@ -595,7 +618,7 @@ module Cli =
                         if json then Ok (0, Index.findJson hits total offset)
                         else textOut store (Index.renderFind hits total offset)))
             | Some (QueryArgs.Neighbours pr) ->
-                let id = positional (pr.GetResults NeighboursArgs.Id) "An entity id is" |> List.head
+                let id = positional (pr.GetResults NeighboursArgs.Id) "An entity id" |> List.head
                 let way =
                     match pr.TryGetResult NeighboursArgs.Direction with
                     | None -> Index.Both
@@ -617,7 +640,7 @@ module Cli =
                         | Some tree ->
                             if json then Ok (0, Index.neighboursJson tree) else textOut store (Index.renderNeighbours tree)))
             | Some (QueryArgs.Get pr) ->
-                let id = positional (pr.GetResults GetArgs.Id) "An entity id is" |> List.head
+                let id = positional (pr.GetResults GetArgs.Id) "An entity id" |> List.head
                 let full = pr.Contains GetArgs.Full
                 let json = pr.Contains GetArgs.Json
                 Some (fun () ->
@@ -628,7 +651,7 @@ module Cli =
                             let links = Index.links store.Index id
                             if json then Ok (0, Index.getJson e links full) else textOut store (Index.renderGet e links full)))
             | Some (QueryArgs.Impact pr) ->
-                let id = positional (pr.GetResults ImpactArgs.Id) "An entity id is" |> List.head
+                let id = positional (pr.GetResults ImpactArgs.Id) "An entity id" |> List.head
                 let json = pr.Contains ImpactArgs.Json
                 Some (fun () ->
                     withStore (indexDirOf cfg (pr.TryGetResult ImpactArgs.IndexDir)) (pr.Contains ImpactArgs.Refresh) (pr.GetResults ImpactArgs.Input) cfg (fun store ->

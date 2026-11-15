@@ -937,7 +937,7 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | --- | --- | --- | --- |
 | Q1 | `--edges` without a value failed | Haiku passed `--edges` with no kind and got errors | done: the value is optional |
 | Q2 | Accept edge-kind aliases (`calls`, `uses` → `collaborates`) | Haiku: `Unknown edge kind 'calls'`, the main source of its 0.20 tool errors per run | open |
-| Q3 | Fix the `find` error message "Search terms are is required" | `src/Haya.Tool/Cli.fs:567`; seen in Haiku runs | done (with the lifecycle change) |
+| Q3 | Fix the `find` error message "Search terms are is required" | `src/Haya.Tool/Cli.fs:567`; seen in Haiku runs | done (also "An entity id is is required", and `--help` on every subcommand now prints its usage) |
 | Q4 | "Did you mean" errors for unknown ids, kinds and flags | Errors cost a turn each; weaker models retry blindly | open |
 | Q5 | Filter `find` by lifecycle and tier (and other `[Meta]` fields) | Haiku made 12 `get` calls per run on S16 ("which apps are deprecated?"); routed runs up to 70 | done for lifecycle (`--lifecycle`; lifecycle and tier searchable); tier filter open |
 | Q6 | Slim the query output and `CLAUDE.md` | cli `CLAUDE.md` is 162 words; Haiku cli sessions still carry about 55–60K tokens | open (deferred) |

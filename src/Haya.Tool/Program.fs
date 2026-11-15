@@ -12,8 +12,9 @@ module Program =
             helpTextMessage = "Haya is a tool used in combination with the Haya package attributes to generate data about your program and the systems it interacts with.")
         try
             let pr = parser.ParseCommandLine(inputs = argv, raiseOnUsage = false)
-            let result = 
+            let result =
                 match pr with
+                | IsSubcommandHelp usage -> Ok (0, usage)
                 | IsConfigCommand result -> result
                 | IsIndexCommand run -> run () |> Async.AwaitTask |> Async.RunSynchronously
                 | IsQueryCommand run -> run () |> Async.AwaitTask |> Async.RunSynchronously
