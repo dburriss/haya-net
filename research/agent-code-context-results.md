@@ -33,16 +33,17 @@ in `evals/README.md`.
   - The differences between the four annotated arms are 0–4 runs out of 93. Read them as "no arm is clearly worse",
     not as a ranking.
 
-- **Routing by question type plus three `haya query` fixes cut architecture cost again.**
-  - Arm `cli-routed`: `CLAUDE.md` sends architecture questions to `haya query` and code questions to Grep, Glob and Read.
+- **Three `haya query` fixes cut architecture cost again on every model; routing by question type does not help.**
   - The extra haya calls came from three gaps in `haya query`, not from verbose output: `find` hid apps behind their
     own types, there was no lifecycle search, and `impact` did not say why an app is affected. All three are fixed.
-  - With the fixes, Haiku lookup questions cost $0.0013 per run (baseline $0.0028) and blast questions $0.0020
-    (baseline $0.018), at 123/123 strict accuracy. Code questions are unchanged, about 10% over baseline.
-  - On Sonnet, lookups cost $0.0173 (baseline $0.0322, haya cli $0.0203) and blast $0.0210 (baseline $0.125), with
-    every architecture answer right. Code questions got worse: 42/45 and $0.0347, against $0.0310 for baseline and
-    $0.0308 for haya cli, which may use `find` on code. Keep haya allowed for code; route only architecture.
-  - Semantic code search (ferret `--sem`) in the routed arm cost the same and lost 4 code answers to decoy files.
+  - With the fixes and the original `cli` wording plus the new options ("cli v3"), every architecture answer is
+    right on all three models. Sonnet lookups cost $0.0170 per run (baseline $0.0322) and blast $0.0209 (baseline
+    $0.125). Opus lookups are 28% cheaper than baseline and blast 5.7×; Haiku blast 7×.
+  - Code questions on Sonnet cost $0.0308 per run, 7% under a same-day baseline ($0.0330), at 43/45 against 45/45:
+    the two misses are decoy tasks that every setup misses now and then.
+  - Telling the agent "haya for architecture, grep for code" made Sonnet stop using `find` on code and cost 12% more
+    there, with or without an explicit ban. It only helped Haiku's blast questions ($0.0020 against $0.0026).
+  - Semantic code search (ferret `--sem`) in a routed arm cost the same and lost 4 code answers to decoy files.
 
 ## Contents
 
@@ -165,7 +166,8 @@ definitions, this sample has real classes.
 
 **Each arm gets a minimal `CLAUDE.md`:**
 - `bare` and `baseline`: one line, "a multi-repo sample of an online shop, one folder per system".
-- `cli` and `cli-hybrid` (162 words, identical) and `codegraph` (169 words) add:
+- `cli` and `cli-hybrid` (162 words, identical until the haya fixes; `cli` now also names `--lifecycle` and the
+  impact reasons, see the routing section) and `codegraph` (169 words) add:
   - when to use the tool;
   - its commands;
   - "read the source for the exact code";
@@ -558,6 +560,62 @@ Each cell is correct · cost per run · tokens · turns.
 - **`via` costs 20% more than haya cli,** within the noise of 9 runs.
 
 
+### Without routing: the original wording plus the fixes ("cli v3")
+
+Routing removed the haya calls Sonnet made on code questions (0.8 per run under the original `cli` wording). Two more
+`cli` texts, both with the fixed haya, separate the wording from the fixes:
+- **guided** (`cli-guided-*`): the `cli-routed` text without the ban: "Code: use Grep, Glob and Read. `haya query find
+  <name>` can also jump straight to a named class."
+- **cli v3** (`cli-v3-*`, now `evals/arms/cli/CLAUDE.md`): the original text ("`haya query` answers questions about
+  the architecture and the code … when you do not know where something is"), plus `--lifecycle`, filters without
+  terms, and the impact reasons. Nothing else changed.
+
+A same-day Sonnet baseline on the 15 code tasks (`baseline-code-sonnet-sameday`, $1.48) checks for drift since the
+`h7-sonnet` baseline.
+
+**Sonnet** (correct · cost per run · haya calls per run):
+
+| Questions | baseline | haya cli (before the fixes) | cli-routed | guided | cli v3 |
+| --- | --- | --- | --- | --- | --- |
+| Code (45 runs) | 44/45 · $0.0310 (same day: 45/45 · $0.0330) | 45/45 · $0.0308 · 0.8 | 42/45 · $0.0347 · 0 | 42/45 · $0.0344 · 0.1 | 43/45 · **$0.0308** · 0.8 |
+| Lookup (39) | 39/39 · $0.0322 | 39/39 · $0.0203 | 39/39 · $0.0173 | 39/39 · $0.0176 | 39/39 · **$0.0170** |
+| `via` (9) | 9/9 · $0.0243 | 9/9 · $0.0240 | 9/9 · $0.0288 | 9/9 · $0.0263 | 9/9 · **$0.0235** |
+| Blast (30) | 28/30 · $0.125 | 30/30 · $0.0219 | 30/30 · $0.0210 | 30/30 · $0.0212 | 30/30 · **$0.0209** |
+
+**Haiku:**
+
+| Questions | baseline | haya cli (before the fixes) | cli-routed | guided | cli v3 |
+| --- | --- | --- | --- | --- | --- |
+| Code (45) | 45/45 · $0.0026 | 45/45 · $0.0028 · 1.3 | 45/45 · $0.0029 · 0 | 44/45 · $0.0028 · 0.2 | 45/45 · $0.0028 · 1.1 |
+| Lookup (39) | 39/39 · $0.0028 | 39/39 · $0.0021 | 39/39 · **$0.0013** | 39/39 · $0.0017 | 39/39 · $0.0018 |
+| `via` (9) | 9/9 · $0.0019 | 9/9 · $0.0025 | 9/9 · $0.0026 | 8/9 · $0.0023 | 9/9 · $0.0025 |
+| Blast (30) | 30/30 · $0.0180 | 29/30 · $0.0031 | 30/30 · **$0.0020** | 30/30 · $0.0021 | 30/30 · $0.0026 |
+
+**Opus**, the 16 architecture tasks of `arch-opus` × 1 (`cli-v3-opus`, $0.92). Older Opus rows are containment-scored;
+every run in all four sets is correct, so that does not matter here.
+
+| Opus | Lookup (6 runs) | Blast (10 runs) |
+| --- | --- | --- |
+| baseline (`arch-opus`) | 6/6 · $0.080 · 5.5 turns | 10/10 · $0.323 · 11.7 turns |
+| haya cli before the lockdown (`arch-opus`) | 6/6 · $0.084 · 4.5 turns | 10/10 · $0.106 · 6.3 turns |
+| haya cli (`v2-opus-cli`) | 6/6 · $0.074 · 5.3 turns | 10/10 · $0.062 · 5.1 turns |
+| cli v3 | 6/6 · **$0.058** · 3.7 turns | 10/10 · **$0.057** · 4.4 turns |
+
+- **The wording, not the ban, moved Sonnet off haya for code.** Under "pick the tool by the kind of question" Sonnet
+  made 0–0.1 haya calls per code run, with or without the ban, and code cost 11–12% over baseline. With the original
+  wording it is back to 0.8 calls and $0.0308, level with the old haya cli and 7% under the same-day baseline.
+- **The fixes, not the routing, carry the architecture savings on Sonnet and Opus.** cli v3 matches or beats
+  cli-routed on every Sonnet architecture group. Opus lookups are 22% cheaper than its previous haya cli run, and now
+  clearly under baseline (they were level before); blast is 8% cheaper, as Opus already made few checking calls.
+- **Haiku is the exception.** Without the routing nudge it makes more haya calls on blast questions (5.0 against
+  3.1) and pays $0.0026 against $0.0020, still 7× under baseline and under the old haya cli ($0.0031).
+- **Code accuracy differences are decoys.** Every Sonnet miss across these runs is on L03, L04, L09 or L11, the tasks
+  with a planted lookalike (`PaymentGateway/Options.cs`, `AuthApi/Options.cs`, `DeliveryEstimator`). Baseline missed
+  L09 once in `h7-sonnet` and none in the same-day run; cli v3 missed L03 and L11 once each. At 45 runs, 0–3
+  misses is within the spread between runs of the same setup.
+- **Same-day drift:** baseline code cost 6% more than in `h7-sonnet` ($0.0330 against $0.0310), about the size of the
+  differences between the cli texts on code. Read single-digit code-cost differences as noise.
+
 ### Tool use and errors
 
 | Model | Arm | CLI calls per run | Tool errors per run | Main error causes |
@@ -731,9 +789,10 @@ index makes those answers cheap.
   S16 it made agents brute-force the index instead of grepping. Guidance only helps when the tool can answer.
 - **Code questions keep a fixed overhead from the Bash tool definition** (~1.5K tokens per turn, ~10% of a Haiku code
   run). An MCP tool with a small schema is the remaining lever there.
-- **Do not forbid the index for code.** On Sonnet, haya cli matched baseline on code because `find` sometimes goes
-  straight to the type; "do not use `haya query find`" for code removed that and cost 3 answers and 13%. Routing
-  should send architecture questions to haya and leave code questions open.
+- **Describe the tool, do not route by question type.** "Pick the tool by the kind of question" made Sonnet stop
+  using `find` on code even without a ban, and code cost 11–12% more. The original wording ("answers questions about
+  the architecture and the code") plus the fixes gave the cheapest result on Sonnet and Opus. Only Haiku's blast
+  questions were cheaper with routing.
 
 ### Against the go/no-go rule
 
@@ -852,17 +911,17 @@ replaces grep for locating code on a repo this size.
 
 ## Next steps
 
-Done: **routing by question type (`cli-routed`) and the `find`, lifecycle and `impact` fixes** (see Results), on Haiku
-and Sonnet.
+Done: **the `find`, lifecycle and `impact` fixes, and routing by question type** (see Results), on Haiku, Sonnet and
+Opus. The `cli` arm keeps its original wording plus the new options ("cli v3"); routing is not adopted.
 
 Done: **H7, strict `ANSWER:`-line scoring for the 31 non-blast tasks.** Result: haya cli is the only arm at 100% on both
 models, `bare` drops to 86% (Haiku) and 92% (Sonnet) from 97%, and the code-versus-architecture conclusions hold.
 
 In rough order of value:
 
-1. **Make the fixed haya the default `cli` guidance, without the code ban.** Keep "use haya for architecture", drop "do
-   not use `haya query find`" for code (it cost Sonnet 3 code answers and 13%), and rerun `cli` with the fixes on
-   both models. The remaining code overhead is the Bash tool definition (Q17).
+1. **Try a dedicated haya tool (MCP) instead of `Bash(haya *)`** (Q17). The Bash tool definition adds ~1.5K tokens to
+   every turn; it is the remaining code-question overhead on Haiku and the main cost the haya arms carry that
+   baseline does not.
 2. **Index app kind and tech in the entity documents** (lifecycle and tier are done, and S16 now takes one call).
    Rerun S16 with hybrid to confirm the semantic failure mode is gone.
 3. **Harden the CLI for weaker models:**
@@ -903,6 +962,10 @@ Results are git-ignored and exist only in the local checkout, under `evals/resul
 | `routed-haiku` | Haiku | all 41 × cli-routed, cli-routed-sem × 3, before the haya fixes | routing section |
 | `routed-haiku-fixes` | Haiku | all 41 × cli-routed × 3, after the haya fixes (`afc18e3`) | routing section |
 | `routed-sonnet-fixes` | Sonnet | all 41 × cli-routed × 3, after the haya fixes | routing section |
+| `cli-guided-haiku`, `cli-guided-sonnet` | Haiku, Sonnet | all 41 × cli × 3 with the routing text minus the ban (that `CLAUDE.md` was never committed: it is `evals/arms/cli-routed/CLAUDE.md` with the code line quoted in the cli v3 section and "Then read the source for the exact code." restored) | "guided" in the cli v3 section |
+| `cli-v3-haiku`, `cli-v3-sonnet` | Haiku, Sonnet | all 41 × cli × 3: original wording plus the new options (`106995f`) | cli v3 section |
+| `cli-v3-opus` | Opus | the 16 `arch-opus` tasks × cli × 1, as above | cli v3 section |
+| `baseline-code-sonnet-sameday` | Sonnet | L01–L15 × baseline × 3, the same day as `cli-v3-sonnet` | cli v3 section |
 
 The cli rows in `loc-*`, `system-*`, `blast-*` and `arch-opus` are from before the shell lockdown and are superseded.
 
@@ -921,6 +984,9 @@ bun evals/run.ts --tasks <31 ids> --arms bare,baseline,cli,cli-hybrid,codegraph 
 bun evals/run.ts --tasks all --arms cli-routed,cli-routed-sem --repeats 3 --model claude-haiku-5-5 --out evals/results/routed-haiku
 bun evals/run.ts --tasks all --arms cli-routed --repeats 3 --model claude-haiku-5-5 --out evals/results/routed-haiku-fixes
 bun evals/run.ts --tasks all --arms cli-routed --repeats 3 --model claude-sonnet-5-5 --out evals/results/routed-sonnet-fixes
+bun evals/run.ts --tasks all --arms cli --repeats 3 --model claude-sonnet-5-5 --out evals/results/cli-v3-sonnet   # and haiku
+bun evals/run.ts --tasks S01,S16,S03,S05,S07,S10,S17,S18,S19,S20,S21,S22,S23,S24,S25,S26 --arms cli --repeats 1 --model claude-opus-5-5 --out evals/results/cli-v3-opus
+bun evals/run.ts --tasks L01,L02,L03,L04,L05,L06,L07,L08,L09,L10,L11,L12,L13,L14,L15 --arms baseline --repeats 3 --model claude-sonnet-5-5 --out evals/results/baseline-code-sonnet-sameday
 ```
 
 Start parallel runs one after another, not at the same instant: concurrent Haya index builds crash. See
