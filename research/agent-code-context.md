@@ -1,6 +1,6 @@
 # Haya as code context for coding agents (MCP / CLI)
 
-Status: research, nothing implemented. Question: is it worth a proof of concept (PoC) that exposes Haya's model, and
+Status: research. The PoC was built and evaluated; results are in `research/agent-code-context-results.md`. Question: is it worth a proof of concept (PoC) that exposes Haya's model, and
 optionally Ferret's semantic search (https://github.com/dburriss/ferret), to a coding harness such as Claude Code, for
 more semantic, token-efficient search over a codebase and a whole system?
 
