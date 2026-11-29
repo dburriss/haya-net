@@ -24,7 +24,8 @@ the model and rendering are shared F# in `Haya.Core`, compiled to TS with Fable.
 | `src/Haya.Core` | Language-neutral model + rendering (no Roslyn, see ADR003): `Model.fs` (descriptors), `Types.fs`, `IO.fs`, `Serializer.fs` + `Encode.fs` (Flexi.Json/Flexi.Yaml, no reflection), `Markdown.fs` (internal markdown builder, no deps), `Graph.fs` (resolved systems/apps/edges), `Explore.fs` + generated `ViewerAssets.fs` (html explorer), `Describe/Diagram/Crc/Catalog/Backstage/Datadog.fs`. |
 | `src/Haya.Viewer` | Source of the interactive html explorer (`diagram -f html`): Cytoscape.js app bundled by `gen-viewer.ts` into the committed `src/Haya.Core/ViewerAssets.fs`. Run `bun run gen` there after changing it (`bun run check` verifies). See ADR011. |
 | `src/Haya.Roslyn` | C# analysis: `Roslyn.fs` and `Descriptors.fs` (attributes → `Haya.Core` descriptors). .NET only. |
-| `src/Haya.Tool` | Argu CLI (`haya` dotnet tool, wires `Haya.Roslyn` to `Haya.Core`): `crc`, `describe`, `diagram`, `backstage`, `datadog`. |
+| `src/Haya.Cli` | The CLI command tree as Flap `Command` definitions (flags, help text, value parsers; no Roslyn, no I/O, Fable-safe so the Bun CLI can reuse it). References only Flap and `Haya.Core`. |
+| `src/Haya.Tool` | Flap CLI (`haya` dotnet tool): maps parsed `Matches` to the `Haya.Core` command records, wires `Haya.Roslyn` to `Haya.Core`: `crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`. |
 | `src/Haya.Bun` | Haya for TypeScript codebases. Bun CLI in TS with a static analyser (TypeScript compiler API); compiles `Haya.Core` (model + rendering) with Fable via a project reference. See its README. |
 | `src/Haya.TypeScript` | Annotations for TypeScript (`@Responsibility`, `@Collaborator`, `meta()`), npm `@haya/annotations`; the TS counterpart of `src/Haya`. |
 | `tests/Haya.Core.Tests` | xunit.v3 tests; load `examples/dotnet/Example.sln` via Roslyn. `schemas/datadog/v3` vendors Datadog's JSON Schemas (pinned commit) that `DatadogSchemaTests` validates `datadog` output against. |
@@ -48,7 +49,7 @@ the model and rendering are shared F# in `Haya.Core`, compiled to TS with Fable.
 dotnet tool restore
 dotnet build
 dotnet test
-dotnet run --project src/Haya.Tool -- describe -o out.json examples/dotnet/Example.sln   # positional path goes LAST (Argu)
+dotnet run --project src/Haya.Tool -- describe -o out.json examples/dotnet/Example.sln   # the input path can go anywhere (Flap)
 
 cd src/Haya.Bun && bun install && bun run build && ./dist/haya --help
 cd src/Haya.Bun && bun test && bun run parity   # unit tests; diff vs the .NET tool on both examples

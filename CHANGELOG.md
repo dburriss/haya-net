@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The CLI parser is now Flap (was Argu), see ADR021. Commands, flags and output are unchanged. `haya <command> --help` now
+  exits 0, the input path can appear anywhere on the line, and help and error text follow Flap's layout. Subcommands are listed in
+  the order crc, describe, diagram, backstage, datadog, config.
+
 ## [0.1.0] - 2026-11-12
 
 ### Added

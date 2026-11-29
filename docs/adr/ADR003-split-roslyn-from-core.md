@@ -19,7 +19,7 @@ Make `Haya.Core` the language-neutral, Fable-compatible core, and move everythin
 | `Haya` | Attribute definitions | netstandard2.0 |
 | `Haya.Core` | Descriptor model (pure records), `Types`, `String`, `IO`, `Serializer`, `Describe`, `Diagram`, `Crc`, `Backstage` | .NET and Fable |
 | `Haya.Roslyn` (new) | `Roslyn.fs` and the Roslyn symbol-to-descriptor construction | .NET only |
-| `Haya.Tool` | Argu CLI wiring `Haya.Roslyn` to `Haya.Core` | .NET |
+| `Haya.Tool` | Flap CLI wiring `Haya.Roslyn` to `Haya.Core` | .NET |
 | `Haya.Bun` | Bun CLI; references `Haya.Core` as a whole, plus a TypeScript analyser | Fable and Bun |
 
 The descriptor model has no dependency on Roslyn, `Haya`, or any .NET-only library. Analysers (Roslyn for C#,

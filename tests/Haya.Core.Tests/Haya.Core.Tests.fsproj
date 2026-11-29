@@ -5,6 +5,8 @@
         <OutputType>Exe</OutputType>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <!-- Flap (via Haya.Cli) needs FSharp.Core 11 -->
+        <FSharpCoreImplicitPackageVersion>11.0.101</FSharpCoreImplicitPackageVersion>
     </PropertyGroup>
 
     <ItemGroup>
@@ -18,6 +20,7 @@
         <Compile Include="MemberTests.fs" />
         <Compile Include="DependencyTests.fs" />
         <Compile Include="ConfigTests.fs" />
+        <Compile Include="CliTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
@@ -34,6 +37,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\examples\dotnet\Example\Example.csproj" />
+      <ProjectReference Include="..\..\src\Haya.Cli\Haya.Cli.fsproj" />
       <ProjectReference Include="..\..\src\Haya.Core\Haya.Core.fsproj" />
       <ProjectReference Include="..\..\src\Haya.Roslyn\Haya.Roslyn.fsproj" />
       <ProjectReference Include="..\..\src\Haya\Haya.fsproj" />

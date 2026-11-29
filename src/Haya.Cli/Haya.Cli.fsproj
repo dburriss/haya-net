@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <!-- Flap needs FSharp.Core 11; the SDK default is 10 (NU1605 downgrade, then a runtime load failure) -->
+        <FSharpCoreImplicitPackageVersion>11.0.101</FSharpCoreImplicitPackageVersion>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Commands.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Haya.Core\Haya.Core.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Flap" Version="0.0.2-rc1" />
+    </ItemGroup>
+
+</Project>

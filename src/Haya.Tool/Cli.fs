@@ -1,138 +1,17 @@
 namespace Haya.Tool
-open Argu
+
+open Flap
+open Haya.Cli
 open Haya.Core
 
-module CliText =
-    let includeReferencesUsage = "Also read Haya attributes from public types in referenced packages/DLLs that reference Haya"
-    let includeAssemblyUsage = "Also read referenced assemblies whose name matches this pattern (* and ? wildcards). Can be repeated"
-    let verboseUsage = "Print the referenced assemblies and types that were included, and at members the size of the type graph and the time spent on dependencies"
-    let detailUsage = "Level of detail. systems (systems and how they connect), apps (the apps inside their systems), components (the classes inside the apps) or members (also each class's constructors, public members and dependencies). With -f html, components adds the classes to the explorer and members their constructors, members and dependencies; in the Mermaid diagram, members also draws the dependencies between classes (default: systems)"
-    let describeDetailUsage = "Level of detail. apps (responsibilities, collaborators and meta), components (the same as apps today: classes are already named on each responsibility and collaborator) or members (adds each annotated class's constructors, public members and dependencies) (default: apps)"
-
-/// The levels `describe` takes: it always holds the apps, so there is no `systems`.
-type DescribeDetail =
-    | Apps
-    | Components
-    | Members
-
-type CrcArgs =
-    | [<MainCommand; Last>] InputPath of input_path: string list
-    | [<AltCommandLine("-o"); Unique>] OutputPath of output_path: string
-    | [<AltCommandLine("-c")>] C4
-    | [<CustomCommandLine("--include-references")>] IncludeReferences
-    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
-    | [<AltCommandLine("-v")>] Verbose
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | IncludeReferences -> CliText.includeReferencesUsage
-            | IncludeAssembly _ -> CliText.includeAssemblyUsage
-            | Verbose -> CliText.verboseUsage
-            | InputPath _ -> "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
-            | OutputPath _ -> "Path to output folder or file (default: ./CRC.md)"
-            | C4 -> "Include diagram (markdown only). -c for C4 Level 1, -cc for C4 Level 2"
-
-type DescribeArgs =
-    | [<MainCommand; Last>] InputPath of input_path: string list
-    | [<AltCommandLine("-o"); Unique>] OutputPath of output_path: string
-    | [<AltCommandLine("-f")>] Format of format: DataFormat
-    | [<AltCommandLine("-d")>] Detail of DescribeDetail
-    | [<CustomCommandLine("--include-references")>] IncludeReferences
-    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
-    | [<AltCommandLine("-v")>] Verbose
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | IncludeReferences -> CliText.includeReferencesUsage
-            | IncludeAssembly _ -> CliText.includeAssemblyUsage
-            | Verbose -> CliText.verboseUsage
-            | Detail _ -> CliText.describeDetailUsage
-            | InputPath _ -> "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
-            | OutputPath _ -> "Path to output folder or file (default: ./haya.json)"
-            | Format _ -> "Output format. json | yaml (default: json)"
-            
-type BackstageArgs =
-    | [<MainCommand; Last>] InputPath of input_path: string list
-    | [<AltCommandLine("-o"); Unique>] OutputPath of output_path: string
-    | [<AltCommandLine("-f")>] Format of format: DataFormat
-    | [<CustomCommandLine("--include-references")>] IncludeReferences
-    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
-    | [<AltCommandLine("-v")>] Verbose
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | IncludeReferences -> CliText.includeReferencesUsage
-            | IncludeAssembly _ -> CliText.includeAssemblyUsage
-            | Verbose -> CliText.verboseUsage
-            | InputPath _ -> "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
-            | OutputPath _ -> "Path to output folder or file (default: ./backstage.yaml)"
-            | Format _ -> "Output format. json | yaml (default: yaml)"
-
-type DiagramArgs =
-    | [<MainCommand; Last>] InputPath of input_path: string list
-    | [<AltCommandLine("-o"); Unique>] OutputPath of output_path: string
-    | [<AltCommandLine("-d")>] Detail of Detail
-    | [<AltCommandLine("-f")>] DiagramFormat of DiagramFormat
-    | [<CustomCommandLine("--include-references")>] IncludeReferences
-    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
-    | [<AltCommandLine("-v")>] Verbose
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | IncludeReferences -> CliText.includeReferencesUsage
-            | IncludeAssembly _ -> CliText.includeAssemblyUsage
-            | Verbose -> CliText.verboseUsage
-            | InputPath _ -> "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
-            | OutputPath _ -> "Path to output folder or file (default: ./c4-system-context.mermaid, or ./diagram.html for -f html)"
-            | Detail _ -> CliText.detailUsage
-            | DiagramFormat _ -> "Output format. mermaid | html (interactive explorer, a self-contained page) (default: mermaid)"
-
-type DatadogArgs =
-    | [<MainCommand; Last>] InputPath of input_path: string list
-    | [<AltCommandLine("-o"); Unique>] OutputPath of output_path: string
-    | [<AltCommandLine("-f")>] Format of format: DataFormat
-    | [<CustomCommandLine("--include-references")>] IncludeReferences
-    | [<CustomCommandLine("--include-assembly")>] IncludeAssembly of assembly_glob: string
-    | [<AltCommandLine("-v")>] Verbose
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | IncludeReferences -> CliText.includeReferencesUsage
-            | IncludeAssembly _ -> CliText.includeAssemblyUsage
-            | Verbose -> CliText.verboseUsage
-            | InputPath _ -> "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
-            | OutputPath _ -> "Path to output folder or file (default: ./entity.datadog.yaml)"
-            | Format _ -> "Output format. json | yaml (default: yaml)"
-
-type ConfigArgs =
-    | [<MainCommand>] Words of words: string list
-    | Local
-    | Global
-    | [<CustomCommandLine("--show-origin")>] ShowOrigin
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | Words _ -> "list | get <key> | set <key> <value> | unset <key>"
-            | Local -> "Read or write the nearest .haya/config.json (set and unset default to it; for a new file, the current directory)"
-            | Global -> "Read or write the global file in the OS config directory (haya/config.json)"
-            | ShowOrigin -> "With list: show which file or environment variable each value comes from"
-
-type CliArguments =
-    | [<CliPrefix(CliPrefix.None)>] Config of ParseResults<ConfigArgs>
-    | [<CliPrefix(CliPrefix.None)>] Crc of ParseResults<CrcArgs>
-    | [<CliPrefix(CliPrefix.None)>] Describe of ParseResults<DescribeArgs>
-    | [<CliPrefix(CliPrefix.None)>] Backstage of ParseResults<BackstageArgs>
-    | [<CliPrefix(CliPrefix.None)>] Datadog of ParseResults<DatadogArgs>
-    | [<CliPrefix(CliPrefix.None)>] Diagram of ParseResults<DiagramArgs>
-    interface IArgParserTemplate with
-        member s.Usage =
-            match s with
-            | Config _ -> "Get and set configuration (env vars, .haya/config.json, global config)"
-            | Crc _ -> "Generate Components, Responsibilities, and Collaborator documentation"
-            | Describe _ -> "Generate Haya solution description"
-            | Backstage _ -> "Generate Backstage catalog data"
-            | Datadog _ -> "Generate Datadog Software Catalog entities"
-            | Diagram _ -> "Generate diagram files"
+/// Minimal `result` computation expression (FSharp.Core has none).
+[<AutoOpen>]
+module ResultBuilder =
+    type ResultBuilder() =
+        member _.Bind(r: Result<'a, 'e>, f: 'a -> Result<'b, 'e>) = Result.bind f r
+        member _.Return(x: 'a) : Result<'a, 'e> = Ok x
+        member _.ReturnFrom(r: Result<'a, 'e>) = r
+    let result = ResultBuilder()
 
 module Cli =
     open Haya.Core.Analysis
@@ -146,14 +25,6 @@ module Cli =
         | DataFormat.Yaml -> $"./{filename}.yaml"
     
     let private dataFormatOf (name: string) = if name = "json" then DataFormat.Json else DataFormat.Yaml
-
-    /// The configuration for commands run in `currentDir`; a broken file or variable stops the command with its message.
-    let private loadConfig (currentDir: string) (fail: string -> Config.Resolved) : Config.Resolved =
-        match Config.load currentDir with
-        | Ok cfg ->
-            for w in cfg.Warnings do eprintfn "Warning: %s" w
-            cfg
-        | Error m -> fail m
 
     /// Command line values beat configuration; the two lists are joined.
     let private referenceSettings (cfg: Config.Resolved) (includeFlag: bool) (globs: string list) =
@@ -201,37 +72,45 @@ module Cli =
             return Ok merged
     }
 
-    let private inputList (inputs: string list) (raise': string -> list<string>) =
-        if List.isEmpty inputs then raise' "At least one input path is required" else inputs
+    /// A parsed value from the matches; a bad value is a usage error.
+    let private opt (parse: string -> Result<'a, string>) (id: string) (m: Matches) = Matches.tryGetWith parse id m
 
-    let (|IsDescribeCommand|_|) (parserResults: ParseResults<CliArguments>) : (DescribeCommand * AnalysisOptions) option =
-        if parserResults.Contains(CliArguments.Describe) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Describe)
-            let cfg = loadConfig currentDir pr.Raise
-            let sln = inputList (pr.GetResults(DescribeArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+    /// The configuration for `currentDir`, as a usage error when a file or variable is broken.
+    let private configOf (currentDir: string) : Result<Config.Resolved, string> =
+        match Config.load currentDir with
+        | Ok cfg ->
+            for w in cfg.Warnings do eprintfn "Warning: %s" w
+            Ok cfg
+        | Error m -> Error m
+
+    /// Maps the `describe` matches (and the configuration) to the command; a bad value or configuration is a usage error.
+    let mapDescribe (m: Matches) : Result<DescribeCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! formatFlag = opt Parse.dataFormat Ids.Format m
+            let! detailFlag = opt Parse.describeDetail Ids.Detail m
+            let sln = Matches.getMany Ids.Input m
             let format =
-                pr.TryGetResult(DescribeArgs.Format)
+                formatFlag
                 |> Option.orElse (Config.format cfg "describe" [ "json"; "yaml" ] |> Option.map dataFormatOf)
                 |> Option.defaultValue DataFormat.Json
             //todo: check if output path is a file or a directory
             let outputPath: string =
-                pr.TryGetResult(DescribeArgs.OutputPath)
+                Matches.tryString Ids.Output m
                 |> Option.defaultWith (fun () -> Config.outputPath cfg "describe" (defaultFile format "haya"))
             let detail =
-                match pr.TryGetResult(DescribeArgs.Detail) with
-                | Some DescribeDetail.Apps -> Detail.Apps
-                | Some DescribeDetail.Components -> Detail.Components
-                | Some DescribeDetail.Members -> Detail.Members
+                match detailFlag with
+                | Some d -> d
                 | None -> Config.detail cfg "describe.detail" |> Option.defaultValue Detail.Apps
-            let includeRefs, globs = referenceSettings cfg (pr.Contains DescribeArgs.IncludeReferences) (pr.GetResults DescribeArgs.IncludeAssembly)
-            let options = analysisOptions includeRefs globs (pr.Contains DescribeArgs.Verbose)
-            Some ({ InputPaths = sln
-                    OutputPath = outputPath
-                    Format = format
-                    Detail = detail
-                    CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
-        else None
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = sln
+                      OutputPath = outputPath
+                      Format = format
+                      Detail = detail
+                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
+        }
            
     let execDescribeAsync (cmd: DescribeCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
@@ -245,25 +124,24 @@ module Cli =
                     | Error e -> Error(1, e)
     }
     
-    let (|IsCrcCommand|_|) (parserResults: ParseResults<CliArguments>) : (CrcCommand * AnalysisOptions) option =
-        if parserResults.Contains(CliArguments.Crc) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Crc)
-            let cfg = loadConfig currentDir pr.Raise
-            let sln = inputList (pr.GetResults(CrcArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+    let mapCrc (m: Matches) : Result<CrcCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let sln = Matches.getMany Ids.Input m
             let outputPath: string =
-                pr.TryGetResult(CrcArgs.OutputPath) |> Option.defaultWith (fun () -> Config.outputPath cfg "crc" "./CRC.md")
-            let c4 = pr.GetResults(CrcArgs.C4) |> List.length
+                Matches.tryString Ids.Output m |> Option.defaultWith (fun () -> Config.outputPath cfg "crc" "./CRC.md")
+            let c4 = Matches.count Ids.C4 m
             // -c on the command line decides; without it crc.diagram does
             let includeL1Diagram, includeL2Diagram =
                 if c4 > 0 then true, c4 > 1 else Config.crcDiagrams cfg |> Option.defaultValue (false, false)
-            let includeRefs, globs = referenceSettings cfg (pr.Contains CrcArgs.IncludeReferences) (pr.GetResults CrcArgs.IncludeAssembly)
-            let options = analysisOptions includeRefs globs (pr.Contains CrcArgs.Verbose)
-            Some ({ InputPaths = sln; OutputPath = outputPath
-                    IncludeL1Diagram = includeL1Diagram
-                    IncludeL2Diagram = includeL2Diagram
-                    CurrentDirectory = currentDir }, options)
-        else None
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = sln; OutputPath = outputPath
+                      IncludeL1Diagram = includeL1Diagram
+                      IncludeL2Diagram = includeL2Diagram
+                      CurrentDirectory = currentDir }, options)
+        }
 
     let execCrcAsync (cmd: CrcCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
@@ -277,26 +155,26 @@ module Cli =
                 | Error e -> Error(1, e)
     }
     
-    let (|IsBackstageCommand|_|) (parserResults: ParseResults<CliArguments>) : (BackstageCommand * AnalysisOptions) option =
-        if parserResults.Contains(CliArguments.Backstage) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Backstage)
-            let cfg = loadConfig currentDir pr.Raise
-            let sln = inputList (pr.GetResults(BackstageArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+    let mapBackstage (m: Matches) : Result<BackstageCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! formatFlag = opt Parse.dataFormat Ids.Format m
+            let sln = Matches.getMany Ids.Input m
             let format =
-                pr.TryGetResult(BackstageArgs.Format)
+                formatFlag
                 |> Option.orElse (Config.format cfg "backstage" [ "json"; "yaml" ] |> Option.map dataFormatOf)
                 |> Option.defaultValue DataFormat.Yaml
             let outputPath: string =
-                pr.TryGetResult(BackstageArgs.OutputPath)
+                Matches.tryString Ids.Output m
                 |> Option.defaultWith (fun () -> Config.outputPath cfg "backstage" (defaultFile format "backstage"))
-            let includeRefs, globs = referenceSettings cfg (pr.Contains BackstageArgs.IncludeReferences) (pr.GetResults BackstageArgs.IncludeAssembly)
-            let options = analysisOptions includeRefs globs (pr.Contains BackstageArgs.Verbose)
-            Some ({ InputPaths = sln
-                    OutputPath = outputPath
-                    Format = format
-                    CurrentDirectory = currentDir }, options)
-        else None
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = sln
+                      OutputPath = outputPath
+                      Format = format
+                      CurrentDirectory = currentDir }, options)
+        }
         
     let execBackstageAsync (cmd: BackstageCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
@@ -311,26 +189,26 @@ module Cli =
                 | Error e -> Error(1, e)
     }
     
-    let (|IsDatadogCommand|_|) (parserResults: ParseResults<CliArguments>) : (DatadogCommand * AnalysisOptions) option =
-        if parserResults.Contains(CliArguments.Datadog) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Datadog)
-            let cfg = loadConfig currentDir pr.Raise
-            let sln = inputList (pr.GetResults(DatadogArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+    let mapDatadog (m: Matches) : Result<DatadogCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! formatFlag = opt Parse.dataFormat Ids.Format m
+            let sln = Matches.getMany Ids.Input m
             let format =
-                pr.TryGetResult(DatadogArgs.Format)
+                formatFlag
                 |> Option.orElse (Config.format cfg "datadog" [ "json"; "yaml" ] |> Option.map dataFormatOf)
                 |> Option.defaultValue DataFormat.Yaml
             let outputPath: string =
-                pr.TryGetResult(DatadogArgs.OutputPath)
+                Matches.tryString Ids.Output m
                 |> Option.defaultWith (fun () -> Config.outputPath cfg "datadog" (defaultFile format "entity.datadog"))
-            let includeRefs, globs = referenceSettings cfg (pr.Contains DatadogArgs.IncludeReferences) (pr.GetResults DatadogArgs.IncludeAssembly)
-            let options = analysisOptions includeRefs globs (pr.Contains DatadogArgs.Verbose)
-            Some ({ InputPaths = sln
-                    OutputPath = outputPath
-                    Format = format
-                    CurrentDirectory = currentDir }, options)
-        else None
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = sln
+                      OutputPath = outputPath
+                      Format = format
+                      CurrentDirectory = currentDir }, options)
+        }
 
     let execDatadogAsync (cmd: DatadogCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
@@ -345,32 +223,33 @@ module Cli =
                 | Error e -> Error(1, e)
     }
 
-    let (|IsDiagramCommand|_|) (parserResults: ParseResults<CliArguments>) : (DiagramCommand * AnalysisOptions) option =
-        if parserResults.Contains(CliArguments.Diagram) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Diagram)
-            let cfg = loadConfig currentDir pr.Raise
-            let sln = inputList (pr.GetResults(DiagramArgs.InputPath) |> List.concat) (fun m -> pr.Raise m)
+    let mapDiagram (m: Matches) : Result<DiagramCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! detailFlag = opt Parse.detail Ids.Detail m
+            let! formatFlag = opt Parse.diagramFormat Ids.DiagramFormat m
+            let sln = Matches.getMany Ids.Input m
             let detail =
-                pr.TryGetResult(DiagramArgs.Detail)
+                detailFlag
                 |> Option.orElse (Config.detail cfg "diagram.detail")
                 |> Option.defaultValue Detail.Systems
             let diagramFormat =
-                pr.TryGetResult(DiagramArgs.DiagramFormat)
+                formatFlag
                 |> Option.orElse (Config.format cfg "diagram" [ "mermaid"; "html" ] |> Option.map (fun f -> if f = "html" then DiagramFormat.Html else DiagramFormat.Mermaid))
                 |> Option.defaultValue DiagramFormat.Mermaid
             let defaultOutput = match diagramFormat with | DiagramFormat.Html -> "./diagram.html" | DiagramFormat.Mermaid -> "./c4-system-context.mermaid"
             let outputPath: string =
-                pr.TryGetResult(DiagramArgs.OutputPath) |> Option.defaultWith (fun () -> Config.outputPath cfg "diagram" defaultOutput)
-            let includeRefs, globs = referenceSettings cfg (pr.Contains DiagramArgs.IncludeReferences) (pr.GetResults DiagramArgs.IncludeAssembly)
-            let options = analysisOptions includeRefs globs (pr.Contains DiagramArgs.Verbose)
-            Some ({ InputPaths = sln
-                    OutputPath = outputPath
-                    Detail = detail
-                    DiagramFormat = diagramFormat
-                    Viewer = Config.viewer cfg
-                    CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
-        else None
+                Matches.tryString Ids.Output m |> Option.defaultWith (fun () -> Config.outputPath cfg "diagram" defaultOutput)
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = sln
+                      OutputPath = outputPath
+                      Detail = detail
+                      DiagramFormat = diagramFormat
+                      Viewer = Config.viewer cfg
+                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
+        }
         
     let execDiagramAsync (cmd: DiagramCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
@@ -385,34 +264,32 @@ module Cli =
                 | Error e -> Error(1, e)    
     }
 
-    /// `haya config list | get | set | unset`. Needs no analysis, so it has its own entry rather than an active pattern with options.
-    let (|IsConfigCommand|_|) (parserResults: ParseResults<CliArguments>) : Result<int * string, int * string> option =
-        if parserResults.Contains(CliArguments.Config) then
-            let currentDir = Environment.CurrentDirectory
-            let pr = parserResults.GetResult(CliArguments.Config)
-            let words = pr.GetResults(ConfigArgs.Words) |> List.concat
-            let isGlobal = pr.Contains ConfigArgs.Global
-            let isLocal = pr.Contains ConfigArgs.Local
-            if isGlobal && isLocal then pr.Raise "Use either --local or --global, not both"
+    /// `haya config list | get | set | unset`. Needs no analysis, so it has its own entry rather than a mapper with options.
+    /// The outer `Error` is a usage mistake; the inner result is the answer (a failed `config get` is an answer).
+    let runConfig (m: Matches) : Result<Result<int * string, int * string>, string> =
+        let currentDir = Environment.CurrentDirectory
+        let words = Matches.getMany Ids.Words m
+        let isGlobal = Matches.flag Ids.Global m
+        let isLocal = Matches.flag Ids.Local m
+        if isGlobal && isLocal then Error "Use either --local or --global, not both"
+        else
             let target = Config.targetFile currentDir isGlobal
             let ofResult (r: Result<string, string>) (message: string -> string) =
                 match r with
                 | Ok file -> Ok (0, message file)
                 | Error m -> Error (1, m)
             let loaded () = Config.load currentDir
-            let result =
-                match words with
-                | [ "list" ] ->
-                    loaded () |> Result.map (fun cfg -> 0, String.concat "\n" (Config.lines cfg (pr.Contains ConfigArgs.ShowOrigin)))
-                    |> Result.mapError (fun m -> 1, m)
-                | [ "get"; key ] ->
-                    let value = if isGlobal || isLocal then Config.getFrom target key else loaded () |> Result.bind (fun cfg -> Config.get cfg key)
-                    match value with
-                    | Ok (Some v) -> Ok (0, v)
-                    | Ok None -> Error (1, $"{key} is not set")
-                    | Error m -> Error (1, m)
-                | [ "set"; key; value ] -> ofResult (Config.set target key value) (fun f -> $"{key} = {value} ({f})")
-                | [ "unset"; key ] -> ofResult (Config.unset target key) (fun f -> $"Removed {key} ({f})")
-                | _ -> pr.Raise "Usage: haya config list | get <key> | set <key> <value> | unset <key>"
-            Some result
-        else None
+            match words with
+            | [ "list" ] ->
+                loaded () |> Result.map (fun cfg -> 0, String.concat "\n" (Config.lines cfg (Matches.flag Ids.ShowOrigin m)))
+                |> Result.mapError (fun m -> 1, m)
+                |> Ok
+            | [ "get"; key ] ->
+                let value = if isGlobal || isLocal then Config.getFrom target key else loaded () |> Result.bind (fun cfg -> Config.get cfg key)
+                match value with
+                | Ok (Some v) -> Ok (Ok (0, v))
+                | Ok None -> Ok (Error (1, $"{key} is not set"))
+                | Error m -> Ok (Error (1, m))
+            | [ "set"; key; value ] -> Ok (ofResult (Config.set target key value) (fun f -> $"{key} = {value} ({f})"))
+            | [ "unset"; key ] -> Ok (ofResult (Config.unset target key) (fun f -> $"Removed {key} ({f})"))
+            | _ -> Error "Usage: haya config list | get <key> | set <key> <value> | unset <key>"
