@@ -1,6 +1,6 @@
 # Haya query CLI for humans: design proposal
 
-Status: proposal, nothing implemented. Written on `poc/agent-code-context`, to be built on `main`.
+Status: proposal, nothing implemented. Grammar decided: noun-verb (see [Command shape](#command-shape)). Written on `poc/agent-code-context`, to be built on `main`.
 Context: [agent-code-context.md](agent-code-context.md), [agent-code-context-results.md](agent-code-context-results.md),
 ADR021 (the PoC index and `haya query`).
 
@@ -44,8 +44,8 @@ Observed by running the PoC against the sample data:
 ## Principles
 
 - **Names, not ids.** A person types what they see in the docs and diagrams. Ids stay as the stable key in `--json`.
-- **Apps and systems first.** Types are the detail level, not the default. Ask for them explicitly.
-- **Verbs match questions.** `uses`, `used-by`, `impact`, `show`, `find`. No graph terms in the default surface.
+- **Apps and systems first.** Types are the detail level. They are their own noun, and `find` lists them last and capped.
+- **Verbs match questions.** `ls`, `show`, `uses`, `used-by`, `impact`, `find`. No graph terms in the default surface.
 - **Readable by default, parseable on request.** Text for people, `--json` for scripts, one compact format for agents.
 - **Quiet on success.** Anything that is not the answer goes to stderr, and only when it matters.
 - **No C4 jargon.** Say app and system, never container (the project's naming rule).
@@ -53,116 +53,115 @@ Observed by running the PoC against the sample data:
 
 ## Command shape
 
-Six verbs at the top level, next to the generators. `index` stays.
+The grammar is `haya <noun> <verb> [<name>] [flags]`. Decided: noun-verb, singular nouns, `ls` for listing, `uses` and
+`used-by` for relationships. The generators (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`) and `index` keep
+their verb-first shape, and `find` stays top-level because search crosses kinds.
 
 ```
+haya system  ls | show <name> | uses <name> | used-by <name> | impact <name>
+haya app     ls | show <name> | uses <name> | used-by <name> | impact <name>
+haya owner   ls | show <name> | uses <name> | used-by <name>
+haya type    ls | show <name> | uses <name> | used-by <name>
+haya find <terms...>                     ranked search across systems, apps, owners and types, grouped by kind
 haya index [<sln|describe file>...]      build or refresh the index (also happens implicitly, see below)
-haya ls [apps|systems|types]             browse: list entities, filtered; apps and systems by default
-haya find <terms...>                     search systems and apps; --types adds types
-haya show <name>                         one entity: owner, links, responsibilities
-haya uses <name>                         what it depends on (outbound), as a tree
-haya used-by <name>                      what depends on it (inbound), as a tree
-haya impact <name>                       what is affected if it goes down, and why
 ```
+
+| Verb | `system` | `app` | `owner` | `type` |
+| --- | --- | --- | --- | --- |
+| `ls [terms...]` | yes | yes | yes | yes, needs `--app` or `--system` |
+| `show <name>` | yes | yes | yes | yes |
+| `uses <name>` | rolled up from its apps | yes | rolled up from its apps | component dependencies (ADR018) |
+| `used-by <name>` | rolled up | yes | rolled up | yes |
+| `impact <name>` | rolled up from its apps | yes | no | no |
+
+`impact` is app-level (ADR021). `system impact` is the union of its apps' impact. `owner` has no `impact` in v1 because
+`app impact` already lists the affected teams. `type` has none because impact does not apply below the app.
 
 | Today | Proposed | Notes |
 | --- | --- | --- |
-| `query find <terms>` | `find <terms>` | apps and systems by default; `--types` / `--all` widen |
-| `query find --kind app --system X` (browsing) | `ls apps --system X` | new, see [Browsing](#browsing-ls) |
-| `query get <id>` | `show <name>` | `--full` stays |
-| `query neighbours <id> --direction out` | `uses <name>` | |
-| `query neighbours <id> --direction in` | `used-by <name>` | |
+| `query find <terms>` | `find <terms>` | grouped by kind, types last and capped; `--kind` narrows |
+| `query find --kind app --system X` | `app ls --system X` | browsing, see [Browsing](#browsing-ls) |
+| `query get <id>` | `<noun> show <name>` | `--full` stays |
+| `query neighbours <id> --direction out` | `app uses <name>` | |
+| `query neighbours <id> --direction in` | `app used-by <name>` | |
 | `query neighbours <id> --direction both` | `uses` plus `used-by`, or `show` | `show` already lists both sides |
-| `query impact <id>` | `impact <name>` | `--through-events` stays |
+| `query impact <id>` | `app impact <name>` | `--through-events` stays |
 | `query <x> --refresh --input --index` | same flags on every verb | unchanged meaning |
 
 Shared flags on every verb: `--format auto|text|compact|json` (see below), `--json` as shorthand for `--format json`,
-`--index <dir>`, `--input <path>`, `--refresh`, `--no-color`. On the verbs that take a `<name>`: `--fuzzy`
-(see [Fuzzy matching](#fuzzy-matching)).
+`--index <dir>`, `--input <path>`, `--refresh`, `--no-color`. On verbs that take a `<name>`: `--fuzzy`
+(see [Fuzzy matching](#fuzzy-matching)). Verb-specific flags keep their PoC meaning: `uses|used-by --depth 1|2 --edges kinds`,
+`impact --through-events`.
 
-Verb-specific flags keep their PoC meaning: `find --kind --system --owner --lifecycle --limit --offset`,
-`uses|used-by --depth 1|2 --edges kinds`, `impact --through-events`.
+### Why noun-verb
 
-Top level versus a `query` group is the main structural choice. See [Open questions](#open-questions) and, for a
-different grammar altogether, [Alternative: noun-verb](#alternative-noun-verb-haya-app-ls).
+- **The noun fixes the kind.** The resolver searches one kind, so `app show Gateway` cannot be ambiguous with a type, and the
+  person need not know ids or tiers.
+- **Types stop drowning apps.** `type` is its own noun, so there is no `--types` / `--all` widening flag on `find` or `ls`.
+- **Help scales.** `haya --help` has two groups, Explore (the nouns and `find`) and Generate. `haya app --help` lists what an
+  app can do. Further kinds (events, people) add a noun without crowding the top level.
+- **Cost accepted:** the best command, `impact`, is three words (`haya app impact X`). Completion helps. A shortcut can be
+  added later if real use asks for one.
 
 ### Browsing (`ls`)
 
-The PoC has no way to browse. `find` needs terms or a filter, so "what apps are in Billing?" is
-`find --kind app --system Billing`, which a person will not guess. `ls` is the answer to "show me what exists":
-
 ```
-haya ls [apps|systems|types] [--system X] [--owner Y] [--lifecycle Z] [--limit N --offset N]
+haya <noun> ls [terms...] [filters] [--limit N --offset N]
 ```
 
-- With no noun it lists systems and apps together, grouped by system. `types` must be asked for, and needs `--system`
-  (or an app name) to avoid dumping thousands of rows.
-- It takes the same filters as `find`, and takes no terms. `find` ranks by words, `ls` filters and sorts by name.
+- Without terms it filters and sorts by name. With terms it ranks by relevance, the same ranking as `find`. One verb, so
+  there is no `ls` versus `find` split within a noun. `find` remains for "what kind of thing is this?".
 - Same formats and exit codes as the other verbs.
+- `type ls` without `--app` or `--system` is an error that says so, rather than dumping thousands of rows.
+
+Filters. `ls` and `find` take the same names. A field a noun does not have is rejected, not ignored.
+
+| Filter | `system` | `app` | `owner` | `type` |
+| --- | :-: | :-: | :-: | :-: |
+| `--system` | | yes | yes | yes |
+| `--owner` | yes | yes | | yes |
+| `--lifecycle` | | yes | | yes |
+| `--tier` | | yes | | yes |
+| `--kind` (app kind) | | yes | | |
+| `--tech` | | yes | | |
+| `--app` | | | | yes |
+
+- Different filters combine with AND. A repeated filter is OR within its field (`--lifecycle deprecated --lifecycle experimental`).
+- For `type`, `--owner`, `--lifecycle` and `--tier` come from its app.
+- Not checked: how the PoC index stores lifecycle, tier and kind for types. Confirm before building.
 
 ```
-$ haya ls --system Billing
+$ haya app ls --system Billing
 
-Billing
-  FraudCheck       Billing team   Scores orders for fraud risk
-  FraudModel       Billing team   Machine learning model behind the fraud score
-  PaymentsApi      Billing team   Accepts payment requests
-  ...
+FraudCheck    Billing team   Scores orders for fraud risk
+FraudModel    Billing team   Machine learning model behind the fraud score
+PaymentsApi   Billing team   Accepts payment requests
+...
 ```
 
 (Mock-up. Owners shown are illustrative except `FraudCheck`.)
 
-## Alternative: noun-verb (`haya app ls`)
+### Rolled-up relationships (`system` and `owner`)
 
-The other common grammar is `haya <noun> <verb>`, as in `kubectl get pods`, `docker container ls` and `gh pr list`.
-For Haya it would look like this:
+`uses` and `used-by` on a system or owner aggregate the edges of its apps. The default shows the aggregate with an edge
+count, and `--expand` lists the underlying app edges:
 
 ```
-haya app ls [--system X] [--owner Y]       haya system ls            haya type ls --app X
-haya app show <name>                       haya system show <name>   haya type show <name>
-haya app uses <name>                       haya app used-by <name>   haya app impact <name>
-haya find <terms...>                       cross-kind search stays a top-level verb
+$ haya system used-by Billing
+
+Billing
+├── Ordering   3 edges
+└── Shipping   1 edge
+
+$ haya system used-by Billing --expand
+
+Billing
+├── Ordering
+│   ├── BasketApi -> FraudCheck   "Score order"   HTTPS
+│   └── ...
 ```
 
-A hybrid is the realistic form of it: nouns for browsing and inspecting, a top-level `find` because search crosses kinds,
-and the relationship verbs hung off `app` (impact and dependencies are app-level, ADR021).
-
-### Side by side
-
-| Question | Verb-first (proposed) | Noun-verb (hybrid) |
-| --- | --- | --- |
-| What apps does Billing have? | `haya ls --system Billing` | `haya app ls --system Billing` |
-| Tell me about FraudCheck | `haya show FraudCheck` | `haya app show FraudCheck` |
-| Who calls FraudCheck? | `haya used-by FraudCheck` | `haya app used-by FraudCheck` |
-| What breaks if it goes down? | `haya impact FraudCheck` | `haya app impact FraudCheck` |
-| Where is `CheckoutHandler`? | `haya show CheckoutHandler` (resolver finds the type) | `haya type show CheckoutHandler` |
-| What does Billing team own? | `haya ls --owner "Billing team"` | `haya team show "Billing team"` (new noun) |
-| Search by words | `haya find fraud` | `haya find fraud` |
-
-### Trade-offs
-
-| | Verb-first | Noun-verb |
-| --- | --- | --- |
-| Fits the questions | Strong. The common questions are relationships (`impact`, `used-by`) that cross kinds | Weaker. Relationship verbs only make sense on `app`, so each noun gets a different verb set |
-| Typing | Two words for the main case | Three words for the main case |
-| Discoverability | `haya --help` lists six verbs, mixed with the generators | `haya app --help` lists what an app can do; the top level lists nouns |
-| Types | A resolver tier and a `--types` flag | A separate `type` noun, so apps never drown in them |
-| Consistency with the repo | Matches `crc`, `describe`, `diagram`, `backstage`, `datadog` | Mixes nouns with those verbs in one `--help` |
-| Name resolution | The person need not know a thing's kind | The person says the kind up front, which the resolver otherwise removes |
-| Growth | Fine up to a handful of verbs. Past that the top level gets crowded | Scales to more kinds (`team`, `event`, `person`) without crowding |
-| Muscle memory | Closest to `git`-style verbs | Closest to `kubectl` and `docker` |
-
-### What would decide it
-
-- **More kinds coming?** If teams (owners), events or people become first-class things you query, noun-verb earns its keep.
-  `haya team show Billing` is a natural question that the verb-first set answers only through `ls --owner`.
-- **Who types it?** Developers who live in `kubectl` and `docker` will guess `haya app ls`. Developers who think
-  "what breaks?" will guess `haya impact X`.
-- **The cost of being wrong is low either way.** Both sit on the same core and the same resolver. Only `Cli.fs` and the help
-  text differ, and the product is in beta.
-
-Current recommendation: verb-first, with `ls` added, because the surface is small and the questions are relationships.
-Revisit if a second or third queryable kind (teams first) is planned.
+(Mock-up.) An edge inside the system or owner itself is not shown.
 
 ## Name resolution
 
@@ -170,31 +169,32 @@ One rule for every verb that takes `<name>`, implemented once as a pure function
 so the TS side gets it for free):
 
 1. A full id (`app:billing_payments_api`, `t:Shop.Billing...`) matches exactly. This keeps ids usable in scripts.
-2. Otherwise compare case-insensitively with the name, in this order: exact name of a **system or app**, then exact name of a
-   type, then a suffix of a type FQN (`CheckoutHandler`), then a prefix.
+2. The noun fixes the kind, so only entities of that kind are candidates. `haya type show` is the only noun with several
+   tiers. Otherwise compare case-insensitively with the name, in this order: exact name, then (types only) a suffix of the
+   FQN (`CheckoutHandler`), then a prefix.
 3. `System/App` qualifies a name that exists in two systems (`Billing/PaymentsApi`).
-4. One match wins. Several matches at the same tier is an error that lists them, apps first, with the qualified form to
-   copy. It never guesses.
-5. No match suggests the closest names (fuzzy, see below), apps and systems before types.
+4. One match wins. Several matches at the same tier is an error that lists them with the qualified form to copy. It never
+   guesses.
+5. No match suggests the closest names of the same kind (fuzzy, see below). If the name is an exact match for another
+   kind, say so: `No app 'Billing'. There is a system 'Billing': haya system show Billing`.
 
 ```
-$ haya show Gateway
-Ambiguous: 'Gateway' matches 3 entities. Use one of:
-  Billing/PaymentGateway     app
-  Shipping/CarrierGateway    app
-  Billing/PaymentGateway.Gateway  type in PaymentGateway
+$ haya app show Gateway
+Ambiguous: 'Gateway' matches 2 apps. Use one of:
+  Billing/Gateway
+  Shipping/Gateway
 ```
 
 (Mock-up. The names are illustrative.)
 
 ### Fuzzy matching
 
-The rules above are strict on purpose. `impact` is the high-stakes verb: if `haya impact paymnts` quietly resolved to the
+The rules above are strict on purpose. `impact` is the high-stakes verb: if `haya app impact paymnts` quietly resolved to the
 wrong app, the answer would look authoritative and be about the wrong thing. Fuzzy matching is added in three places, and
 only the third changes what gets answered.
 
 1. **Suggestions are always fuzzy.** When nothing matches, "Did you mean" ranks candidates by edit distance, subsequence and
-   token overlap, with apps and systems before types. This fixes the PoC's suggestions, where `app:PaymentsApi` offered a
+   token overlap, within the noun's kind. This fixes the PoC's suggestions, where `app:PaymentsApi` offered a
    list of types.
 2. **`find` tolerates typos by default, with no flag.** Search is approximate by nature, and a typo-tolerant search that
    needs `--fuzzy` would be odd. Checked against a PoC index of the sample data (an older, 541-entity build): a prefix
@@ -243,11 +243,13 @@ Apps
   FraudCheck   Billing   Scores orders for fraud risk
   FraudModel   Billing   Machine learning model behind the fraud score
 
-Types (89, showing none; --types to list, or narrow with --system / --kind)
+Types (top 5 of 89; haya type ls --system Billing for all)
+  FraudSettings   Billing/FraudCheck   src/Billing/FraudCheck/FraudSettings.cs:12
+  ...
 ```
 
 ```
-$ haya show FraudCheck
+$ haya app show FraudCheck
 
 FraudCheck  ·  app in Billing
 Scores orders for fraud risk
@@ -259,18 +261,18 @@ Tech        Node.js
 Used by (1)
   BasketApi (Ordering)   "Score order"   HTTPS
 Uses (0)
-Types       14   (haya find --types --system Billing/FraudCheck)
+Types       14   (haya type ls --app Billing/FraudCheck)
 ```
 
 ```
-$ haya used-by FraudCheck
+$ haya app used-by FraudCheck
 
 FraudCheck
 └── BasketApi (Ordering)   "Score order"   HTTPS
 ```
 
 ```
-$ haya impact FraudCheck
+$ haya app impact FraudCheck
 
 If FraudCheck goes down: 1 app, 1 team affected
 
@@ -346,7 +348,7 @@ like this (read from Flap's docs, not yet tried in Haya):
 - `Arg.completerValues f` attaches a function from the text typed so far to the values to suggest. `Arg.completer` returns
   `Candidate` values with a description, which Zsh, Fish, PowerShell and Nushell show beside the value. Haya would put the
   app's description there.
-- The shell sets `HAYA_COMPLETE=<shell>` and runs the program, for example `HAYA_COMPLETE=bash haya show pr`. `Command.parse`
+- The shell sets `HAYA_COMPLETE=<shell>` and runs the program, for example `HAYA_COMPLETE=bash haya app show pr`. `Command.parse`
   answers it, so there is no hidden `__complete` command. It can be tested by hand without a shell.
 - The completer does its own filtering, so it must filter on the prefix (and could filter on subsequence).
 - Only arguments with a completer make the shell run the program. Fixed values, flags and subcommands are still
@@ -385,47 +387,49 @@ tool, but Haya is not a tiny app and the number needs measuring on `haya`. Tab s
 
 | File | Change |
 | --- | --- |
-| `src/Haya.Core/Resolve.fs` (new) | name resolution: tiers, qualified names, candidates, fuzzy scoring and margin. Pure, Fable-safe. |
-| `src/Haya.Core/Index.fs` | take from the PoC unchanged where possible. Add the result records the JSON encoder needs. |
+| `src/Haya.Core/Resolve.fs` (new) | name resolution per kind: tiers, qualified names, candidates, fuzzy scoring and margin. Pure, Fable-safe. |
+| `src/Haya.Core/Index.fs` | take from the PoC unchanged where possible. Add the result records the JSON encoder needs, and the owner and system roll-ups. |
 | `src/Haya.Core/QueryText.fs` (new) | text and compact renderers over the result records, no ANSI. Pure. |
-| `src/Haya.Tool/Cli.fs` | replace `QueryArgs` with `Ls`, `Find`, `Show`, `Uses`, `UsedBy`, `Impact` at the top level. Keep `Index`. Remove `Query`. |
+| `src/Haya.Tool/Cli.fs` | replace `QueryArgs` with the nouns `System`, `App`, `Owner`, `Type` (each a subcommand group of `Ls`, `Show`, `Uses`, `UsedBy`, plus `Impact` on `System` and `App`) and top-level `Find`. Keep `Index`. Remove `Query`. |
 | `src/Haya.Tool/Commands/Query.fs` (new) | split from `Cli.fs`: load the index, resolve, run, pick the format, set the exit code. |
 | `src/Haya.Tool/IndexStore.fs` | take from the PoC. Add the stale check, the implicit first build, and `names.txt` for completion. |
 | `src/Haya.Tool/Completions.fs` (new) | the name completer over `names.txt`. With Flap this is a function passed to `Arg.completerValues`. With Argu it is a hand-written script generator and `__complete`. |
 | `docs/reference/cli-query.md`, `docs/how-to/explore-architecture.md` (new) | reference by verb and flag, a how-to for the "who is affected" question |
-| `docs/adr/ADR0nn-query-cli.md` (new) | records the verb set, name resolution and format selection |
+| `docs/adr/ADR0nn-query-cli.md` (new) | records the noun-verb grammar, name resolution and format selection |
 | `CHANGELOG.md` | new commands and the removal of `haya query` |
 | `tests/Haya.Core.Tests/ResolveTests.fs`, `QueryTextTests.fs` (new) | resolution tiers and ambiguity, golden renderings on the sample solution |
 
 TypeScript parity: `Haya.Bun` has no index yet. The index, resolver and renderers live in `Haya.Core`, so wiring the five
-verbs into the Bun CLI is a small follow-up. Track it as a gap on landing and do not block on it.
+nouns into the Bun CLI is a small follow-up. Track it as a gap on landing and do not block on it.
+
+## Decisions
+
+Settled in review, in addition to the grammar in [Command shape](#command-shape).
+
+- **`--format auto` picks compact when stdout is not a TTY.** Agents get the measured format with no flag. `--format text`
+  overrides it, and `--json` is unaffected.
+- **`find` lists the top 5 types after the apps**, with a `(N more, haya type ls ...)` line. This puts "where is class X" on
+  the first screen without letting types drown apps.
+- **`type show` prints full detail**: responsibilities, collaborators, members, both dependency lists and `file:line`.
+- **The graph JSON key `dependsOn` is renamed to `uses`**, so the CLI verb, the query JSON and the graph schema share one
+  vocabulary (`uses` / `usedBy`). This is a breaking change to the graph schema (ADR018): bump the graph and describe schema
+  versions, and update Fable output, the viewer (`src/Haya.Viewer`, then `bun run gen`), the TS and .NET parity outputs and
+  the docs. Land it as its own change before the query CLI, and record it in a new ADR that supersedes the key name in ADR018.
+
+- **Parser: migrate to Flap first, as its own change**, before the query CLI. All commands move over from Argu, so the
+  query work carries no parser churn and gets dynamic name completion and did-you-mean from Flap. Flap is beta
+  (`--prerelease`), so pin the version.
+- **Index inputs:** the implicit first build uses, in order, `--input`, a new `index.inputs` config key, then the single
+  `*.sln` in the current directory. Several or none fails with "run `haya index <sln>...`".
+- **Fuzzy name matching is deferred** until Ferret has better fuzzy features. Until then every verb is strict, `--fuzzy` is
+  not built, and a miss prints fuzzy-ranked suggestions only. Compact output does not imply fuzzy. The strict-versus-fuzzy
+  eval arms wait for the same thing.
+- **`owner` is derived for v1.** `owner show` prints the systems and apps owned, counts grouped by lifecycle and by tier
+  value (not summed), and the `uses` / `used-by` roll-ups. No owner metadata or new attributes.
 
 ## Open questions
 
-1. **Verbs, a `haya query <verb>` group, or noun-verb?** Top-level verbs are shorter and match how people think
-   ("haya impact X"). The cost is that `haya --help` mixes generators (`crc`, `diagram`, ...) with questions.
-   Recommendation: top level, and group the help text under "Generate" and "Explore". That means a hand-written help
-   preamble with Argu, or `Command.beforeHelp` / `Command.afterHelp` with Flap (its `Arg.helpHeading` groups options, not
-   subcommands, and grouped subcommand help is unconfirmed). Noun-verb is the main alternative, see
-   [Alternative: noun-verb](#alternative-noun-verb-haya-app-ls). Decide it by whether teams or other kinds are coming.
-2. **Does `--format auto` choose compact when stdout is not a TTY?** That makes agents get the measured format with no
-   flag, at the price of behaviour that changes in a pipe. `git` and `ls` do the same, but a human piping to `less` or
-   `grep` would get compact lines. Recommendation: yes for `auto`, and document `--format text` as the override.
-3. **Should `find` ever show types by default?** The proposal hides them. Check this against how people search: if the most
-   common question is "where is class X", types should rank in the first screen. A middle path is apps and systems first,
-   then the top 5 types.
-4. **`show` for a type.** Today `get` lists responsibilities, collaborators and neighbours. Decide whether `show` on a type
-   keeps all of that or links out to `uses` and `used-by`.
-5. **Verb names.** `uses` and `used-by` read well but may confuse beside the `collaborates` and `dependsOn` terms in
-   `Attributes.md`. `deps` and `rdeps` are shorter and more familiar to developers. This is a taste call.
-6. **Config.** `index.path` exists. Add `index.inputs` so the implicit first build works with several solutions.
-7. **Argu or Flap?** The design does not depend on the parser, so decide it separately. Flap gives built-in dynamic
-   completions (see Completion), did-you-mean suggestions, and a reflection-free, Fable-compatible command definition that
-   `Haya.Bun` could share for TypeScript parity. The costs: all commands move over from Argu, and Flap is beta
-   (`--prerelease`). If it goes ahead, migrating first as its own change keeps this CLI work free of parser churn.
-8. **Should compact output imply `--fuzzy`?** If the strict-versus-fuzzy arms show fewer calls with no loss of accuracy,
-   `--format auto` choosing compact could also turn fuzzy accept-with-margin on. If accuracy drops, keep it strict and
-   rely on the candidate list.
+1. **Help grouping.** `haya --help` should show Explore (nouns and `find`) and Generate. That needs a hand-written preamble with Argu, or `Command.beforeHelp` / `Command.afterHelp` with Flap.
 
 ## Out of scope
 
