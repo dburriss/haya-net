@@ -2,6 +2,7 @@
 
 Date: 2026-11-29  
 Status: Accepted  
+> Command, flag, config keys and directory were later renamed from `index` to `cache` in [ADR025](ADR025-cache-command.md); this text uses the new names.
 Author: dburriss
 
 ### Context
@@ -12,8 +13,8 @@ People need a way to explore the architecture from a terminal. The design and it
 
 ### Decision
 - **Grammar: `haya <noun> <verb> [<name>]`.** Nouns are `system`, `app`, `owner` and `type`. Verbs are `ls`, `show`, `uses`,
-  `used-by`, and `impact` (on `system` and `app` only). `find <terms...>` stays top level because search crosses kinds, and `index`
-  and the generators (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`) keep their verb-first shape. `haya query` is
+  `used-by`, and `impact` (on `system` and `app` only). `find <terms...>` stays top level because search crosses kinds, and `cache`
+  (`build`, `clear`) and the generators (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`) keep their verb-first shape. `haya query` is
   removed, with no alias. Say app and system, never container.
 - **Names, not ids.** Resolution is a pure function in `Haya.Core` (`Resolve.resolve`). A full id matches exactly. Otherwise the
   noun fixes the kind and the match is case-insensitive: exact name, then (types) a suffix of the full name, then a prefix.
@@ -27,15 +28,15 @@ People need a way to explore the architecture from a terminal. The design and it
 - **`owner` is derived** from the owner names on apps and systems. No new attributes and nothing new in the index. `system` and
   `owner` `uses`/`used-by` roll up the edges of their apps with a count (`--expand` lists them), and skip edges inside themselves.
 - **Formats.** `--format auto|text|compact|json`, `--json` as shorthand. `auto` is compact when stdout is redirected and text on a
-  terminal, so agents get the measured format with no flag. Compact keeps the PoC's format and its `haya index · ...` header. Text
+  terminal, so agents get the measured format with no flag. Compact keeps the PoC's format and its `haya index · ...` header (kept as is, see ADR025). Text
   is for people and has no header. JSON is the stable contract (`"schema": 1`), with `uses` and `usedBy` (ADR022). Anything that is
   not the answer goes to stderr.
 - **Exit codes.** 0 answered (including "no results" for `find`). 1 usage error, unreadable input or internal error. 2 a name did
   not resolve or was ambiguous. With `--json`, the not-found or ambiguous object is printed on stdout and the exit code is still 2.
-- **Index lifecycle.** The first query with no index builds one from `--input`, then `index.inputs` in config, then the single `*.sln`
-  in the current directory, and says so on stderr. Several or none fail with "run `haya index ...`". A stale index (older than its
+- **Cache lifecycle.** The first query with no cache builds one from `--input`, then `cache.inputs` in config, then the single `*.sln`
+  in the current directory, and says so on stderr. Several or none fail with "run `haya cache build ...`". A stale cache (older than its
   newest input) prints one stderr line and still answers. Only the first build and `--refresh` ever build.
-- **Completion.** Name arguments use Flap's dynamic completion over a `names.txt` that `haya index` writes beside `index.json`. The
+- **Completion.** Name arguments use Flap's dynamic completion over a `names.txt` that `haya cache build` writes beside `index.json`. The
   completer never decodes the index and never triggers a build, and is answered before any Roslyn or index work.
 - **Layers.** `Haya.Core`: `Index.fs` (model, persistence), `Resolve.fs`, `Query.fs` (records and queries), `QueryText.fs` (text,
   compact and JSON, no ANSI). `Haya.Cli`: the command tree. `Haya.Tool`: `Commands/Query.fs`, `IndexStore.fs`, `Completions.fs`.
@@ -47,6 +48,6 @@ People need a way to explore the architecture from a terminal. The design and it
   and cannot share the Flap command tree (ADR021). Wiring the nouns into Bun is a follow-up.
 - Gaps in this version: `--no-color` is accepted and does nothing (output is plain text); there is no `haya completions <shell>`
   command; completion offers every owner, system and app name for any noun, does not complete types or quote names with spaces, and
-  cannot see a `--index` flag on the line being completed; `find --kind` is the app-kind filter, so there is no way to narrow `find`
+  cannot see a `--cache` flag on the line being completed; `find --kind` is the app-kind filter, so there is no way to narrow `find`
   to one kind of result yet (use the noun's `ls`).
 - The agent-facing surface (MCP or CLI) is decided by the evals, not here.

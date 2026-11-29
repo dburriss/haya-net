@@ -3,7 +3,7 @@
 Use the query commands to answer "what breaks if this goes down?" and "what does this call?" from the terminal, without opening a diagram.
 You need a C# solution annotated with Haya attributes ([getting started](../tutorials/getting-started-csharp.md)).
 
-1. Go to the folder with your `.sln` and ask. The first question builds the index (a few seconds, noted on stderr):
+1. Go to the folder with your `.sln` and ask. The first question builds the cache (a few seconds, noted on stderr):
 
    ```sh
    haya app ls
@@ -40,6 +40,6 @@ You need a C# solution annotated with Haya attributes ([getting started](../tuto
 
 5. If a name is ambiguous or wrong, the error says what to type: `Billing/Gateway`, or the closest names. It exits with code 2.
 
-6. After you change the code, rebuild: `haya app impact PaymentsApi --refresh`. A stale index only prints a note.
+6. After you change the code, rebuild: `haya app impact PaymentsApi --refresh`. A stale cache only prints a note. `haya cache clear` deletes it.
 
 For scripts, use `--json`. Piped output is compact by default, for tools that read it. Details: [query commands reference](../reference/cli-query.md).

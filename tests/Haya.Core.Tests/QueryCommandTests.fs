@@ -9,7 +9,7 @@ open Haya.Tool
 open Xunit
 
 // The explore verbs end to end: parsing to a request, the answer and exit code over an in-memory index, format selection,
-// the index lifecycle (first build, inputs, staleness) and name completion.
+// the cache lifecycle (first build, inputs, staleness) and name completion.
 
 let private index = lazy (QueryFixture.build ())
 
@@ -148,7 +148,7 @@ let private withTempDir (f: string -> unit) =
     try f dir finally (try Directory.Delete(dir, true) with _ -> ())
 
 [<Fact>]
-let ``the first build takes --input, then the recorded inputs, then index.inputs, then the single sln`` () =
+let ``the first build takes --input, then the recorded inputs, then cache.inputs, then the single sln`` () =
     let choose explicit recorded configured slns = IndexStore.chooseInputs explicit recorded configured slns
     Assert.Equal(Ok [ "a.sln" ], choose [ "a.sln" ] [ "r.sln" ] [ "c.sln" ] [ "s.sln" ])
     Assert.Equal(Ok [ "r.sln" ], choose [] [ "r.sln" ] [ "c.sln" ] [ "s.sln" ])
@@ -156,67 +156,112 @@ let ``the first build takes --input, then the recorded inputs, then index.inputs
     Assert.Equal(Ok [ "s.sln" ], choose [] [] [] [ "s.sln" ])
 
 [<Fact>]
-let ``several solutions or none fail and say to run haya index`` () =
+let ``several solutions or none fail and say to run haya cache build`` () =
     for slns in [ []; [ "a.sln"; "b.sln" ] ] do
         match IndexStore.chooseInputs [] [] [] slns with
-        | Error e -> Assert.Contains("haya index", e)
+        | Error e -> Assert.Contains("haya cache build", e)
         | Ok x -> failwithf "Expected an error, got %A" x
 
 [<Fact>]
-let ``with no index and nothing to build from a query exits 1 and writes nothing`` () =
+let ``with no cache and nothing to build from a query exits 1 and writes nothing`` () =
     withTempDir (fun dir ->
         let notes = ResizeArray<string>()
-        let req = request [ "app"; "ls"; "--index"; Path.Combine(dir, "idx") ]
+        let req = request [ "app"; "ls"; "--cache"; Path.Combine(dir, "idx") ]
         let a = QueryCommand.execute notes.Add true dir req |> Async.AwaitTask |> Async.RunSynchronously
         Assert.Equal(1, a.Code)
         Assert.Equal("", a.Out)
-        Assert.Contains("haya index", a.Err)
+        Assert.Contains("haya cache build", a.Err)
         Assert.False(Directory.Exists(Path.Combine(dir, "idx"))))
 
 let private exampleSln = Path.GetFullPath "../../../../../examples/dotnet/Example.sln"
 
 [<Fact>]
-let ``the first query builds the index from --input, says so on stderr, writes names.txt and later queries reuse it`` () =
+let ``the first query builds the cache from --input, says so on stderr, writes names.txt and later queries reuse it`` () =
     withTempDir (fun dir ->
         let idx = Path.Combine(dir, "idx")
         let notes = ResizeArray<string>()
         let go (args: string list) =
             QueryCommand.execute notes.Add true dir (request args) |> Async.AwaitTask |> Async.RunSynchronously
-        let first = go [ "app"; "show"; "PaymentsApi"; "--index"; idx; "--input"; exampleSln ]
+        let first = go [ "app"; "show"; "PaymentsApi"; "--cache"; idx; "--input"; exampleSln ]
         Assert.Equal(0, first.Code)
         Assert.StartsWith("haya index", first.Out)
-        Assert.Contains(notes, fun n -> n.StartsWith "Indexing Example.sln")
+        Assert.Contains(notes, fun n -> n.StartsWith "Building cache for Example.sln")
         Assert.Contains(notes, fun n -> n.Contains "entities")
-        Assert.DoesNotContain("Indexing", first.Out)
+        Assert.DoesNotContain("Building cache", first.Out)
         Assert.True(File.Exists(Path.Combine(idx, "index.json")))
         Assert.True(File.Exists(Path.Combine(idx, "names.txt")))
         // names.txt feeds completion without the index
         Assert.Contains("PaymentsApi", Completions.namesIn idx "pay")
         Assert.Empty(Completions.namesIn idx "zzz")
-        // a second query neither rebuilds nor repeats the indexing note
+        // a second query neither rebuilds nor repeats the building note
         notes.Clear()
-        let second = go [ "app"; "show"; "Nope"; "--index"; idx ]
+        let second = go [ "app"; "show"; "Nope"; "--cache"; idx ]
         Assert.Equal(2, second.Code)
-        Assert.DoesNotContain(notes, fun n -> n.StartsWith "Indexing")
+        Assert.DoesNotContain(notes, fun n -> n.StartsWith "Building cache")
         // a miss through the whole path: json resolution on stdout
-        let json = go [ "app"; "show"; "Nope"; "--index"; idx; "--json" ]
+        let json = go [ "app"; "show"; "Nope"; "--cache"; idx; "--json" ]
         Assert.Equal(2, json.Code)
         Assert.Contains("not_found", json.Out))
 
 [<Fact>]
-let ``a stale index prints one note and still answers`` () =
+let ``a stale cache prints one note and still answers`` () =
     withTempDir (fun dir ->
         let input = Path.Combine(dir, "Billing.sln")
         File.WriteAllText(input, "")
         let persisted = Index.persist "2000-01-01T00:00:00.0000000+00:00" [ input ] "lexical" QueryFixture.apps QueryFixture.typeGraphs
         let store : IndexStore.Store = { Dir = dir; Persisted = persisted; Index = index.Value; Built = false }
-        Assert.Equal(Some "index is older than Billing.sln; --refresh to rebuild", IndexStore.staleNote store)
+        Assert.Equal(Some "cache is older than Billing.sln; --refresh to rebuild", IndexStore.staleNote store)
         // a current index has no note
         let fresh = { store with Persisted = { persisted with CreatedAt = DateTimeOffset.UtcNow.AddDays(1.0).ToString "o" } }
         Assert.Equal(None, IndexStore.staleNote fresh)
         // a missing input is not stale
         File.Delete input
         Assert.Equal(None, IndexStore.staleNote store))
+
+// ---------------------------------------------------------------- cache clear
+
+let private writeCache (dir: string) =
+    Directory.CreateDirectory(Path.Combine(dir, "docs")) |> ignore
+    File.WriteAllText(Path.Combine(dir, "index.json"), "{}")
+    File.WriteAllText(Path.Combine(dir, "names.txt"), "X\n")
+
+[<Fact>]
+let ``cache clear refuses a directory without index.json and deletes nothing`` () =
+    withTempDir (fun dir ->
+        let other = Path.Combine(dir, "other")
+        Directory.CreateDirectory other |> ignore
+        File.WriteAllText(Path.Combine(other, "keep.txt"), "x")
+        match IndexStore.clear other with
+        | IndexStore.Refused reason -> Assert.Contains("index.json", reason)
+        | r -> failwithf "Expected a refusal, got %A" r
+        Assert.True(File.Exists(Path.Combine(other, "keep.txt"))))
+
+[<Fact>]
+let ``cache clear deletes a directory that holds index.json`` () =
+    withTempDir (fun dir ->
+        let cache = Path.Combine(dir, "cache")
+        writeCache cache
+        Assert.Equal(IndexStore.Cleared, IndexStore.clear cache)
+        Assert.False(Directory.Exists cache))
+
+[<Fact>]
+let ``cache clear on a missing directory has nothing to clear`` () =
+    withTempDir (fun dir ->
+        Assert.Equal(IndexStore.NothingToClear, IndexStore.clear (Path.Combine(dir, "nope"))))
+
+[<Fact>]
+let ``cache clear through the command maps --cache and reports Cleared or Nothing to clear`` () =
+    withTempDir (fun dir ->
+        let cache = Path.Combine(dir, "cache")
+        writeCache cache
+        let clearWith (args: string list) =
+            match Command.tryParse ([ "cache"; "clear" ] @ args) Commands.root with
+            | Ok m ->
+                let (_, c) = (Matches.subcommand (Matches.trySubcommand "cache" m |> Option.get)).Value
+                Cli.mapCacheClear c |> Result.defaultWith failwith |> Cli.execCacheClearAsync |> Async.AwaitTask |> Async.RunSynchronously
+            | Error e -> failwithf "parse: %s" (ParseError.render e)
+        Assert.Equal(Ok(0, $"Cleared {cache}"), clearWith [ "--cache"; cache ])
+        Assert.Equal(Ok(0, $"Nothing to clear ({cache})"), clearWith [ "--cache"; cache ]))
 
 // ---------------------------------------------------------------- completion
 

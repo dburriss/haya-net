@@ -2,6 +2,7 @@
 
 Date: 2026-11-12  
 Status: Experimental  
+> Command renamed `haya cache build` and the flag/config/directory renamed to cache in ADR025.
 Author: dburriss
 
 > Landing in steps. The index, `haya index` and the analysis plumbing are on `main`; the query verbs described below are the PoC and are being replaced by the noun-verb CLI in `research/haya-query-cli-design.md`. Component links use the `uses` key (ADR022).

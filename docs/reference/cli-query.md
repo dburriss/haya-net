@@ -1,6 +1,6 @@
 # Query commands reference
 
-Commands to explore an analysed code base from the terminal. They read an index (see [Index](#index)), so a question is
+Commands to explore an analysed code base from the terminal. They read a cache (see [Cache](#cache)), so a question is
 answered without analysing the solution again. C# only for now: the TypeScript CLI does not have them yet. Design: [ADR024](../adr/ADR024-query-cli-grammar.md).
 
 ```
@@ -9,7 +9,8 @@ haya app     ls | show <name> | uses <name> | used-by <name> | impact <name>
 haya owner   ls | show <name> | uses <name> | used-by <name>
 haya type    ls | show <name> | uses <name> | used-by <name>
 haya find <terms...>
-haya index [<input>...]
+haya cache build [<input>...]
+haya cache clear
 ```
 
 | Verb | Answers |
@@ -42,9 +43,9 @@ On every verb:
 | --- | --- |
 | `--format auto\|text\|compact\|json` | `auto` (default) is compact when the output is redirected, text on a terminal. |
 | `--json` | Shorthand for `--format json`. |
-| `--index <dir>` | Index directory (default `.haya/index`, or `index.path`). |
-| `--input <path>` | Solution or describe file to build the first index from. Can be repeated. |
-| `--refresh` | Rebuild the index from its inputs before answering. |
+| `--cache <dir>` | Cache directory (default `.haya/cache`, or `cache.path`). |
+| `--input <path>` | Solution or describe file to build the first cache from. Can be repeated. |
+| `--refresh` | Rebuild the cache from its inputs before answering. |
 | `--no-color` | Accepted; output is plain text today. |
 | `--ids` | Text only: show ids next to names. |
 
@@ -83,15 +84,20 @@ Everything that is not the answer (index built, index stale) goes to stderr.
 | 1 | Usage error (unknown verb, a filter the noun lacks, `type ls` without `--app` or `--system`), unreadable input, no index and nothing to build one from. |
 | 2 | A name did not resolve, or matched several things (`show`, `uses`, `used-by`, `impact`). |
 
-## Index
+## Cache
 
-`haya index [<input>...]` builds the index: a solution or describe file, falling back to `index.inputs` and then the single `.sln` in
-the current directory (`--search lexical|hybrid`, `--include-references`, `--include-assembly`, `-v` as for the generators). The first
-query with no index builds one the same way. A query on an index older than its newest input prints
-`index is older than X.sln; --refresh to rebuild` and still answers. It also writes `names.txt`. See [ADR023](../adr/ADR023-agent-query-index.md).
-Keep `.haya/index/` out of git.
+`haya cache build [<input>...]` builds the cache: a solution or describe file, falling back to `cache.inputs` and then the single `.sln` in
+the current directory (`--cache <dir>`, `--search lexical|hybrid`, `--include-references`, `--include-assembly`, `-v` as for the generators). The first
+query with no cache builds one the same way, so you rarely need the command. A query on a cache older than its newest input prints
+`cache is older than X.sln; --refresh to rebuild` and still answers. It also writes `names.txt`. See [ADR023](../adr/ADR023-agent-query-index.md)
+and [ADR025](../adr/ADR025-cache-command.md).
+
+`haya cache clear [--cache <dir>]` deletes the cache directory and prints `Cleared <dir>`. It refuses (exit 1) unless the directory holds an
+`index.json`, so a wrong `--cache` cannot delete an unrelated folder. A directory that does not exist prints `Nothing to clear (<dir>)` and exits 0.
+
+Keep `.haya/cache/` out of git.
 
 ## Completion
 
 Name arguments complete from `names.txt` when the shell script from Flap's completions calls back (`HAYA_COMPLETE=<shell> haya app show Pa`).
-With no index it returns nothing. It offers owners, systems and apps whatever the noun, and uses `index.path` or the default directory.
+With no cache it returns nothing. It offers owners, systems and apps whatever the noun, and uses `cache.path` or the default directory.

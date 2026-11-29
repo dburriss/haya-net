@@ -51,7 +51,7 @@ dotnet build
 dotnet test
 dotnet run --project src/Haya.Tool -- describe -o out.json examples/dotnet/Example.sln   # the input path can go anywhere (Flap)
 
-(cd examples/dotnet && dotnet run --project ../../src/Haya.Tool -- app ls)   # explore commands (system|app|owner|type|find); builds .haya/index from the single .sln in the cwd
+(cd examples/dotnet && dotnet run --project ../../src/Haya.Tool -- app ls)   # explore commands (system|app|owner|type|find); builds .haya/cache from the single .sln in the cwd
 
 cd src/Haya.Bun && bun install && bun run build && ./dist/haya --help
 cd src/Haya.Bun && bun test && bun run parity   # unit tests; diff vs the .NET tool on both examples

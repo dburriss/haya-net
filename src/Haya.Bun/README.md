@@ -38,7 +38,7 @@ analyser and `@typescript/native` (`typescript@^7`) provides `tsc` for type chec
 ## Known gaps
 
 - An unset `protocol` is output as `""` on both stacks; the C# attribute's `"HTTPS"` default is never applied.
-- The query commands (`system|app|owner|type ls|show|uses|used-by|impact`, `find`, `index`, ADR023/ADR024) are not wired into this CLI yet. `Index`, `Resolve`, `Query` and `QueryText` compile into `fable_output`, but this CLI is on yargs and cannot share the Flap command tree (ADR021).
+- The query commands (`system|app|owner|type ls|show|uses|used-by|impact`, `find`, `cache build|clear`, ADR023/ADR024/ADR025) are not wired into this CLI yet. `Index`, `Resolve`, `Query` and `QueryText` compile into `fable_output`, but this CLI is on yargs and cannot share the Flap command tree (ADR021).
 - The annotation package is private and consumed from source; it is not published to npm.
 
 ## Build and test

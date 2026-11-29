@@ -229,12 +229,12 @@ module Cli =
                 | Error e -> Error(1, e)    
     }
 
-    /// What `haya index` builds from, where and how.
-    type IndexCommand = { InputPaths: string list; Dir: string; Search: string; CurrentDirectory: string }
+    /// What `haya cache build` builds from, where and how.
+    type CacheBuildCommand = { InputPaths: string list; Dir: string; Search: string; CurrentDirectory: string }
 
-    /// Maps the `index` matches (and the configuration). Inputs: the arguments, else `index.inputs`, else the single `*.sln`
+    /// Maps the `cache build` matches (and the configuration). Inputs: the arguments, else `cache.inputs`, else the single `*.sln`
     /// in the current directory; several or none is a usage error.
-    let mapIndex (m: Matches) : Result<IndexCommand * AnalysisOptions, string> =
+    let mapCacheBuild (m: Matches) : Result<CacheBuildCommand * AnalysisOptions, string> =
         let currentDir = Environment.CurrentDirectory
         result {
             let! cfg = configOf currentDir
@@ -243,27 +243,50 @@ module Cli =
                 | Some s when not (List.contains s IndexStore.searchModes) -> Error $"Unknown --search '{s}'. Use lexical | hybrid"
                 | s -> Ok (defaultArg s "lexical")
             let dir =
-                Matches.tryString Ids.IndexDir m
-                |> Option.orElse (Config.text cfg "index.path")
+                Matches.tryString Ids.CacheDir m
+                |> Option.orElse (Config.text cfg "cache.path")
                 |> Option.defaultValue IndexStore.defaultDir
             let! inputs =
-                match [ Matches.getMany Ids.Input m; Config.list cfg "index.inputs" ] |> List.tryFind (fun xs -> not xs.IsEmpty) with
+                match [ Matches.getMany Ids.Input m; Config.list cfg "cache.inputs" ] |> List.tryFind (fun xs -> not xs.IsEmpty) with
                 | Some xs -> Ok xs
                 | None ->
                     match IO.Directory.GetFiles(currentDir, "*.sln") |> Array.sort |> List.ofArray with
                     | [ sln ] -> Ok [ sln ]
-                    | _ -> Error "No inputs: pass solutions or describe files, set index.inputs, or run in a directory with a single *.sln"
+                    | _ -> Error "No inputs: pass solutions or describe files, set cache.inputs, or run in a directory with a single *.sln"
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
             let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
             return ({ InputPaths = inputs; Dir = dir; Search = search; CurrentDirectory = currentDir }, options)
         }
 
-    let execIndexAsync (cmd: IndexCommand, options: AnalysisOptions) = task {
+    let execCacheBuildAsync (cmd: CacheBuildCommand, options: AnalysisOptions) = task {
         let watch = Diagnostics.Stopwatch.StartNew()
         match! IndexStore.build cmd.Dir options cmd.Search cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok (store, docs) ->
-            return Ok(0, $"Indexed {store.Index.Entities.Length} entities, {store.Index.Links.Length} links, {docs} docs ({cmd.Search} search) in {watch.ElapsedMilliseconds} ms -> {cmd.Dir}")
+            return Ok(0, $"Cached {store.Index.Entities.Length} entities, {store.Index.Links.Length} links, {docs} docs ({cmd.Search} search) in {watch.ElapsedMilliseconds} ms -> {cmd.Dir}")
+    }
+
+    /// What `haya cache clear` deletes.
+    type CacheClearCommand = { Dir: string }
+
+    /// Maps the `cache clear` matches: `--cache`, else `cache.path`, else the default directory.
+    let mapCacheClear (m: Matches) : Result<CacheClearCommand, string> =
+        result {
+            let! cfg = configOf Environment.CurrentDirectory
+            let dir =
+                Matches.tryString Ids.CacheDir m
+                |> Option.orElse (Config.text cfg "cache.path")
+                |> Option.defaultValue IndexStore.defaultDir
+            return { Dir = dir }
+        }
+
+    /// A refusal is exit 1 with a message; "nothing to clear" is a success.
+    let execCacheClearAsync (cmd: CacheClearCommand) = task {
+        return
+            match IndexStore.clear cmd.Dir with
+            | IndexStore.Cleared -> Ok(0, $"Cleared {cmd.Dir}")
+            | IndexStore.NothingToClear -> Ok(0, $"Nothing to clear ({cmd.Dir})")
+            | IndexStore.Refused reason -> Error(1, reason)
     }
 
     /// `haya config list | get | set | unset`. Needs no analysis, so it has its own entry rather than a mapper with options.

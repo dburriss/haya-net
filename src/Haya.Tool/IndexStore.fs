@@ -9,7 +9,7 @@ open System.Threading.Tasks
 module IndexStore =
     open Haya.Tool.Inputs
 
-    let defaultDir = ".haya/index"
+    let defaultDir = ".haya/cache"
 
     /// A loaded index: the model, the raw persisted document and where it lives.
     type Store = { Dir: string; Persisted: Index.Persisted; Index: Index.Index; Built: bool }
@@ -96,10 +96,27 @@ module IndexStore =
             return Ok ({ Dir = dir; Persisted = persisted; Index = index; Built = true }, docs)
     }
 
+    /// What `cache clear` did.
+    type ClearResult =
+        | Cleared
+        | NothingToClear
+        | Refused of string
+
+    /// Deletes the cache directory. Refuses unless it holds an `index.json`, so a wrong `--cache` never wipes another folder.
+    let clear (dir: string) : ClearResult =
+        if not (IO.Directory.Exists dir) then NothingToClear
+        elif not (IO.File.Exists(indexFile dir)) then
+            Refused $"Refusing to clear {dir}: it has no index.json, so it does not look like a haya cache. Nothing was deleted."
+        else
+            try
+                IO.Directory.Delete(dir, true)
+                Cleared
+            with e -> Refused $"Could not clear {dir}: {e.Message}"
+
     let private readPersisted (dir: string) : Result<Index.Persisted, string> =
         match Index.decode (IO.File.ReadAllText(indexFile dir)) with
         | Ok p -> Ok p
-        | Error e -> Error $"Cannot read {indexFile dir}: {e}. Rebuild with: haya index <inputs...>"
+        | Error e -> Error $"Cannot read {indexFile dir}: {e}. Rebuild with: haya cache build <inputs...>"
 
     let load (dir: string) : Result<Store, string> =
         readPersisted dir
@@ -109,7 +126,7 @@ module IndexStore =
                 let typeGraphs = p.TypeGraphs
                 { Dir = dir; Persisted = p; Index = indexOf apps typeGraphs; Built = false }))
 
-    /// The inputs a build uses: `--input` paths, else (on a refresh) the ones the index records, else `index.inputs` from
+    /// The inputs a build uses: `--input` paths, else (on a refresh) the ones the index records, else `cache.inputs` from
     /// config, else the single `*.sln` in `currentDirectory`. Several solutions or none is an error.
     let chooseInputs (explicit: string list) (recorded: string list) (configured: string list) (slns: string list) : Result<string list, string> =
         match [ explicit; recorded; configured ] |> List.tryFind (fun xs -> not xs.IsEmpty) with
@@ -117,10 +134,10 @@ module IndexStore =
         | None ->
             match slns with
             | [ sln ] -> Ok [ sln ]
-            | [] -> Error "No index and nothing to build one from. Run: haya index <solution or describe files...>"
+            | [] -> Error "No cache and nothing to build one from. Run: haya cache build <solution or describe files...>"
             | many ->
                 let names = many |> List.map IO.Path.GetFileName |> String.concat ", "
-                Error $"No index, and the current directory has several solutions ({names}). Run: haya index <solution or describe files...>"
+                Error $"No cache, and the current directory has several solutions ({names}). Run: haya cache build <solution or describe files...>"
 
     /// Writes `names.txt` for an index built before it existed (quietly: completion is a convenience).
     let private ensureNames (store: Store) =
@@ -129,7 +146,7 @@ module IndexStore =
         with _ -> ()
 
     /// Uses the index when there is one (and no refresh was asked for); otherwise builds it from `--input` paths, the
-    /// inputs recorded in an earlier index (a refresh), `index.inputs` from config, or the single `*.sln` in the current
+    /// inputs recorded in an earlier index (a refresh), `cache.inputs` from config, or the single `*.sln` in the current
     /// directory. `say` receives the progress lines (the caller sends them to stderr). A refresh keeps the search mode
     /// of the index it replaces.
     let loadOrBuild (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) (say: string -> unit) : Task<Result<Store, string>> = task {
@@ -145,17 +162,17 @@ module IndexStore =
             | Error e -> return Error e
             | Ok paths ->
                 let label = paths |> List.map IO.Path.GetFileName |> String.concat ", "
-                say $"Indexing {label} ..."
+                say $"Building cache for {label} ..."
                 let watch = Diagnostics.Stopwatch.StartNew()
                 match! build dir options search currentDirectory paths with
                 | Ok (store, _) ->
                     let seconds = watch.Elapsed.TotalSeconds.ToString("0.#", Globalization.CultureInfo.InvariantCulture)
-                    say $"Indexed {store.Index.Entities.Length} entities in {seconds} s"
+                    say $"Cached {store.Index.Entities.Length} entities in {seconds} s"
                     return Ok store
                 | Error e -> return Error e
     }
 
-    /// The newest input file of the index when it is newer than the index itself: `index is older than X.sln; --refresh to
+    /// The newest input file of the index when it is newer than the index itself: `cache is older than X.sln; --refresh to
     /// rebuild`. None when the index is current, or an input is gone or has no usable time.
     let staleNote (store: Store) : string option =
         match DateTimeOffset.TryParse store.Persisted.CreatedAt with
@@ -165,7 +182,7 @@ module IndexStore =
             |> List.sortByDescending snd
             |> List.tryHead
             |> Option.filter (fun (_, t) -> t > built)
-            |> Option.map (fun (p, _) -> $"index is older than {IO.Path.GetFileName p}; --refresh to rebuild")
+            |> Option.map (fun (p, _) -> $"cache is older than {IO.Path.GetFileName p}; --refresh to rebuild")
         | _ -> None
 
     /// `3m ago`, `2h ago`, `5d ago`.

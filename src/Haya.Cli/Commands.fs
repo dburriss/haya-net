@@ -42,7 +42,7 @@ module Ids =
     [<Literal>]
     let ShowOrigin = "show_origin"
     [<Literal>]
-    let IndexDir = "index_dir"
+    let CacheDir = "cache_dir"
     [<Literal>]
     let Search = "search"
     // the query verbs (explore commands)
@@ -193,19 +193,33 @@ module Commands =
         |> Command.arg (format "Output format. json | yaml (default: yaml)")
         |> analysing
 
-    let index =
-        Command.create "index"
-        |> Command.about "Build the code and architecture index that coding agents query (default .haya/index)"
+    let private cacheDirArg =
+        Arg.create Ids.CacheDir |> Arg.long "cache" |> Arg.valueName "dir"
+        |> Arg.help "Cache directory (default: .haya/cache, or cache.path in config)"
+
+    let cacheBuild =
+        Command.create "build"
+        |> Command.about "Build the code and architecture cache that coding agents query (default .haya/cache)"
         |> Command.arg (
             Arg.create Ids.Input |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "input_path"
-            |> Arg.help "Solutions and/or haya describe files (json/yaml) to index. Several can be given; one solution is one app. Default: index.inputs from config, then the single *.sln in the current directory")
-        |> Command.arg (
-            Arg.create Ids.IndexDir |> Arg.long "index" |> Arg.valueName "dir"
-            |> Arg.help "Index directory (default: .haya/index, or index.path in config)")
+            |> Arg.help "Solutions and/or haya describe files (json/yaml) to cache. Several can be given; one solution is one app. Default: cache.inputs from config, then the single *.sln in the current directory")
+        |> Command.arg cacheDirArg
         |> Command.arg (
             Arg.create Ids.Search |> Arg.long "search" |> Arg.valueName "mode" |> Arg.possibleValues [ "lexical"; "hybrid" ]
             |> Arg.help "Search mode: lexical (default) | hybrid (experimental: also builds a semantic index; downloads a ~32 MB model once)")
         |> Command.arg includeReferences |> Command.arg includeAssembly |> Command.arg verbose
+
+    let cacheClear =
+        Command.create "clear"
+        |> Command.about "Delete the cache directory (only when it holds an index.json)"
+        |> Command.arg cacheDirArg
+
+    let cache =
+        Command.create "cache"
+        |> Command.about "Manage the cache the explore commands read (default .haya/cache)"
+        |> Command.subcommandRequired
+        |> Command.subcommand cacheBuild
+        |> Command.subcommand cacheClear
 
     let config =
         Command.create "config"
@@ -235,15 +249,13 @@ module Commands =
         c
         |> Command.arg outFormat
         |> Command.arg (Arg.create Ids.Json |> Arg.long "json" |> Arg.flag |> Arg.help "Shorthand for --format json")
-        |> Command.arg (
-            Arg.create Ids.IndexDir |> Arg.long "index" |> Arg.valueName "dir"
-            |> Arg.help "Index directory (default: .haya/index, or index.path in config)")
+        |> Command.arg cacheDirArg
         |> Command.arg (
             Arg.create Ids.InputFlag |> Arg.long "input" |> Arg.append |> Arg.valueName "path"
-            |> Arg.help "Solution or haya describe file to build the index from when there is none yet. Can be repeated (default: index.inputs from config, then the single *.sln in the current directory)")
+            |> Arg.help "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single *.sln in the current directory)")
         |> Command.arg (
             Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
-            |> Arg.help "Rebuild the index from its inputs before answering")
+            |> Arg.help "Rebuild the cache from its inputs before answering")
         |> Command.arg (
             Arg.create Ids.NoColor |> Arg.long "no-color" |> Arg.flag
             |> Arg.help "Never use colour (output is plain text today; the flag is accepted so scripts can pass it)")
@@ -355,14 +367,14 @@ module Commands =
         |> Command.about CliText.aboutRoot
         |> Command.subcommands (nouns complete)
         |> Command.subcommand find
-        |> Command.subcommand index
+        |> Command.subcommand cache
         |> Command.subcommand crc
         |> Command.subcommand describe
         |> Command.subcommand diagram
         |> Command.subcommand backstage
         |> Command.subcommand datadog
         |> Command.subcommand config
-        |> Command.afterHelp "Explore: system, app, owner, type, find, index\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config"
+        |> Command.afterHelp "Explore: system, app, owner, type, find\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config, cache"
 
     /// The tree without name completion (for hosts and tests that do no I/O).
     let root = rootWith (fun _ -> [])

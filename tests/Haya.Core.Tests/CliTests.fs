@@ -161,16 +161,34 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "type"; "find"; "index"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "cache"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]
-let ``index takes optional inputs, --index and --search`` () =
-    let m = sub "index" [ "index"; "a.sln"; "b.json"; "--index"; "idx"; "--search"; "hybrid" ]
+let ``cache build takes optional inputs, --cache and --search`` () =
+    let build (args: string list) = Matches.subcommand (sub "cache" ("cache" :: args)) |> Option.get
+    let (name, m) = build [ "build"; "a.sln"; "b.json"; "--cache"; "idx"; "--search"; "hybrid" ]
+    Assert.Equal("build", name)
     Assert.Equal<string list>([ "a.sln"; "b.json" ], Matches.getMany Ids.Input m)
-    Assert.Equal(Some "idx", Matches.tryString Ids.IndexDir m)
+    Assert.Equal(Some "idx", Matches.tryString Ids.CacheDir m)
     Assert.Equal(Some "hybrid", Matches.tryString Ids.Search m)
-    Assert.Empty(Matches.getMany Ids.Input (sub "index" [ "index" ]))
+    Assert.Empty(Matches.getMany Ids.Input (snd (build [ "build" ])))
+
+[<Fact>]
+let ``cache clear takes --cache`` () =
+    let (name, m) = Matches.subcommand (sub "cache" [ "cache"; "clear"; "--cache"; "idx" ]) |> Option.get
+    Assert.Equal("clear", name)
+    Assert.Equal(Some "idx", Matches.tryString Ids.CacheDir m)
+    Assert.Equal(None, Matches.tryString Ids.CacheDir (snd (Matches.subcommand (sub "cache" [ "cache"; "clear" ]) |> Option.get)))
+
+[<Fact>]
+let ``cache needs build or clear, and the old index command and --index flag are gone`` () =
+    Assert.True(isError [ "cache" ])
+    Assert.True(isError [ "cache"; "frob" ])
+    Assert.True(isError [ "index" ])
+    Assert.True(isError [ "index"; "a.sln" ])
+    Assert.True(isError [ "app"; "ls"; "--index"; "idx" ])
+    Assert.True(isError [ "cache"; "build"; "--index"; "idx" ])
 
 // ---------------------------------------------------------------- the explore verbs
 
@@ -225,9 +243,9 @@ let ``impact is rejected on owner and type`` () =
 [<Fact>]
 let ``the shared flags parse on every verb`` () =
     for args in [ [ "app"; "ls" ]; [ "app"; "show"; "X" ]; [ "type"; "uses"; "X" ]; [ "system"; "impact"; "X" ]; [ "find"; "x" ] ] do
-        let m = verb (args @ [ "--format"; "compact"; "--index"; "idx"; "--input"; "a.sln"; "--input"; "b.json"; "--refresh"; "--no-color"; "--ids" ])
+        let m = verb (args @ [ "--format"; "compact"; "--cache"; "idx"; "--input"; "a.sln"; "--input"; "b.json"; "--refresh"; "--no-color"; "--ids" ])
         Assert.Equal(Some "compact", Matches.tryString Ids.OutFormat m)
-        Assert.Equal(Some "idx", Matches.tryString Ids.IndexDir m)
+        Assert.Equal(Some "idx", Matches.tryString Ids.CacheDir m)
         Assert.Equal<string list>([ "a.sln"; "b.json" ], Matches.getMany Ids.InputFlag m)
         Assert.True(Matches.flag Ids.Refresh m)
         Assert.True(Matches.flag Ids.NoColor m)
@@ -299,6 +317,6 @@ let ``--edges rejects an unknown kind`` () =
 [<Fact>]
 let ``the root help lists the explore and generate groups`` () =
     let help = match parse [ "--help" ] with Error e -> ParseError.render e | Ok _ -> failwith "expected help"
-    Assert.Contains("Explore: system, app, owner, type, find, index", help)
+    Assert.Contains("Explore: system, app, owner, type, find", help)
     Assert.Contains("Generate: crc, describe, diagram, backstage, datadog", help)
-    Assert.Contains("Other: config", help)
+    Assert.Contains("Other: config, cache", help)

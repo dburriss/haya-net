@@ -13,7 +13,7 @@ open System.Threading.Tasks
 /// Exit codes: 0 answered (including `find` with no results); 1 usage error, unreadable input, internal error;
 /// 2 a name did not resolve or was ambiguous (`show`, `uses`, `used-by`, `impact`). With the json format the resolution
 /// object goes to stdout and the exit code is still 2; in text and compact the message goes to stderr.
-/// Stdout carries only the answer; every note (indexing, staleness, warnings) goes to stderr.
+/// Stdout carries only the answer; every note (building, staleness, warnings) goes to stderr.
 module QueryCommand =
 
     type Format =
@@ -36,7 +36,7 @@ module QueryCommand =
           Format: string option
           Json: bool
           Ids: bool
-          IndexDir: string option
+          CacheDir: string option
           Inputs: string list
           Refresh: bool }
 
@@ -90,7 +90,7 @@ module QueryCommand =
                      Format = Matches.tryString Ids.OutFormat m
                      Json = Matches.flag Ids.Json m
                      Ids = Matches.flag Ids.ShowIds m
-                     IndexDir = Matches.tryString Ids.IndexDir m
+                     CacheDir = Matches.tryString Ids.CacheDir m
                      Inputs = Matches.getMany Ids.InputFlag m
                      Refresh = Matches.flag Ids.Refresh m }
         }
@@ -182,17 +182,17 @@ module QueryCommand =
 
     // ------------------------------------------------------------------------------------------ running
 
-    /// Loads (or first builds) the index, answers `req` and reports what to print. `say` takes the stderr notes (indexing,
+    /// Loads (or first builds) the index, answers `req` and reports what to print. `say` takes the stderr notes (building,
     /// staleness). `redirected` is whether stdout is redirected (selects compact for `--format auto`).
     let execute (say: string -> unit) (redirected: bool) (currentDirectory: string) (req: Request) : Task<Answer> = task {
         match Cli.configOf currentDirectory with
         | Error e -> return failure e
         | Ok cfg ->
             let dir =
-                req.IndexDir |> Option.orElse (Config.text cfg "index.path") |> Option.defaultValue IndexStore.defaultDir
+                req.CacheDir |> Option.orElse (Config.text cfg "cache.path") |> Option.defaultValue IndexStore.defaultDir
             let includeRefs, globs = Cli.referenceSettings cfg false []
             let options = Inputs.analysisOptions includeRefs globs false
-            match! IndexStore.loadOrBuild dir req.Refresh options currentDirectory req.Inputs (Config.list cfg "index.inputs") say with
+            match! IndexStore.loadOrBuild dir req.Refresh options currentDirectory req.Inputs (Config.list cfg "cache.inputs") say with
             | Error e -> return failure e
             | Ok store ->
                 // a note, never a rebuild: only the first build and --refresh build

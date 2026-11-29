@@ -1,5 +1,7 @@
 # Haya query CLI for humans: design proposal
 
+Note: the command, flag, config and directory names in this document (`haya index`, `--index`, `index.path`, `index.inputs`, `.haya/index`) were later renamed to `haya cache build|clear`, `--cache`, `cache.path`, `cache.inputs`, `.haya/cache` ([ADR025](../docs/adr/ADR025-cache-command.md)).
+
 Status: implemented on `main` (ADR024), except `--fuzzy`, `--no-color` colour, `haya completions` and Bun parity. Kept as the design record. Grammar: noun-verb (see [Command shape](#command-shape)).
 Context: [agent-code-context.md](agent-code-context.md), [agent-code-context-results.md](agent-code-context-results.md),
 ADR023 (the PoC index and `haya query`).

@@ -44,7 +44,11 @@ module Program =
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
         | Some("backstage", sub) -> run Commands.backstage mapBackstage execBackstageAsync sub
         | Some("datadog", sub) -> run Commands.datadog mapDatadog execDatadogAsync sub
-        | Some("index", sub) -> run Commands.index mapIndex execIndexAsync sub
+        | Some("cache", sub) ->
+            match Matches.subcommand sub with
+            | Some("build", b) -> run Commands.cacheBuild mapCacheBuild execCacheBuildAsync b
+            | Some("clear", c) -> run Commands.cacheClear mapCacheClear execCacheClearAsync c
+            | _ -> UsageError(Commands.cache, "cache needs build or clear")
         | Some("config", sub) ->
             match runConfig sub with
             | Ok answer -> Answer answer

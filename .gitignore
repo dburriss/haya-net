@@ -597,4 +597,4 @@ devenv.local.nix
 evals/
 
 # haya agent query index
-.haya/index/
+.haya/cache/

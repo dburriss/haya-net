@@ -28,3 +28,4 @@ Why Haya is built the way it is. Each record is one decision; newer records can 
 | [ADR022](ADR022-graph-uses-key.md) | The graph's `dependsOn` is renamed `uses`; graph format 0.6, describe format 0.7 | Supersedes the key name in ADR018 |
 | [ADR023](ADR023-agent-query-index.md) | A persisted index for coding agents: `haya index`, with `find`, `neighbours`, `get` and `impact` queries to follow, .NET only | Experimental |
 | [ADR024](ADR024-query-cli-grammar.md) | Noun-verb query CLI: `system\|app\|owner\|type ls\|show\|uses\|used-by\|impact`, `find`, name resolution, formats, exit codes | Replaces the PoC `haya query` (ADR023); Bun has no query verbs yet |
+| [ADR025](ADR025-cache-command.md) | `haya index` becomes `haya cache build`, with a new `cache clear`; `--index`, `index.path`, `index.inputs` and `.haya/index` become `--cache`, `cache.path`, `cache.inputs` and `.haya/cache` | Renames ADR023/ADR024 vocabulary |
