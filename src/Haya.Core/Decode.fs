@@ -152,6 +152,9 @@ module Decode =
         | None when isApp doc -> Ok [ ofApp doc ]
         | None -> Error "Not a haya describe document: expected 'apps', 'responsibilities', 'collaborators' or 'meta'"
 
+    /// The apps of an already parsed describe document.
+    let appsOfJson (doc: JsonValue) : Result<App list, string> = ofDocument doc
+
     /// Parse describe output. `.yaml`/`.yml` is read as YAML, anything else as JSON.
     let apps (fileName: string) (text: string) : Result<App list, string> =
         let lower = fileName.ToLowerInvariant()

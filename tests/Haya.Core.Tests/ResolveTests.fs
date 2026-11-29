@@ -1,0 +1,170 @@
+module ResolveTests
+
+open Haya.Core
+open QueryFixture
+open Xunit
+
+// Name resolution (Resolve.fs): ids, the noun fixing the kind, tiers, qualification, ambiguity, suggestions.
+
+let private ix = lazy (build ())
+
+let private found (r: Resolve.Resolution) =
+    match r with
+    | Resolve.Found x -> x
+    | other -> failwith $"expected Found, got {other}"
+
+let private resolve noun name = Resolve.resolve ix.Value noun name
+
+[<Fact>]
+let ``A full id matches exactly`` () =
+    let id = appId ix.Value "Billing" "PaymentsApi"
+    Assert.Equal(id, (found (resolve Resolve.Noun.App id)).Id)
+    let t = (typeRef ix.Value "PaymentService").Id
+    Assert.Equal(t, (found (resolve Resolve.Noun.Type t)).Id)
+    Assert.Equal("sys:billing", (found (resolve Resolve.Noun.System "sys:billing")).Id)
+
+[<Fact>]
+let ``An id of another kind does not resolve for the noun`` () =
+    match resolve Resolve.Noun.System (appId ix.Value "Billing" "PaymentsApi") with
+    | Resolve.NotFound _ -> ()
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``The noun fixes the kind`` () =
+    // a system and no app is called Billing; a type and no app is called PaymentService
+    Assert.Equal("system", (found (resolve Resolve.Noun.System "Billing")).Kind)
+    match resolve Resolve.Noun.App "Billing" with
+    | Resolve.NotFound m ->
+        Assert.Contains(m.Elsewhere, fun r -> r.Kind = "system" && r.Name = "Billing")
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``Names compare ignoring case`` () =
+    Assert.Equal("PaymentsApi", (found (resolve Resolve.Noun.App "paymentsapi")).Name)
+    Assert.Equal("PaymentsApi", (found (resolve Resolve.Noun.App "PAYMENTSAPI")).Name)
+    Assert.Equal("Billing team", (found (resolve Resolve.Noun.Owner "billing TEAM")).Name)
+
+[<Fact>]
+let ``An exact name beats a prefix`` () =
+    // FraudRule1 .. FraudRule7 share a prefix, FraudCheck is exact for the app; for types "FraudSettings" is exact
+    Assert.Equal("FraudSettings", (found (resolve Resolve.Noun.Type "FraudSettings")).Name)
+    Assert.Equal("FraudCheck", (found (resolve Resolve.Noun.App "FraudCheck")).Name)
+
+[<Fact>]
+let ``A prefix resolves when it is the only one`` () =
+    Assert.Equal("PaymentsApi", (found (resolve Resolve.Noun.App "Paym")).Name)
+    Assert.Equal("Dispatch", (found (resolve Resolve.Noun.App "disp")).Name)
+
+[<Fact>]
+let ``A prefix that matches several is ambiguous, never a guess`` () =
+    match resolve Resolve.Noun.Type "FraudRule" with
+    | Resolve.Ambiguous many -> Assert.Equal(7, many.Length)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``A type resolves by a suffix of its full name`` () =
+    let r = found (resolve Resolve.Noun.Type "Payments.PaymentService")
+    Assert.Equal("PaymentService", r.Name)
+    Assert.Equal("Shop.Payments.PaymentService", (ix.Value.ById[r.Id]).FullName)
+    Assert.Equal("PaymentService", (found (resolve Resolve.Noun.Type "Shop.Payments.PaymentService")).Name)
+
+[<Fact>]
+let ``The tiers go exact, then suffix, then prefix`` () =
+    // "Basket" is a prefix of BasketController (type) and not a name: prefix tier. "BasketController" is exact.
+    Assert.Equal("BasketController", (found (resolve Resolve.Noun.Type "Basket")).Name)
+    // a suffix of the full name wins over a prefix of another name
+    let nodes = ix.Value.Entities |> List.filter (fun e -> e.Kind = Index.Type)
+    Assert.True(nodes |> List.exists (fun e -> e.Name = "CardGateway"))
+    Assert.Equal("CardGateway", (found (resolve Resolve.Noun.Type "Payments.CardGateway")).Name)
+
+[<Fact>]
+let ``System/App qualifies a name that exists in two systems`` () =
+    Assert.Equal("Billing", (found (resolve Resolve.Noun.App "Billing/Gateway")).System)
+    Assert.Equal("Ordering", (found (resolve Resolve.Noun.App "ordering/gateway")).System)
+    Assert.Equal(appId ix.Value "Ordering" "Gateway", (found (resolve Resolve.Noun.App "Ordering/Gateway")).Id)
+
+[<Fact>]
+let ``Types take App/Type and System/App/Type`` () =
+    Assert.Equal("PaymentService", (found (resolve Resolve.Noun.Type "PaymentsApi/PaymentService")).Name)
+    Assert.Equal("PaymentService", (found (resolve Resolve.Noun.Type "Billing/PaymentsApi/PaymentService")).Name)
+    match resolve Resolve.Noun.Type "FraudCheck/PaymentService" with
+    | Resolve.NotFound _ -> ()
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``An ambiguous name lists the qualified forms to copy`` () =
+    match resolve Resolve.Noun.App "Gateway" with
+    | Resolve.Ambiguous many ->
+        Assert.Equal<string list>([ "Billing/Gateway"; "Ordering/Gateway" ], many |> List.map (_.Qualified))
+        // and each qualified form resolves back to exactly that one
+        for m in many do
+            Assert.Equal(m.Id, (found (resolve Resolve.Noun.App m.Qualified)).Id)
+        let text = QueryText.resolutionText Resolve.Noun.App "Gateway" (Resolve.Ambiguous many)
+        Assert.Equal("Ambiguous: 'Gateway' matches 2 apps. Use one of:\n  Billing/Gateway\n  Ordering/Gateway", text)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``An ambiguous prefix of types qualifies with the system, app and full name`` () =
+    match resolve Resolve.Noun.Type "FraudRule" with
+    | Resolve.Ambiguous many ->
+        Assert.Equal("Billing/FraudCheck/Shop.Fraud.FraudRule1", many.Head.Qualified)
+        Assert.Equal(many.Head.Id, (found (resolve Resolve.Noun.Type many.Head.Qualified)).Id)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``Owners resolve by name`` () =
+    Assert.Equal<string list>([ "Billing team"; "Ordering team"; "Shipping team" ], Resolve.ownerNames ix.Value)
+    Assert.Equal("Shipping team", (found (resolve Resolve.Noun.Owner "ship")).Name)
+    // "team" is a prefix of none and a name of none
+    match resolve Resolve.Noun.Owner "team" with
+    | Resolve.NotFound _ -> ()
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``A miss suggests the same kind, closest first, for a typo`` () =
+    match resolve Resolve.Noun.App "paymnts" with
+    | Resolve.NotFound m ->
+        Assert.Equal("PaymentsApi", m.Suggestions.Head.Name)
+        Assert.All(m.Suggestions, fun r -> Assert.Equal("app", r.Kind))
+        Assert.DoesNotContain(m.Suggestions, fun r -> r.Name = "Dispatch")
+        let text = QueryText.resolutionText Resolve.Noun.App "paymnts" (Resolve.NotFound m)
+        Assert.Equal("No app 'paymnts'.\nDid you mean:\n  Billing/PaymentsApi", text)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``Suggestions never cross kinds`` () =
+    match resolve Resolve.Noun.System "Paymnts" with
+    | Resolve.NotFound m ->
+        // PaymentsApi is an app, not a system: nothing to suggest
+        Assert.Empty(m.Suggestions)
+    | other -> failwith $"{other}"
+    match resolve Resolve.Noun.Type "FraudSetings" with
+    | Resolve.NotFound m ->
+        Assert.Equal("FraudSettings", m.Suggestions.Head.Name)
+        Assert.All(m.Suggestions, fun r -> Assert.Equal("type", r.Kind))
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``A miss that is an exact name of another kind says so`` () =
+    match resolve Resolve.Noun.App "Billing" with
+    | Resolve.NotFound m ->
+        let text = QueryText.resolutionText Resolve.Noun.App "Billing" (Resolve.NotFound m)
+        Assert.StartsWith("No app 'Billing'.\nThere is a system 'Billing': haya system show Billing", text)
+    | other -> failwith $"{other}"
+    match resolve Resolve.Noun.System "Billing team" with
+    | Resolve.NotFound m ->
+        let text = QueryText.resolutionText Resolve.Noun.System "Billing team" (Resolve.NotFound m)
+        Assert.Contains("There is an owner 'Billing team': haya owner show \"Billing team\"", text)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``An empty name is a miss`` () =
+    match resolve Resolve.Noun.App "  " with
+    | Resolve.NotFound m -> Assert.Empty(m.Suggestions)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``similarity ranks a typo above an unrelated name`` () =
+    Assert.True(Resolve.similarity "paymnts" "PaymentsApi" > Resolve.similarity "paymnts" "PaymentGateway")
+    Assert.True(Resolve.similarity "paymnts" "PaymentGateway" > Resolve.similarity "paymnts" "Dispatch")
+    Assert.Equal(1.0, Resolve.similarity "payments_api" "PaymentsApi")

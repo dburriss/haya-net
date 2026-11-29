@@ -1,0 +1,338 @@
+module QueryTests
+
+open Haya.Core
+open QueryFixture
+open Xunit
+
+// The query verbs' results (Query.fs): ls, show, uses / used-by with roll-ups, impact, find, owners, names.
+
+let private ix = lazy (build ())
+
+let private ls noun (options: Query.ListOptions) =
+    match Query.ls ix.Value noun options with
+    | Ok p -> p
+    | Error e -> failwith e
+
+let private lsError noun options =
+    match Query.ls ix.Value noun options with
+    | Ok _ -> failwith "expected an error"
+    | Error e -> e
+
+let private filters = Query.Filters.empty
+let private opts f : Query.ListOptions = { Query.ListOptions.empty with Filters = f }
+let private names noun f = rowNames (ls noun (opts f)).Rows
+
+// ---------------------------------------------------------------- ls
+
+[<Fact>]
+let ``ls lists by name and filters by system`` () =
+    let p = ls Resolve.Noun.App (opts { filters with Systems = [ "billing" ] })
+    Assert.Equal<string list>([ "FraudCheck"; "Gateway"; "PaymentsApi" ], rowNames p.Rows)
+    Assert.Equal(3, p.Total)
+    Assert.Equal<string list>(
+        [ "BasketApi"; "Dispatch"; "FraudCheck"; "Gateway"; "Gateway"; "PaymentsApi" ],
+        names Resolve.Noun.App filters)
+
+[<Fact>]
+let ``Different filters AND, a repeated filter ORs`` () =
+    let or' = names Resolve.Noun.App { filters with Lifecycles = [ "deprecated"; "experimental" ] }
+    Assert.Equal<string list>([ "Dispatch"; "Gateway" ], or')
+    let both = names Resolve.Noun.App { filters with Lifecycles = [ "deprecated"; "experimental" ]; Systems = [ "Billing" ] }
+    Assert.Equal<string list>([ "Gateway" ], both)
+    Assert.Empty(names Resolve.Noun.App { filters with Lifecycles = [ "deprecated" ]; Owners = [ "Shipping team" ] })
+
+[<Fact>]
+let ``App filters: owner, tier, kind, tech`` () =
+    Assert.Equal<string list>([ "BasketApi"; "PaymentsApi" ], names Resolve.Noun.App { filters with Tiers = [ "1" ] })
+    Assert.Equal<string list>([ "BasketApi"; "Gateway" ], names Resolve.Noun.App { filters with Owners = [ "ordering TEAM" ] })
+    Assert.Equal<string list>([ "Dispatch" ], names Resolve.Noun.App { filters with Kinds = [ "worker" ] })
+    Assert.Equal<string list>([ "FraudCheck" ], names Resolve.Noun.App { filters with Techs = [ "node.js" ] })
+
+[<Fact>]
+let ``A filter a noun does not have is rejected, naming noun and filter`` () =
+    let e = lsError Resolve.Noun.System (opts { filters with Lifecycles = [ "production" ] })
+    Assert.Contains("system does not have --lifecycle", e)
+    Assert.Contains("app does not have --app", lsError Resolve.Noun.App (opts { filters with Apps = [ "X" ] }))
+    Assert.Contains("owner does not have --owner", lsError Resolve.Noun.Owner (opts { filters with Owners = [ "X" ] }))
+    Assert.Contains("type does not have --kind", lsError Resolve.Noun.Type (opts { filters with Systems = [ "Billing" ]; Kinds = [ "api" ] }))
+
+[<Fact>]
+let ``system and owner ls take their filters`` () =
+    Assert.Equal<string list>([ "Billing" ], names Resolve.Noun.System { filters with Owners = [ "billing team" ] })
+    Assert.Equal<string list>([ "Billing team"; "Ordering team" ], names Resolve.Noun.Owner { filters with Systems = [ "Billing"; "Ordering" ] })
+    Assert.Equal<string list>([ "Shipping team" ], names Resolve.Noun.Owner { filters with Systems = [ "Shipping" ] })
+
+[<Fact>]
+let ``type ls needs --app or --system`` () =
+    let e = lsError Resolve.Noun.Type (opts filters)
+    Assert.Contains("type ls needs --app or --system", e)
+    Assert.Equal<string list>([ "AttemptStore"; "CardGateway"; "PaymentService" ], names Resolve.Noun.Type { filters with Apps = [ "Billing/PaymentsApi" ] })
+    Assert.Equal<string list>([ "BasketController" ], names Resolve.Noun.Type { filters with Systems = [ "ordering" ] })
+    Assert.Equal<string list>([ "BasketController" ], names Resolve.Noun.Type { filters with Apps = [ "BasketApi" ] })
+
+[<Fact>]
+let ``type filters owner, lifecycle and tier come from the type's app`` () =
+    let sys = { filters with Systems = [ "Billing" ] }
+    Assert.Equal<string list>([ "AttemptStore"; "CardGateway"; "PaymentService" ], names Resolve.Noun.Type { sys with Tiers = [ "1" ] })
+    Assert.Equal(9, (names Resolve.Noun.Type { sys with Tiers = [ "2" ] }).Length) // FraudCheck's nine
+    Assert.Empty(names Resolve.Noun.Type { sys with Lifecycles = [ "deprecated" ] }) // Billing/Gateway holds no types
+    Assert.Empty(names Resolve.Noun.Type { sys with Owners = [ "Ordering team" ] })
+    Assert.Equal(12, (names Resolve.Noun.Type { sys with Owners = [ "billing team" ] }).Length)
+
+[<Fact>]
+let ``ls with terms ranks by relevance and drops non matches`` () =
+    let p = ls Resolve.Noun.App { Query.ListOptions.empty with Terms = [ "pay" ] }
+    Assert.Equal<string list>([ "PaymentsApi" ], rowNames p.Rows)
+    // the name beats the summary: "fraud" is in FraudCheck's name, and nowhere else matches
+    let q = ls Resolve.Noun.App { Query.ListOptions.empty with Terms = [ "check" ] }
+    Assert.Equal<string list>([ "FraudCheck" ], rowNames q.Rows)
+
+[<Fact>]
+let ``ls takes a pre-ranked id list and keeps its order`` () =
+    let a = appId ix.Value "Ordering" "BasketApi"
+    let b = appId ix.Value "Billing" "FraudCheck"
+    let p = ls Resolve.Noun.App { Query.ListOptions.empty with Terms = [ "anything" ]; Ranking = Some [ b; a; "app:unknown" ] }
+    Assert.Equal<string list>([ "FraudCheck"; "BasketApi" ], rowNames p.Rows)
+
+[<Fact>]
+let ``ls pages with limit and offset and reports the total`` () =
+    let all = ls Resolve.Noun.App (opts filters)
+    let page = ls Resolve.Noun.App { Query.ListOptions.empty with Limit = Some 2; Offset = 1 }
+    Assert.Equal(6, page.Total)
+    Assert.Equal(1, page.Offset)
+    Assert.Equal<string list>(all.Rows |> List.skip 1 |> List.truncate 2 |> rowNames, rowNames page.Rows)
+    Assert.Empty((ls Resolve.Noun.App { Query.ListOptions.empty with Offset = 50 }).Rows)
+
+[<Fact>]
+let ``Rows carry counts: a system's apps and types`` () =
+    let billing = (ls Resolve.Noun.System (opts filters)).Rows |> List.find (fun r -> r.Name = "Billing")
+    Assert.Equal(3, billing.Apps)
+    Assert.Equal(12, billing.Types)
+    let pay = (ls Resolve.Noun.App (opts filters)).Rows |> List.find (fun r -> r.Name = "PaymentsApi")
+    Assert.Equal(3, pay.Types)
+    Assert.Equal("Billing/PaymentsApi", pay.Qualified)
+
+// ---------------------------------------------------------------- owners
+
+[<Fact>]
+let ``Owners are derived: systems, apps, counts by lifecycle and tier`` () =
+    let owners = Query.owners ix.Value
+    Assert.Equal<string list>([ "Billing team"; "Ordering team"; "Shipping team" ], owners |> List.map (_.Name))
+    let billing = owners.Head
+    Assert.Equal<string list>([ "Billing" ], billing.Systems)
+    Assert.Equal<string list>([ "FraudCheck"; "Gateway"; "PaymentsApi" ], billing.Apps |> List.map (_.Name))
+    // grouped, not summed
+    Assert.Equal<(string * int) list>([ "production", 2; "deprecated", 1 ], billing.ByLifecycle)
+    Assert.Equal<(string * int) list>([ "1", 1; "2", 1; "3", 1 ], billing.ByTier)
+    Assert.Equal(12, billing.Types)
+
+// ---------------------------------------------------------------- show
+
+let private show (r: Resolve.Ref) = (Query.show ix.Value r).Value
+
+[<Fact>]
+let ``app show lists both sides, without class level links`` () =
+    let s = show (appRef ix.Value "Billing" "FraudCheck")
+    Assert.Equal<string list>([ "BasketApi"; "Gateway" ], s.UsedBy |> List.map (fun (_, e) -> e.Name) |> List.sort)
+    Assert.Empty(s.Uses)
+    Assert.Equal(9, s.TypeCount)
+    Assert.Equal("Billing", s.SystemRef.Value.Name)
+    let pay = show (appRef ix.Value "Billing" "PaymentsApi")
+    Assert.Equal<string list>([ "Gateway" ], pay.Uses |> List.map (fun (_, e) -> e.Name))
+    Assert.Equal<string list>([ "BasketApi" ], pay.UsedBy |> List.map (fun (_, e) -> e.Name))
+
+[<Fact>]
+let ``type show has full detail: responsibilities, members, dependencies both ways, collaborators, location`` () =
+    let svc = show (typeRef ix.Value "PaymentService")
+    let e = svc.Entity.Value
+    Assert.Equal<string list>([ "Takes payments" ], e.Responsibilities)
+    Assert.Equal("Payments.cs", e.Source)
+    Assert.Equal(10, e.Line)
+    Assert.Equal("Pay", e.Members.Head.Name)
+    Assert.Equal<string list>([ "CardGateway" ], svc.Uses |> List.map (fun (_, x) -> x.Name))
+    Assert.Equal<string list>([ "Gateway" ], svc.Collaborators |> List.map (fun (_, x) -> x.Name))
+    Assert.Equal<string list>([ "AttemptStore" ], svc.Structure |> List.map (fun (_, x) -> x.Name))
+    let gw = show (typeRef ix.Value "CardGateway")
+    Assert.Equal<string list>([ "PaymentService" ], gw.UsedBy |> List.map (fun (_, x) -> x.Name))
+    Assert.Equal("PaymentsApi", gw.AppRef.Value.Name)
+
+[<Fact>]
+let ``system show has its apps, owners and type count`` () =
+    let s = show (systemRef ix.Value "Billing")
+    Assert.Equal<string list>([ "FraudCheck"; "Gateway"; "PaymentsApi" ], rowNames s.Apps)
+    Assert.Equal<string list>([ "Billing team" ], s.Owners)
+    Assert.Equal(12, s.TypeCount)
+
+[<Fact>]
+let ``owner show has the derived info and roll-ups`` () =
+    let s = show (Resolve.ownerRef "Ordering team")
+    Assert.Equal<string list>([ "BasketApi"; "Gateway" ], rowNames s.Apps)
+    Assert.Equal<(string * int) list>([ "Billing team", 3; "Shipping team", 1 ], s.UsesRollup |> List.map (fun r -> r.Other.Name, r.Count))
+    Assert.Equal<(string * int) list>([ "Shipping team", 1 ], s.UsedByRollup |> List.map (fun r -> r.Other.Name, r.Count))
+    Assert.True((Query.show ix.Value (Resolve.ownerRef "Nobody")).IsNone)
+
+// ---------------------------------------------------------------- uses / used-by
+
+let private relation way (r: Resolve.Ref) options = (Query.relation ix.Value way r options).Value
+let private defaults = Query.RelationOptions.defaults
+
+[<Fact>]
+let ``app uses and used-by are its collaborations`` () =
+    let basket = appRef ix.Value "Ordering" "BasketApi"
+    let uses = relation Index.Out basket defaults
+    Assert.Equal<string list>([ "Dispatch"; "FraudCheck"; "PaymentsApi" ], uses.Branches |> List.map (fun b -> b.Entity.Name) |> List.sort)
+    let by = relation Index.In basket defaults
+    Assert.Equal<string list>([ "Dispatch" ], by.Branches |> List.map (fun b -> b.Entity.Name))
+    // no class level entities, and none under a root's own types
+    Assert.All(uses.Branches @ by.Branches, fun b -> Assert.NotEqual(Index.Type, b.Entity.Kind))
+
+[<Fact>]
+let ``depth 2 follows one more step, depth is clamped`` () =
+    let dispatch = appRef ix.Value "Shipping" "Dispatch"
+    let d1 = relation Index.Out dispatch defaults
+    Assert.Equal<string list>([ "BasketApi" ], d1.Branches |> List.map (fun b -> b.Entity.Name))
+    Assert.True(d1.Branches.Head.Children.IsEmpty)
+    let d2 = relation Index.Out dispatch { defaults with Depth = 2 }
+    let second = d2.Branches.Head.Children |> List.map (fun b -> b.Entity.Name) |> List.sort
+    Assert.Equal<string list>([ "FraudCheck"; "PaymentsApi" ], second)
+    Assert.Equal(2, (relation Index.Out dispatch { defaults with Depth = 9 }).Depth)
+
+[<Fact>]
+let ``edges overrides the link kinds followed`` () =
+    let pay = appRef ix.Value "Billing" "PaymentsApi"
+    let contains = relation Index.Out pay { defaults with Edges = [ Index.Contains ] }
+    Assert.Equal(3, contains.Branches.Length)
+    Assert.All(contains.Branches, fun b -> Assert.Equal(Index.Type, b.Entity.Kind))
+
+[<Fact>]
+let ``type uses and used-by are component dependencies`` () =
+    let svc = typeRef ix.Value "PaymentService"
+    Assert.Equal<string list>([ "CardGateway" ], (relation Index.Out svc defaults).Branches |> List.map (fun b -> b.Entity.Name))
+    Assert.Equal<string list>([ "PaymentService" ], (relation Index.In (typeRef ix.Value "CardGateway") defaults).Branches |> List.map (fun b -> b.Entity.Name))
+
+[<Fact>]
+let ``system roll-up counts app edges and leaves out the edges inside`` () =
+    let billing = systemRef ix.Value "Billing"
+    let by = relation Index.In billing defaults
+    Assert.Equal<(string * int) list>([ "Ordering", 3 ], by.Rollups |> List.map (fun r -> r.Other.Name, r.Count))
+    // PaymentsApi -> Billing/Gateway is inside Billing: not shown either way
+    Assert.Empty((relation Index.Out billing defaults).Rollups)
+    let ordering = systemRef ix.Value "Ordering"
+    Assert.Equal<(string * int) list>([ "Billing", 3; "Shipping", 1 ], (relation Index.Out ordering defaults).Rollups |> List.map (fun r -> r.Other.Name, r.Count))
+    Assert.Equal<(string * int) list>([ "Shipping", 1 ], (relation Index.In ordering defaults).Rollups |> List.map (fun r -> r.Other.Name, r.Count))
+
+[<Fact>]
+let ``expand lists the underlying app edges`` () =
+    let by = relation Index.In (systemRef ix.Value "Billing") { defaults with Expand = true }
+    let edges = by.Rollups.Head.Edges
+    Assert.Equal(3, edges.Length)
+    Assert.Equal<string list>([ "BasketApi"; "BasketApi"; "Gateway" ], edges |> List.map (fun e -> e.From.Name) |> List.sort)
+    Assert.Contains(edges, fun e -> e.From.Name = "BasketApi" && e.To.Name = "FraudCheck" && e.Link.Label = "Score order")
+    // without expand there are counts only
+    Assert.Empty((relation Index.In (systemRef ix.Value "Billing") defaults).Rollups.Head.Edges)
+
+[<Fact>]
+let ``owner roll-up groups by the other owner`` () =
+    let uses = relation Index.Out (Resolve.ownerRef "Ordering team") { defaults with Expand = true }
+    Assert.Equal<(string * int) list>([ "Billing team", 3; "Shipping team", 1 ], uses.Rollups |> List.map (fun r -> r.Other.Name, r.Count))
+    // Billing team's own edge (PaymentsApi -> Gateway) is inside the owner
+    Assert.Empty((relation Index.Out (Resolve.ownerRef "Billing team") defaults).Rollups)
+    Assert.Equal<(string * int) list>([ "Ordering team", 3 ], (relation Index.In (Resolve.ownerRef "Billing team") defaults).Rollups |> List.map (fun r -> r.Other.Name, r.Count))
+
+[<Fact>]
+let ``relation of an unknown ref is None`` () =
+    let nope = { appRef ix.Value "Billing" "PaymentsApi" with Id = "app:nope" }
+    Assert.True((Query.relation ix.Value Index.Out nope defaults).IsNone)
+
+// ---------------------------------------------------------------- impact
+
+let private affectedNames (i: Index.Impact) = i.Affected |> List.map (fun a -> a.Entity.Id) |> Set.ofList
+
+[<Fact>]
+let ``app impact is who depends on it`` () =
+    let i = (Query.impact ix.Value false (appRef ix.Value "Billing" "FraudCheck")).Value
+    Assert.Equal<string list>([ "BasketApi"; "Gateway"; "Dispatch" ] |> List.sort,
+                              i.Affected |> List.map (fun a -> a.Entity.Name) |> List.sort)
+    Assert.Equal(2, (i.Affected |> List.find (fun a -> a.Entity.Name = "Dispatch")).Hop)
+
+[<Fact>]
+let ``system impact is the union of its apps' impact, without the apps inside it`` () =
+    let billing = systemRef ix.Value "Billing"
+    let sys = (Query.impact ix.Value false billing).Value
+    let apps = [ "FraudCheck"; "Gateway"; "PaymentsApi" ] |> List.map (fun n -> appRef ix.Value "Billing" n)
+    let union =
+        apps
+        |> List.collect (fun a -> (Query.impact ix.Value false a).Value.Affected |> List.map (fun x -> x.Entity.Id))
+        |> Set.ofList
+    let inside = apps |> List.map (_.Id) |> Set.ofList
+    Assert.Equal<Set<string>>(Set.difference union inside, affectedNames sys)
+    Assert.Equal<string list>([ "BasketApi"; "Dispatch"; "Gateway" ], sys.Affected |> List.map (fun a -> a.Entity.Name) |> List.sort)
+
+[<Fact>]
+let ``owner and type have no impact`` () =
+    Assert.True((Query.impact ix.Value false (Resolve.ownerRef "Billing team")).IsNone)
+    Assert.True((Query.impact ix.Value false (typeRef ix.Value "PaymentService")).IsNone)
+
+// ---------------------------------------------------------------- find
+
+let private find terms options =
+    match Query.find ix.Value terms options with
+    | Ok f -> f
+    | Error e -> failwith e
+
+[<Fact>]
+let ``find groups apps, systems, owners then the top 5 types`` () =
+    let f = find [ "fraud" ] Query.FindOptions.defaults
+    Assert.Equal<string list>([ "FraudCheck" ], rowNames f.Apps.Rows)
+    Assert.Equal(5, f.Types.Rows.Length)
+    Assert.Equal(9, f.Types.Total)
+    Assert.Equal(4, f.TypesMore)
+    Assert.Equal("--app Billing/FraudCheck", f.TypesScope)
+    Assert.Empty(f.Systems.Rows)
+    Assert.Empty(f.Owners.Rows)
+
+[<Fact>]
+let ``find matches systems and owners by name`` () =
+    let f = find [ "billing" ] Query.FindOptions.defaults
+    Assert.Equal<string list>([ "Billing" ], rowNames f.Systems.Rows)
+    Assert.Equal<string list>([ "Billing team" ], rowNames f.Owners.Rows)
+    // an exact name comes first
+    let g = find [ "Gateway" ] Query.FindOptions.defaults
+    Assert.Equal<string list>([ "Gateway"; "Gateway" ], rowNames g.Apps.Rows)
+    Assert.Equal<string list>([ "CardGateway" ], rowNames g.Types.Rows)
+
+[<Fact>]
+let ``find narrows by noun and drops a noun that lacks a set filter`` () =
+    let types = find [ "fraud" ] { Query.FindOptions.defaults with Nouns = [ Resolve.Noun.Type ] }
+    Assert.Empty(types.Apps.Rows)
+    Assert.Equal(5, types.Types.Rows.Length)
+    // --lifecycle has no meaning for a system or owner: they are left out, apps and types stay
+    let f = find [ "billing" ] { Query.FindOptions.defaults with Filters = { filters with Lifecycles = [ "deprecated" ] } }
+    Assert.Empty(f.Systems.Rows)
+    Assert.Empty(f.Owners.Rows)
+
+[<Fact>]
+let ``find uses a pre-ranked list for systems, apps and types`` () =
+    let a = appId ix.Value "Ordering" "BasketApi"
+    let f = find [ "x" ] { Query.FindOptions.defaults with Ranking = Some [ a ] }
+    Assert.Equal<string list>([ "BasketApi" ], rowNames f.Apps.Rows)
+    Assert.Empty(f.Types.Rows)
+
+[<Fact>]
+let ``find without terms is an error`` () =
+    Assert.True((Query.find ix.Value [ " " ] Query.FindOptions.defaults |> Result.isError))
+
+// ---------------------------------------------------------------- names
+
+[<Fact>]
+let ``names holds what completion needs, one per line`` () =
+    let n = Query.names ix.Value
+    Assert.Equal<string list>([ "Billing"; "Ordering"; "Shipping" ], n.Systems)
+    Assert.Equal<string list>([ "BasketApi"; "Dispatch"; "FraudCheck"; "Gateway"; "PaymentsApi" ], n.Apps)
+    Assert.Contains("Billing/Gateway", n.QualifiedApps)
+    Assert.Contains("Ordering/Gateway", n.QualifiedApps)
+    Assert.Equal<string list>([ "Billing team"; "Ordering team"; "Shipping team" ], n.Owners)
+    let text = Query.namesText n
+    Assert.Equal(text.Split('\n').Length, (text.Split('\n') |> Array.distinct).Length)
+    Assert.Contains("Billing/PaymentsApi", text.Split('\n'))
+    Assert.Contains("Billing team", text.Split('\n'))

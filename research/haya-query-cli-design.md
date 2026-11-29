@@ -2,7 +2,7 @@
 
 Status: proposal, nothing implemented. Grammar decided: noun-verb (see [Command shape](#command-shape)). Written on `poc/agent-code-context`, to be built on `main`.
 Context: [agent-code-context.md](agent-code-context.md), [agent-code-context-results.md](agent-code-context-results.md),
-ADR021 (the PoC index and `haya query`).
+ADR023 (the PoC index and `haya query`).
 
 ## Why this document
 
@@ -74,7 +74,7 @@ haya index [<sln|describe file>...]      build or refresh the index (also happen
 | `used-by <name>` | rolled up | yes | rolled up | yes |
 | `impact <name>` | rolled up from its apps | yes | no | no |
 
-`impact` is app-level (ADR021). `system impact` is the union of its apps' impact. `owner` has no `impact` in v1 because
+`impact` is app-level (ADR023). `system impact` is the union of its apps' impact. `owner` has no `impact` in v1 because
 `app impact` already lists the affected teams. `type` has none because impact does not apply below the app.
 
 | Today | Proposed | Notes |
@@ -200,7 +200,7 @@ only the third changes what gets answered.
    needs `--fuzzy` would be odd. Checked against a PoC index of the sample data (an older, 541-entity build): a prefix
    already works (`find pay` returns `PaymentGateway` and `PaymentsApi`), but a typo (`find paymnt`) and a name that does
    not exist (`find PaymentService`) both return "No matches". Not checked: whether Ferret can tolerate typos itself. It
-   may have to be done outside Ferret. Hybrid mode (ADR021) covers a different gap, vocabulary mismatch.
+   may have to be done outside Ferret. Hybrid mode (ADR023) covers a different gap, vocabulary mismatch.
 3. **`--fuzzy` on the resolving verbs is opt-in.** With no exact tier matching, `--fuzzy` accepts the best fuzzy candidate only
    when it clears a margin over the runner-up. The resolution is stated in the answer: `Resolved 'paymnts' to
    Billing/PaymentsApi`, on stderr in text format and in the answer body in compact format and as

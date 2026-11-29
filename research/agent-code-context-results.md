@@ -1,7 +1,7 @@
 # Haya as code context for coding agents: eval results
 
 Status: PoC evaluated on branch `poc/agent-code-context` (2026-11-12). This doc reports the results of the PoC proposed in
-`research/agent-code-context.md`. The query index is described in `docs/adr/ADR021-agent-query-index.md`, and the harness
+`research/agent-code-context.md`. The query index is described in `docs/adr/ADR023-agent-query-index.md`, and the harness
 in `evals/README.md`.
 
 **Verdict:**
@@ -508,7 +508,7 @@ is a small lever.
 - **`impact` gave no reason.** It listed apps by hop without the link that pulls each in, and agents checked it with
   2.3 `neighbours` calls per blast run on average (17 on one S18 run).
 
-**The fixes** (`afc18e3`, see ADR021 Consequences):
+**The fixes** (`afc18e3`, see ADR023 Consequences):
 - `find` filters over the whole ranking, lists exact name or id matches first (systems and apps before types, added
   even when the lexical window missed them), takes `--lifecycle`, and needs no terms when a filter is given.
   Lifecycle and tier are in the indexed documents; app lines show a non-production lifecycle (`SupplierFeed
@@ -941,7 +941,7 @@ In rough order of value:
 8. **Fix the harness index race.** Parallel runs crash Roslyn when they build the Haya index from the same solutions.
    Build once and share the index.
 9. **Fix the bug where annotated C# `record`s are not found.** `Roslyn.findClassesWithAttribute` matches only class
-   declarations. Noted in ADR021.
+   declarations. Noted in ADR023.
 
 ## Reproducing
 
@@ -1025,7 +1025,7 @@ Everything we noticed while building and running the PoC, grouped by where the f
 | --- | --- | --- | --- |
 | M1 | Add a publish/consume/call direction to `[Collaborator]` (e.g. `Interaction = Publishes \| Consumes \| Calls`) | `impact --through-events` relies on a publish-verb heuristic; the blast task needed two readings; Sonnet's S25 answer differed defensibly | open |
 | M2 | Provenance on links: declared (annotation) vs inferred (type graph, heuristic) | codegraph stores provenance per edge; would make M1's heuristic visible | idea |
-| M3 | Find annotated C# `record`s | `Roslyn.findClassesWithAttribute` matches only class declarations; found while building the sample; noted in ADR021 | open |
+| M3 | Find annotated C# `record`s | `Roslyn.findClassesWithAttribute` matches only class declarations; found while building the sample; noted in ADR023 | open |
 | M4 | Index build speed and incremental updates | Haya takes about 35 s for 50 solutions; codegraph builds its index in 1.6 s and syncs incrementally | open |
 | M5 | Decide whether queues and databases count as "apps" in blast radius | Sonnet listed `OrderEvents` (a queue) as an affected app on S25 | open |
 | M6 | Consider a tree-sitter code layer for TypeScript, with the attribute model layered on top | codegraph covers about 34 languages this way | idea |

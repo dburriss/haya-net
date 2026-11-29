@@ -41,6 +41,10 @@ module Ids =
     let Global = "global"
     [<Literal>]
     let ShowOrigin = "show_origin"
+    [<Literal>]
+    let IndexDir = "index_dir"
+    [<Literal>]
+    let Search = "search"
 
 /// Parsers from the values on the command line to the `Haya.Core` types.
 module Parse =
@@ -129,6 +133,20 @@ module Commands =
         |> Command.arg (format "Output format. json | yaml (default: yaml)")
         |> analysing
 
+    let index =
+        Command.create "index"
+        |> Command.about "Build the code and architecture index that coding agents query (default .haya/index)"
+        |> Command.arg (
+            Arg.create Ids.Input |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "input_path"
+            |> Arg.help "Solutions and/or haya describe files (json/yaml) to index. Several can be given; one solution is one app. Default: index.inputs from config, then the single *.sln in the current directory")
+        |> Command.arg (
+            Arg.create Ids.IndexDir |> Arg.long "index" |> Arg.valueName "dir"
+            |> Arg.help "Index directory (default: .haya/index, or index.path in config)")
+        |> Command.arg (
+            Arg.create Ids.Search |> Arg.long "search" |> Arg.valueName "mode" |> Arg.possibleValues [ "lexical"; "hybrid" ]
+            |> Arg.help "Search mode: lexical (default) | hybrid (experimental: also builds a semantic index; downloads a ~32 MB model once)")
+        |> Command.arg includeReferences |> Command.arg includeAssembly |> Command.arg verbose
+
     let config =
         Command.create "config"
         |> Command.about "Get and set configuration (env vars, .haya/config.json, global config)"
@@ -146,7 +164,6 @@ module Commands =
             |> Arg.help "With list: show which file or environment variable each value comes from")
 
     /// Flap lists subcommands in one flat table, so the groups are hand-written below it.
-    // Explore commands arrive in a later change: add them to the "Generate"/"Other" text and the subcommand list.
     let root =
         Command.create "haya"
         |> Command.about CliText.aboutRoot
@@ -155,5 +172,6 @@ module Commands =
         |> Command.subcommand diagram
         |> Command.subcommand backstage
         |> Command.subcommand datadog
+        |> Command.subcommand index
         |> Command.subcommand config
-        |> Command.afterHelp "Generate: crc, describe, diagram, backstage, datadog\nOther: config"
+        |> Command.afterHelp "Explore: index\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config"

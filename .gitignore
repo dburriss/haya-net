@@ -595,3 +595,6 @@ devenv.local.nix
 
 # PoC eval harness and outputs live on the poc/agent-code-context-final tag
 evals/
+
+# haya agent query index
+.haya/index/

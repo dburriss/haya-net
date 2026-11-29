@@ -11,6 +11,8 @@ type TypeNode = {
     Source: string
     /// An interface or abstract class: reaching it by use also reaches the types that implement or extend it.
     Abstract: bool
+    /// 1-based line of the type's declaration in `Source`; 0 when unknown. Not used by `Dependencies.attach`.
+    Line: int
 }
 
 /// Code in `From` refers to `To`. `Inherits` when `To` is a base type or an implemented interface of `From`.

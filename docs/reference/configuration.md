@@ -53,6 +53,8 @@ Environment variable names are `HAYA_`, then the key in upper case with `.` writ
 | `diagram.format` | `mermaid`, `html` | Default `-f` of `diagram`. Beats `output.formats` |
 | `describe.format`, `backstage.format`, `datadog.format` | `json`, `yaml` | Default `-f`. Beats `output.formats` |
 | `diagram.output`, `describe.output`, `backstage.output`, `datadog.output` | file | Output file of the command. Beats `output.path` |
+| `index.path` | directory | Directory of the agent query index built by `haya index` (default `.haya/index`) |
+| `index.inputs` | list | Solutions or describe files `haya index` reads when none are given |
 | `viewer.detail` | `systems`, `apps`, `components`, `members` | How deep the html explorer opens when its address has no view of its own: `systems` collapsed, `apps` every app shown, `components` and `members` also every app opened into its classes (there are classes only if `diagram.detail` includes them) |
 | `viewer.complexity.systems` | four ascending numbers | The stops of the colour ramp for a system's border: apps + relationships. See [Complexity colours](../explanation/complexity-colours.md) |
 | `viewer.complexity.links` | four ascending numbers | The stops of the colour ramp for a line between two systems: relationships |

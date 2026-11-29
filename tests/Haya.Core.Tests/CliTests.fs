@@ -161,5 +161,13 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config" ],
+        [ "crc"; "describe"; "diagram"; "backstage"; "datadog"; "index"; "config" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
+
+[<Fact>]
+let ``index takes optional inputs, --index and --search`` () =
+    let m = sub "index" [ "index"; "a.sln"; "b.json"; "--index"; "idx"; "--search"; "hybrid" ]
+    Assert.Equal<string list>([ "a.sln"; "b.json" ], Matches.getMany Ids.Input m)
+    Assert.Equal(Some "idx", Matches.tryString Ids.IndexDir m)
+    Assert.Equal(Some "hybrid", Matches.tryString Ids.Search m)
+    Assert.Empty(Matches.getMany Ids.Input (sub "index" [ "index" ]))

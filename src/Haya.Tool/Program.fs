@@ -24,6 +24,7 @@ module Program =
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
         | Some("backstage", sub) -> run Commands.backstage mapBackstage execBackstageAsync sub
         | Some("datadog", sub) -> run Commands.datadog mapDatadog execDatadogAsync sub
+        | Some("index", sub) -> run Commands.index mapIndex execIndexAsync sub
         | Some("config", sub) ->
             match runConfig sub with
             | Ok answer -> Answer answer

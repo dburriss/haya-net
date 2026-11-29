@@ -26,3 +26,4 @@ Why Haya is built the way it is. Each record is one decision; newer records can 
 | [ADR020](ADR020-layered-config.md) | Layered configuration: env vars, local and global `config.json`, sectioned keys, `haya config` | |
 | [ADR021](ADR021-flap-cli-parser.md) | Flap replaces Argu as the CLI parser; command tree in `Haya.Cli`; usage errors exit 1 | Bun still on yargs |
 | [ADR022](ADR022-graph-uses-key.md) | The graph's `dependsOn` is renamed `uses`; graph format 0.6, describe format 0.7 | Supersedes the key name in ADR018 |
+| [ADR023](ADR023-agent-query-index.md) | A persisted index for coding agents: `haya index`, with `find`, `neighbours`, `get` and `impact` queries to follow, .NET only | Experimental |

@@ -10,7 +10,7 @@ open Xunit
 
 // ---------------------------------------------------------------- the walk (Haya.Core, shared by both analysers)
 
-let private node name = { Key = name; Name = name; Source = "x.cs"; Abstract = false }
+let private node name = { Key = name; Name = name; Source = "x.cs"; Abstract = false; Line = 0 }
 let private abstractNode name = { node name with Abstract = true }
 let private uses a b = { From = a; To = b; Inherits = false }
 let private inherits a b = { From = a; To = b; Inherits = true }
@@ -223,7 +223,7 @@ let private exampleComponents =
     lazy (
         task {
             let! sln = "../../../../../examples/dotnet/Example.sln" |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
-            let! a = sln |> Descriptors.getAnalysisWithMembers true Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+            let! a = sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
             return App.ofDescriptors a.Descriptors |> App.withComponents a.Components |> _.Components
         } |> Async.AwaitTask |> Async.RunSynchronously)
 

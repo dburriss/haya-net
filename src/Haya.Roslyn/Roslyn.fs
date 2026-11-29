@@ -288,7 +288,8 @@ module Roslyn =
                             let from = owner declared
                             if SymbolEqualityComparer.Default.Equals(from, declared.OriginalDefinition) then
                                 nodes.Add { Key = key from; Name = from.Name; Source = sourceOf (from :> ISymbol)
-                                            Abstract = from.TypeKind = TypeKind.Interface || (from.IsAbstract && not from.IsStatic) }
+                                            Abstract = from.TypeKind = TypeKind.Interface || (from.IsAbstract && not from.IsStatic)
+                                            Line = decl.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1 }
                             let edgeTo inherits (t: INamedTypeSymbol) =
                                 edges.Add { From = key from; To = key (owner t); Inherits = inherits }
                             if not (isNull decl.BaseList) then

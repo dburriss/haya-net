@@ -1,0 +1,582 @@
+namespace Haya.Core
+
+/// What the query verbs (`ls`, `show`, `uses`, `used-by`, `impact`, `find`) answer, as plain records so a renderer
+/// (`QueryText`) has nothing left to decide. Pure over an `Index.Index` and free of reflection, so it compiles under Fable.
+/// The `owner` noun is derived from the apps: there is no owner entity, no new attribute and nothing persisted.
+module Query =
+
+    let private lower (s: string) = s.Trim().ToLowerInvariant()
+
+    let private same (a: string) (b: string) = lower a = lower b
+
+    /// What an empty lifecycle or tier is called when counting by it.
+    [<Literal>]
+    let Unspecified = "unspecified"
+
+    // ------------------------------------------------------------------------------------------ rows
+
+    /// One line of `ls` and `find`: what a list shows about a system, app, owner or type. Parts that do not apply are
+    /// empty or 0. `Id` of an owner is its name. `Apps` and `Types` count what a system, app or owner holds.
+    type Row =
+        { Kind: string
+          Id: string
+          Name: string
+          Qualified: string
+          Summary: string
+          System: string
+          App: string
+          Owner: string
+          Lifecycle: string
+          Tier: string
+          AppKind: string
+          Tech: string
+          Source: string
+          Line: int
+          Apps: int
+          Types: int
+          /// An owner: the systems it has apps or ownership in.
+          Systems: string list }
+
+    /// An owner, derived from the apps (and systems) that name it. `ByLifecycle` and `ByTier` count apps per value (they
+    /// are not summed into one figure); an empty value counts as `unspecified`.
+    type OwnerInfo =
+        { Name: string
+          Systems: string list
+          Apps: Index.Entity list
+          Types: int
+          ByLifecycle: (string * int) list
+          ByTier: (string * int) list }
+
+    /// Counting context, built once per call.
+    type private Ctx =
+        { Index: Index.Index
+          Apps: Index.Entity list
+          /// Types per (system, app).
+          TypeCounts: Map<string * string, int>
+          AppByKey: Map<string * string, Index.Entity> }
+
+    let private ctxOf (index: Index.Index) : Ctx =
+        let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App)
+        { Index = index
+          Apps = apps
+          TypeCounts =
+            index.Entities
+            |> List.filter (fun e -> e.Kind = Index.Type)
+            |> List.countBy (fun e -> e.System, e.App)
+            |> Map.ofList
+          AppByKey = apps |> List.map (fun a -> (a.System, a.Name), a) |> Map.ofList }
+
+    let private typesOf (ctx: Ctx) (a: Index.Entity) = Map.tryFind (a.System, a.Name) ctx.TypeCounts |> Option.defaultValue 0
+
+    let private countValues (values: string list) =
+        values |> List.map (fun v -> if v.Trim() = "" then Unspecified else v.Trim()) |> List.countBy id
+
+    let private buildOwners (ctx: Ctx) : OwnerInfo list =
+        Resolve.ownerNames ctx.Index
+        |> List.map (fun name ->
+            let apps = ctx.Apps |> List.filter (fun a -> same a.Owner name)
+            let ownSystems =
+                ctx.Index.Entities |> List.filter (fun e -> e.Kind = Index.System && same e.Owner name) |> List.map (_.Name)
+            { Name = name
+              Systems = (apps |> List.map (_.System) |> List.filter (fun s -> s <> "")) @ ownSystems |> List.distinct |> List.sortBy lower
+              Apps = apps |> List.sortBy (fun a -> lower a.Name, a.Id)
+              Types = apps |> List.sumBy (typesOf ctx)
+              ByLifecycle = countValues (apps |> List.map (_.Lifecycle)) |> List.sortBy (fun (v, n) -> -n, lower v)
+              ByTier = countValues (apps |> List.map (_.Tier)) |> List.sortBy (fun (v, _) -> lower v) })
+
+    /// The owners of the index, in name order.
+    let owners (index: Index.Index) : OwnerInfo list = buildOwners (ctxOf index)
+
+    let private rowOfEntity (ctx: Ctx) (e: Index.Entity) : Row =
+        let r = Resolve.refOfEntity e
+        let appsIn = ctx.Apps |> List.filter (fun a -> a.System = e.Name)
+        { Kind = r.Kind; Id = e.Id; Name = e.Name; Qualified = r.Qualified; Summary = e.Summary; System = e.System; App = e.App
+          Owner = e.Owner; Lifecycle = e.Lifecycle; Tier = e.Tier; AppKind = e.AppKind; Tech = e.Tech; Source = e.Source
+          Line = e.Line; Systems = []
+          Apps = (if e.Kind = Index.System then appsIn.Length else 0)
+          Types =
+              match e.Kind with
+              | Index.App -> typesOf ctx e
+              | Index.System -> appsIn |> List.sumBy (typesOf ctx)
+              | _ -> 0 }
+
+    let private rowOfOwner (o: OwnerInfo) : Row =
+        { Kind = "owner"; Id = o.Name; Name = o.Name; Qualified = o.Name; Summary = ""; System = ""; App = ""; Owner = ""
+          Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = o.Apps.Length; Types = o.Types
+          Systems = o.Systems }
+
+    /// The row of a pointer (a type or app row is the entity; an owner is derived).
+    let rowOf (index: Index.Index) (r: Resolve.Ref) : Row option =
+        let ctx = ctxOf index
+        match r.Kind with
+        | "owner" -> buildOwners ctx |> List.tryFind (fun o -> same o.Name r.Name) |> Option.map rowOfOwner
+        | _ -> Map.tryFind r.Id index.ById |> Option.map (rowOfEntity ctx)
+
+    // ------------------------------------------------------------------------------------------ filters
+
+    /// The filters of `ls` and `find`. Different filters combine with AND, the values of one filter with OR. Names compare
+    /// ignoring case. `Apps` takes `App` or `System/App`.
+    type Filters =
+        { Systems: string list
+          Owners: string list
+          Lifecycles: string list
+          Tiers: string list
+          Kinds: string list
+          Techs: string list
+          Apps: string list }
+
+    module Filters =
+        let empty : Filters =
+            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = [] }
+
+        let isEmpty (f: Filters) = f = empty
+
+        /// The filters that are set, by flag name.
+        let set (f: Filters) : string list =
+            [ if not f.Systems.IsEmpty then "system"
+              if not f.Owners.IsEmpty then "owner"
+              if not f.Lifecycles.IsEmpty then "lifecycle"
+              if not f.Tiers.IsEmpty then "tier"
+              if not f.Kinds.IsEmpty then "kind"
+              if not f.Techs.IsEmpty then "tech"
+              if not f.Apps.IsEmpty then "app" ]
+
+    /// The filters a noun has (the design's filter table).
+    let filtersOf (noun: Resolve.Noun) : string list =
+        match noun with
+        | Resolve.Noun.System -> [ "owner" ]
+        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech" ]
+        | Resolve.Noun.Owner -> [ "system" ]
+        | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app" ]
+
+    /// A set filter the noun does not have, as an error naming both: a filter is rejected, never ignored.
+    let private rejected (noun: Resolve.Noun) (f: Filters) : string option =
+        let has = filtersOf noun
+        match Filters.set f |> List.filter (fun x -> not (List.contains x has)) with
+        | [] -> None
+        | bad :: _ ->
+            let flags = has |> List.map (fun x -> "--" + x) |> String.concat ", "
+            Some $"{Resolve.Noun.name noun} does not have --{bad}. Its filters: {flags}."
+
+    let private anyOf (wanted: string list) (actual: string) = wanted.IsEmpty || wanted |> List.exists (same actual)
+
+    /// The app entity a type belongs to (its lifecycle, tier and owner are the type's).
+    let private appOfType (ctx: Ctx) (e: Index.Entity) = Map.tryFind (e.System, e.App) ctx.AppByKey
+
+    let private matchesApp (wanted: string list) (e: Index.Entity) =
+        wanted.IsEmpty
+        || wanted
+           |> List.exists (fun w ->
+               match w.Split('/') |> Array.map (fun p -> p.Trim()) |> List.ofArray with
+               | [ a ] -> same a e.App
+               | [ s; a ] -> same s e.System && same a e.App
+               | _ -> false)
+
+    let private keeps (ctx: Ctx) (noun: Resolve.Noun) (f: Filters) : Row -> bool =
+        fun (row: Row) ->
+            match noun with
+            | Resolve.Noun.System ->
+                f.Owners.IsEmpty
+                || (anyOf f.Owners row.Owner && row.Owner <> "")
+                || ctx.Apps |> List.exists (fun a -> a.System = row.Name && anyOf f.Owners a.Owner && a.Owner <> "")
+            | Resolve.Noun.App ->
+                anyOf f.Systems row.System && anyOf f.Owners row.Owner && anyOf f.Lifecycles row.Lifecycle
+                && anyOf f.Tiers row.Tier && anyOf f.Kinds row.AppKind && anyOf f.Techs row.Tech
+            | Resolve.Noun.Owner ->
+                f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems)
+            | Resolve.Noun.Type ->
+                let e = (Map.find row.Id ctx.Index.ById)
+                let app = appOfType ctx e
+                let from (get: Index.Entity -> string) = app |> Option.map get |> Option.defaultValue ""
+                anyOf f.Systems row.System && matchesApp f.Apps e
+                && anyOf f.Owners (from (_.Owner)) && anyOf f.Lifecycles (from (_.Lifecycle)) && anyOf f.Tiers (from (_.Tier))
+
+    let private rowsOf (ctx: Ctx) (noun: Resolve.Noun) : Row list =
+        match noun with
+        | Resolve.Noun.Owner -> buildOwners ctx |> List.map rowOfOwner
+        | _ ->
+            let kind = match noun with Resolve.Noun.System -> Index.System | Resolve.Noun.App -> Index.App | _ -> Index.Type
+            ctx.Index.Entities |> List.filter (fun e -> e.Kind = kind) |> List.map (rowOfEntity ctx)
+
+    // ------------------------------------------------------------------------------------------ ranking
+
+    /// A relevance score of a row for the terms (0: not a match): the sum over the terms of the best of an exact name,
+    /// a name prefix, a substring of the name, a word of the name starting with it, then the summary, owner and system.
+    /// A stand-in for a search engine's ranking; a caller with a better one passes the ranked ids instead.
+    let score (terms: string list) (row: Row) : int =
+        let name = lower row.Name
+        let words = Index.Text.words row.Name
+        terms
+        |> List.sumBy (fun t ->
+            let t = lower t
+            if t = "" then 0
+            elif name = t then 100
+            elif name.StartsWith t then 60
+            elif name.Contains t then 40
+            elif words |> List.exists (fun w -> w.StartsWith t) then 30
+            elif (lower row.Summary).Contains t then 10
+            elif (lower row.Owner).Contains t || (lower row.System).Contains t then 5
+            else 0)
+
+    let private byName (rows: Row list) = rows |> List.sortBy (fun r -> lower r.Name, r.Qualified, r.Id)
+
+    let private exactName (terms: string list) (row: Row) = lower row.Name = lower (String.concat " " terms)
+
+    /// `rows` ordered by relevance to the terms and cut to the matches. `ranking` is a pre-ranked list of ids (best
+    /// first; ids it does not list are not matches); with none, `score` ranks. Rows named exactly by the terms come first.
+    let private rank (terms: string list) (ranking: string list option) (rows: Row list) : Row list =
+        let ordered =
+            match ranking with
+            | Some ids ->
+                let position = ids |> List.mapi (fun i id -> id, i) |> List.rev |> Map.ofList
+                rows
+                |> List.choose (fun r -> Map.tryFind r.Id position |> Option.map (fun p -> p, r))
+                |> List.sortBy (fun (p, r) -> p, lower r.Name, r.Id)
+                |> List.map snd
+            | None ->
+                rows
+                |> List.map (fun r -> score terms r, r)
+                |> List.filter (fun (s, _) -> s > 0)
+                |> List.sortBy (fun (s, r) -> -s, lower r.Name, r.Qualified, r.Id)
+                |> List.map snd
+        let exact, rest = ordered |> List.partition (exactName terms)
+        exact @ rest
+
+    // ------------------------------------------------------------------------------------------ ls
+
+    type ListOptions =
+        { Filters: Filters
+          /// The search terms; none lists by name.
+          Terms: string list
+          /// Ids pre-ranked by a search engine, best first. Used when there are terms (owners have no ids there and are
+          /// always ranked by `score`).
+          Ranking: string list option
+          Limit: int option
+          Offset: int }
+
+    module ListOptions =
+        let empty : ListOptions = { Filters = Filters.empty; Terms = []; Ranking = None; Limit = None; Offset = 0 }
+
+    /// A page of `ls`: `Total` is the number of matches before `Offset` and `Limit`.
+    type Page =
+        { Noun: Resolve.Noun
+          Total: int
+          Offset: int
+          Rows: Row list }
+
+    /// `ls` of a noun. An error (the text to print) for a filter the noun does not have, and for `type ls` with neither
+    /// `--app` nor `--system`.
+    let ls (index: Index.Index) (noun: Resolve.Noun) (options: ListOptions) : Result<Page, string> =
+        match rejected noun options.Filters with
+        | Some e -> Error e
+        | None ->
+            if noun = Resolve.Noun.Type && options.Filters.Apps.IsEmpty && options.Filters.Systems.IsEmpty then
+                let n = index.Entities |> List.filter (fun e -> e.Kind = Index.Type) |> List.length
+                Error $"type ls needs --app or --system: the index holds {n} types, so list one app or system at a time."
+            else
+                let ctx = ctxOf index
+                let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
+                let terms = options.Terms |> List.filter (fun t -> t.Trim() <> "")
+                let ordered =
+                    if terms.IsEmpty then byName matching
+                    else rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                let skipped = ordered |> List.skip (min (max 0 options.Offset) ordered.Length)
+                let rows = match options.Limit with Some n -> skipped |> List.truncate (max 0 n) | None -> skipped
+                Ok { Noun = noun; Total = ordered.Length; Offset = max 0 options.Offset; Rows = rows }
+
+    // ------------------------------------------------------------------------------------------ roll-ups
+
+    /// One app level collaboration behind a roll-up.
+    type RollupEdge = { From: Resolve.Ref; To: Resolve.Ref; Link: Index.Link }
+
+    /// What a system or owner uses (or is used by): the thing at the other end, the number of app edges, and with
+    /// `expand` those edges.
+    type Rollup =
+        { Other: Resolve.Ref
+          Count: int
+          Edges: RollupEdge list }
+
+    let private isNodeId (id: string) = id.StartsWith "app:" || id.StartsWith "sys:" || id.StartsWith "person:"
+
+    let private systemRef (ctx: Ctx) (name: string) : Resolve.Ref option =
+        ctx.Index.Entities
+        |> List.tryFind (fun e -> e.Kind = Index.System && e.Name = name)
+        |> Option.map Resolve.refOfEntity
+
+    /// Edges between the ids in `mine` and everything else, grouped by `groupOf` the entity at the other end. An edge
+    /// whose far end is in `mine` or groups to `self` is inside and is left out. `uses`: the links leaving `mine`.
+    let private rollup (ctx: Ctx) (uses: bool) (expand: bool) (mine: Set<string>) (self: Resolve.Ref -> bool) (groupOf: Index.Entity -> Resolve.Ref) : Rollup list =
+        ctx.Index.Links
+        |> List.filter (fun l -> l.Kind = Index.Collaborates && isNodeId l.From && isNodeId l.To)
+        |> List.choose (fun l ->
+            let mineEnd, otherEnd = if uses then l.From, l.To else l.To, l.From
+            if not (mine.Contains mineEnd) || mine.Contains otherEnd then None
+            else
+                match Map.tryFind otherEnd ctx.Index.ById, Map.tryFind mineEnd ctx.Index.ById with
+                | Some other, Some me ->
+                    let group = groupOf other
+                    if self group then None
+                    else
+                        let a, b = if uses then me, other else other, me
+                        Some (group, { From = Resolve.refOfEntity a; To = Resolve.refOfEntity b; Link = l })
+                | _ -> None)
+        |> List.groupBy (fun (g, _) -> g.Id)
+        |> List.map (fun (_, xs) ->
+            { Other = fst xs.Head
+              Count = xs.Length
+              Edges = if expand then xs |> List.map snd else [] })
+        |> List.sortBy (fun r -> lower r.Other.Name, r.Other.Id)
+
+    let private systemRollup (ctx: Ctx) (uses: bool) (expand: bool) (system: Index.Entity) : Rollup list =
+        let mine =
+            system.Id :: (ctx.Apps |> List.filter (fun a -> a.System = system.Name) |> List.map (_.Id)) |> Set.ofList
+        let groupOf (other: Index.Entity) =
+            match other.Kind with
+            | Index.System -> Resolve.refOfEntity other
+            | Index.App when other.System <> "" -> systemRef ctx other.System |> Option.defaultValue (Resolve.refOfEntity other)
+            | _ -> Resolve.refOfEntity other
+        rollup ctx uses expand mine (fun g -> g.Id = system.Id) groupOf
+
+    let private ownerRollup (ctx: Ctx) (uses: bool) (expand: bool) (owner: OwnerInfo) : Rollup list =
+        let mine = owner.Apps |> List.map (_.Id) |> Set.ofList
+        let groupOf (other: Index.Entity) =
+            match other.Kind with
+            | Index.App -> Resolve.ownerRef (if other.Owner.Trim() = "" then "(unknown)" else other.Owner.Trim())
+            | _ -> Resolve.refOfEntity other
+        rollup ctx uses expand mine (fun g -> g.Kind = "owner" && same g.Name owner.Name) groupOf
+
+    // ------------------------------------------------------------------------------------------ show
+
+    /// `show` of one thing. `Entity` is None for an owner (see `Owner`). The link lists are `(link, entity at the other
+    /// end)`: for an app, `Uses` and `UsedBy` are its collaborations with other apps, systems and people; for a type,
+    /// its component dependencies, with `Collaborators` its collaborations and `Structure` its references and
+    /// inheritance (both ways). A system or owner has the roll-ups instead.
+    type Show =
+        { Ref: Resolve.Ref
+          Entity: Index.Entity option
+          Owner: OwnerInfo option
+          /// An app or type: the system it is in (when the index has it).
+          SystemRef: Resolve.Ref option
+          /// A type: the app it is in (when the index has it).
+          AppRef: Resolve.Ref option
+          /// A system or owner: its apps.
+          Apps: Row list
+          /// A system: the owners of its apps.
+          Owners: string list
+          /// An app, system or owner: the number of types it holds.
+          TypeCount: int
+          Uses: (Index.Link * Index.Entity) list
+          UsedBy: (Index.Link * Index.Entity) list
+          Collaborators: (Index.Link * Index.Entity) list
+          Structure: (Index.Link * Index.Entity) list
+          /// All links of the entity at depth 1 (the compact format counts and lists them).
+          Links: Index.LinkSummary
+          UsesRollup: Rollup list
+          UsedByRollup: Rollup list }
+
+    let private notType (_: Index.Link, e: Index.Entity) = e.Kind <> Index.Type
+
+    /// Everything `show` prints about `r`; None when it is not in the index.
+    let show (index: Index.Index) (r: Resolve.Ref) : Show option =
+        let ctx = ctxOf index
+        let empty : Show =
+            { Ref = r; Entity = None; Owner = None; SystemRef = None; AppRef = None; Apps = []; Owners = []; TypeCount = 0; Uses = []; UsedBy = []
+              Collaborators = []; Structure = []; Links = { Out = []; In = [] }; UsesRollup = []; UsedByRollup = [] }
+        match r.Kind with
+        | "owner" ->
+            buildOwners ctx
+            |> List.tryFind (fun o -> same o.Name r.Name)
+            |> Option.map (fun o ->
+                { empty with
+                    Ref = Resolve.ownerRef o.Name
+                    Owner = Some o
+                    Apps = o.Apps |> List.map (rowOfEntity ctx)
+                    TypeCount = o.Types
+                    UsesRollup = ownerRollup ctx true false o
+                    UsedByRollup = ownerRollup ctx false false o })
+        | _ ->
+            Map.tryFind r.Id index.ById
+            |> Option.map (fun e ->
+                let links = Index.links index e.Id
+                let ofKind (kinds: Index.LinkKind list) (xs: (Index.Link * Index.Entity) list) =
+                    xs |> List.filter (fun (l, _) -> List.contains l.Kind kinds)
+                let basis =
+                    { empty with
+                        Ref = Resolve.refOfEntity e
+                        Entity = Some e
+                        Links = links
+                        SystemRef = (if e.Kind = Index.System then None else systemRef ctx e.System)
+                        AppRef = (if e.Kind = Index.Type then appOfType ctx e |> Option.map Resolve.refOfEntity else None) }
+                match e.Kind with
+                | Index.App ->
+                    { basis with
+                        TypeCount = typesOf ctx e
+                        Uses = links.Out |> ofKind [ Index.Collaborates ] |> List.filter notType
+                        UsedBy = links.In |> ofKind [ Index.Collaborates ] |> List.filter notType }
+                | Index.System ->
+                    let apps = ctx.Apps |> List.filter (fun a -> a.System = e.Name)
+                    { basis with
+                        Apps = apps |> List.sortBy (fun a -> lower a.Name, a.Id) |> List.map (rowOfEntity ctx)
+                        Owners = apps |> List.map (_.Owner) |> List.filter (fun o -> o.Trim() <> "") |> List.distinctBy lower |> List.sortBy lower
+                        TypeCount = apps |> List.sumBy (typesOf ctx)
+                        UsesRollup = systemRollup ctx true false e
+                        UsedByRollup = systemRollup ctx false false e }
+                | Index.Type ->
+                    { basis with
+                        Uses = links.Out |> ofKind [ Index.Uses ]
+                        UsedBy = links.In |> ofKind [ Index.Uses ]
+                        Collaborators = (links.Out @ links.In) |> ofKind [ Index.Collaborates ]
+                        Structure = (links.Out @ links.In) |> ofKind [ Index.References; Index.Inherits ] }
+                | Index.Person ->
+                    { basis with
+                        Uses = links.Out |> ofKind [ Index.Collaborates ] |> List.filter notType
+                        UsedBy = links.In |> ofKind [ Index.Collaborates ] |> List.filter notType })
+
+    // ------------------------------------------------------------------------------------------ uses / used-by
+
+    /// `Index.Out`: what it uses; `Index.In`: what uses it.
+    type Relation =
+        { Root: Resolve.Ref
+          RootEntity: Index.Entity option
+          Way: Index.Way
+          Depth: int
+          /// An app or type: the tree (an app's collaborations, a type's component dependencies).
+          Branches: Index.Branch list
+          /// A system or owner: the app edges rolled up, with the edges themselves under `expand`.
+          Rollups: Rollup list
+          Expanded: bool }
+
+    type RelationOptions =
+        { /// 1 or 2 (clamped). Roll-ups are always 1.
+          Depth: int
+          /// The link kinds followed; none: an app's collaborations, a type's component dependencies.
+          Edges: Index.LinkKind list
+          /// A system or owner: list the underlying app edges.
+          Expand: bool }
+
+    module RelationOptions =
+        let defaults : RelationOptions = { Depth = 1; Edges = []; Expand = false }
+
+    let rec private prune (keep: Index.Entity -> bool) (bs: Index.Branch list) : Index.Branch list =
+        bs |> List.filter (fun b -> keep b.Entity) |> List.map (fun b -> { b with Children = prune keep b.Children })
+
+    /// What `r` uses (`Index.Out`) or is used by (`Index.In`). None when `r` is not in the index. `Index.Both` is read
+    /// as `Index.Out`.
+    let relation (index: Index.Index) (way: Index.Way) (r: Resolve.Ref) (options: RelationOptions) : Relation option =
+        let way = if way = Index.In then Index.In else Index.Out
+        let ctx = ctxOf index
+        let depth = max 1 (min 2 options.Depth)
+        let basis =
+            { Root = r; RootEntity = None; Way = way; Depth = depth; Branches = []; Rollups = []; Expanded = options.Expand }
+        match r.Kind with
+        | "owner" ->
+            buildOwners ctx
+            |> List.tryFind (fun o -> same o.Name r.Name)
+            |> Option.map (fun o -> { basis with Root = Resolve.ownerRef o.Name; Depth = 1; Rollups = ownerRollup ctx (way = Index.Out) options.Expand o })
+        | _ ->
+            match Map.tryFind r.Id index.ById with
+            | None -> None
+            | Some e ->
+                match e.Kind with
+                | Index.System ->
+                    Some { basis with RootEntity = Some e; Depth = 1; Rollups = systemRollup ctx (way = Index.Out) options.Expand e }
+                | _ ->
+                    let isType = e.Kind = Index.Type
+                    let kinds = if options.Edges.IsEmpty then (if isType then [ Index.Uses ] else [ Index.Collaborates ]) else options.Edges
+                    let tree = Index.neighbours index e.Id way kinds depth
+                    let branches = tree |> Option.map (_.Branches) |> Option.defaultValue []
+                    // class level collaborations hang off apps' far ends too: keep an app's tree to nodes
+                    let branches = if isType || not (List.contains Index.Collaborates kinds) then branches else prune (fun x -> x.Kind <> Index.Type) branches
+                    Some { basis with RootEntity = Some e; Branches = branches }
+
+    // ------------------------------------------------------------------------------------------ impact
+
+    /// What is affected when an app or system goes down (`Index.impactWith`; a system is its apps taken together, so the
+    /// apps inside it are not listed). None for an owner or a type, or an unknown ref.
+    let impact (index: Index.Index) (throughEvents: bool) (r: Resolve.Ref) : Index.Impact option =
+        match r.Kind with
+        | "app" | "system" -> Index.impactWith { ThroughEvents = throughEvents } index r.Id
+        | _ -> None
+
+    // ------------------------------------------------------------------------------------------ find
+
+    type Group = { Total: int; Rows: Row list }
+
+    /// `find` results by kind: systems, apps and owners, then the top types.
+    type FindResult =
+        { Terms: string list
+          Systems: Group
+          Apps: Group
+          Owners: Group
+          Types: Group
+          /// Types not shown.
+          TypesMore: int
+          /// The `ls` flag that lists all the types of the top type's app: `--app System/App`; "" without types.
+          TypesScope: string }
+
+    type FindOptions =
+        { /// Nouns to search; none searches all.
+          Nouns: Resolve.Noun list
+          /// A noun without a set filter cannot match it and is left out.
+          Filters: Filters
+          /// Ids pre-ranked by a search engine, best first (see `ListOptions.Ranking`).
+          Ranking: string list option
+          /// Most systems, apps and owners shown.
+          Limit: int
+          /// Most types shown.
+          TypeCap: int }
+
+    module FindOptions =
+        let defaults : FindOptions = { Nouns = []; Filters = Filters.empty; Ranking = None; Limit = 20; TypeCap = 5 }
+
+    /// Ranked search across systems, apps, owners and types, grouped by kind. An error without terms.
+    let find (index: Index.Index) (terms: string list) (options: FindOptions) : Result<FindResult, string> =
+        let terms = terms |> List.filter (fun t -> t.Trim() <> "")
+        if terms.IsEmpty then Error "find needs something to search for."
+        else
+            let ctx = ctxOf index
+            let nouns = if options.Nouns.IsEmpty then Resolve.Noun.all else options.Nouns
+            let group (noun: Resolve.Noun) (cap: int) : Group =
+                let has = filtersOf noun
+                let applies = Filters.set options.Filters |> List.forall (fun f -> List.contains f has)
+                if not (List.contains noun nouns) || not applies then { Total = 0; Rows = [] }
+                else
+                    let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
+                    let ranked = rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                    { Total = ranked.Length; Rows = List.truncate cap ranked }
+            let types = group Resolve.Noun.Type options.TypeCap
+            { Terms = terms
+              Systems = group Resolve.Noun.System options.Limit
+              Apps = group Resolve.Noun.App options.Limit
+              Owners = group Resolve.Noun.Owner options.Limit
+              Types = types
+              TypesMore = types.Total - types.Rows.Length
+              TypesScope =
+                match types.Rows with
+                | [] -> ""
+                | top :: _ ->
+                    let qualified = [ top.System; top.App ] |> List.filter (fun s -> s <> "") |> String.concat "/"
+                    "--app " + (if qualified = "" then top.App else qualified) }
+            |> Ok
+
+    // ------------------------------------------------------------------------------------------ names
+
+    /// What shell completion needs: names, no ids.
+    type Names =
+        { Systems: string list
+          Apps: string list
+          /// `System/App` of every app.
+          QualifiedApps: string list
+          Owners: string list }
+
+    let names (index: Index.Index) : Names =
+        let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App)
+        let sorted (xs: string list) = xs |> List.filter (fun x -> x <> "") |> List.distinct |> List.sortBy (fun x -> lower x, x)
+        { Systems = index.Entities |> List.filter (fun e -> e.Kind = Index.System) |> List.map (_.Name) |> sorted
+          Apps = apps |> List.map (_.Name) |> sorted
+          QualifiedApps = apps |> List.map (fun a -> (Resolve.refOfEntity a).Qualified) |> sorted
+          Owners = Resolve.ownerNames index }
+
+    /// One name per line: the owners, systems, apps, then the `System/App` forms (each once).
+    let namesText (n: Names) : string =
+        n.Owners @ n.Systems @ n.Apps @ n.QualifiedApps |> List.distinct |> String.concat "\n"

@@ -19,6 +19,11 @@
         <Compile Include="ReferencedAttributeTests.fs" />
         <Compile Include="MemberTests.fs" />
         <Compile Include="DependencyTests.fs" />
+        <Compile Include="IndexTests.fs" />
+        <Compile Include="QueryFixture.fs" />
+        <Compile Include="ResolveTests.fs" />
+        <Compile Include="QueryTests.fs" />
+        <Compile Include="QueryTextTests.fs" />
         <Compile Include="ConfigTests.fs" />
         <Compile Include="CliTests.fs" />
     </ItemGroup>

@@ -16,6 +16,7 @@ module ResultBuilder =
 module Cli =
     open Haya.Core.Analysis
     open Haya.Roslyn
+    open Haya.Tool.Inputs
     open System
     open System.Threading.Tasks
     
@@ -30,47 +31,6 @@ module Cli =
     let private referenceSettings (cfg: Config.Resolved) (includeFlag: bool) (globs: string list) =
         let include' = includeFlag || (Config.flag cfg "dotnet.references.include" = Some true)
         include', (globs @ Config.list cfg "dotnet.references.assemblies") |> List.distinct
-
-    /// How a solution is analysed beyond its own source: which compiled references to read, whether to report them, and
-    /// whether to collect the constructors and members of the annotated classes (`Detail.Members`).
-    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool }
-
-    let analysisOptions (includeReferences: bool) (assemblyGlobs: string list) (verbose: bool) =
-        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false }
-
-    /// The apps of one input: a haya describe file (json/yaml) or an analysed solution (one app).
-    let private loadOne (options: AnalysisOptions) (currentDirectory: string) (path: string) : Task<Result<App list, string>> = task {
-        if not (IO.fileExists path) then return Error $"Input not found: {path}"
-        elif Decode.isDescribeFile path then
-            return Decode.apps path (IO.readAllText path)
-        else
-            let! sln = path |> Roslyn.openSolution
-            let! analysis = sln |> Descriptors.getAnalysisWithMembers options.Members options.References currentDirectory Descriptors.attributeNames
-            if options.Verbose then
-                for (assembly, typeName) in analysis.Referenced do
-                    printfn "Including %s: %s" assembly typeName
-                match analysis.Dependencies with
-                | Some d -> printfn "Dependencies: %d types, %d edges in %d ms" d.Types d.Edges d.Milliseconds
-                | None -> ()
-            return Ok [ App.ofDescriptors analysis.Descriptors |> App.withLanguage Language.DotNet |> App.withComponents analysis.Components ]
-    }
-
-    /// Loads every input and merges them into one system (warnings about conflicts go to stderr).
-    let loadApps (options: AnalysisOptions) (currentDirectory: string) (paths: string list) : Task<Result<App list, string>> = task {
-        let apps = ref []
-        let error = ref None
-        for path in paths do
-            if error.Value.IsNone then
-                match! loadOne options currentDirectory path with
-                | Ok loaded -> apps.Value <- apps.Value @ loaded
-                | Error e -> error.Value <- Some e
-        match error.Value with
-        | Some e -> return Error e
-        | None ->
-            let merged, warnings = Merge.apps apps.Value
-            for w in warnings do eprintfn "Warning: %s" w
-            return Ok merged
-    }
 
     /// A parsed value from the matches; a bad value is a usage error.
     let private opt (parse: string -> Result<'a, string>) (id: string) (m: Matches) = Matches.tryGetWith parse id m
@@ -116,7 +76,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Describe.serialize cmd apps
                 |> IO.write cmd.OutputPath |> function
@@ -147,7 +108,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Crc.sprintMarkdown cmd apps
                 |> IO.write cmd.OutputPath |> function
@@ -180,7 +142,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Backstage.generateCatalog cmd apps
                 |> IO.write cmd.OutputPath
@@ -214,7 +177,8 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Datadog.generateCatalog cmd apps
                 |> IO.write cmd.OutputPath
@@ -255,13 +219,51 @@ module Cli =
         let pathToSln = String.concat ", " cmd.InputPaths
         match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
-        | Ok apps ->
+        | Ok loaded ->
+            let apps = loaded.Apps
             return
                 Diagram.generateDiagram cmd apps
                 |> IO.write cmd.OutputPath
                 |> function
                 | Ok _ -> Ok(0, $"Diagram successfully generated from {pathToSln}")
                 | Error e -> Error(1, e)    
+    }
+
+    /// What `haya index` builds from, where and how.
+    type IndexCommand = { InputPaths: string list; Dir: string; Search: string; CurrentDirectory: string }
+
+    /// Maps the `index` matches (and the configuration). Inputs: the arguments, else `index.inputs`, else the single `*.sln`
+    /// in the current directory; several or none is a usage error.
+    let mapIndex (m: Matches) : Result<IndexCommand * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! search =
+                match Matches.tryString Ids.Search m |> Option.map (fun s -> s.ToLowerInvariant()) with
+                | Some s when not (List.contains s IndexStore.searchModes) -> Error $"Unknown --search '{s}'. Use lexical | hybrid"
+                | s -> Ok (defaultArg s "lexical")
+            let dir =
+                Matches.tryString Ids.IndexDir m
+                |> Option.orElse (Config.text cfg "index.path")
+                |> Option.defaultValue IndexStore.defaultDir
+            let! inputs =
+                match [ Matches.getMany Ids.Input m; Config.list cfg "index.inputs" ] |> List.tryFind (fun xs -> not xs.IsEmpty) with
+                | Some xs -> Ok xs
+                | None ->
+                    match IO.Directory.GetFiles(currentDir, "*.sln") |> Array.sort |> List.ofArray with
+                    | [ sln ] -> Ok [ sln ]
+                    | _ -> Error "No inputs: pass solutions or describe files, set index.inputs, or run in a directory with a single *.sln"
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            return ({ InputPaths = inputs; Dir = dir; Search = search; CurrentDirectory = currentDir }, options)
+        }
+
+    let execIndexAsync (cmd: IndexCommand, options: AnalysisOptions) = task {
+        let watch = Diagnostics.Stopwatch.StartNew()
+        match! IndexStore.build cmd.Dir options cmd.Search cmd.CurrentDirectory cmd.InputPaths with
+        | Error e -> return Error(1, e)
+        | Ok (store, docs) ->
+            return Ok(0, $"Indexed {store.Index.Entities.Length} entities, {store.Index.Links.Length} links, {docs} docs ({cmd.Search} search) in {watch.ElapsedMilliseconds} ms -> {cmd.Dir}")
     }
 
     /// `haya config list | get | set | unset`. Needs no analysis, so it has its own entry rather than a mapper with options.

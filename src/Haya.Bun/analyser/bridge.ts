@@ -87,7 +87,7 @@ export const toFableComponent = (c: ComponentInfo): ComponentDetail =>
 const withDependencies = (components: ComponentInfo[], graph: Analysis["typeGraph"] | undefined): FSharpList<ComponentDetail> => {
   const cs = ofArray(components.map(toFableComponent));
   if (!graph) return cs;
-  const nodes = ofArray(graph.nodes.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract)));
+  const nodes = ofArray(graph.nodes.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract, n.line)));
   const edges = ofArray(graph.edges.map((e) => new TypeEdge(e.from, e.to, e.inherits)));
   return Dependencies_attach(nodes, edges, cs);
 };
