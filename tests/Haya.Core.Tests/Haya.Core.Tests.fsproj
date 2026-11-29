@@ -26,6 +26,7 @@
         <Compile Include="QueryTextTests.fs" />
         <Compile Include="ConfigTests.fs" />
         <Compile Include="CliTests.fs" />
+        <Compile Include="QueryCommandTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
@@ -46,6 +47,7 @@
       <ProjectReference Include="..\..\src\Haya.Core\Haya.Core.fsproj" />
       <ProjectReference Include="..\..\src\Haya.Roslyn\Haya.Roslyn.fsproj" />
       <ProjectReference Include="..\..\src\Haya\Haya.fsproj" />
+      <ProjectReference Include="..\..\src\Haya.Tool\Haya.Tool.fsproj" />
     </ItemGroup>
 
 </Project>

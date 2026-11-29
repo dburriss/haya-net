@@ -36,7 +36,9 @@
     <ItemGroup>
         <Compile Include="Inputs.fs" />
         <Compile Include="IndexStore.fs" />
+        <Compile Include="Completions.fs" />
         <Compile Include="Cli.fs" />
+        <Compile Include="Commands/Query.fs" />
         <Compile Include="Program.fs"/>
     </ItemGroup>
 

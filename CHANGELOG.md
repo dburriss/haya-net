@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Query commands for exploring an analysed solution from the terminal: `haya system|app|owner|type ls|show|uses|used-by`, `impact` on
+  `system` and `app`, `haya find <terms>` and `haya index`. Names, not ids, with `System/App` to disambiguate; filters
+  (`--system --owner --lifecycle --tier --kind --tech --app`); `--format auto|text|compact|json` (`auto` is compact when piped);
+  exit code 2 when a name does not resolve; the first query builds the index from `--input`, `index.inputs` or the single `.sln`;
+  names complete from `names.txt`. New `index.path` and `index.inputs` settings. C# only: the TypeScript CLI does not have them
+  yet. See ADR023, ADR024 and the [query reference](docs/reference/cli-query.md).
+
 ### Changed
 - **Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so
   the explorer, the graph JSON and the coming query commands share one vocabulary. Describe `0.7` changes no key (describe `0.0`

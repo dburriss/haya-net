@@ -27,3 +27,4 @@ Why Haya is built the way it is. Each record is one decision; newer records can 
 | [ADR021](ADR021-flap-cli-parser.md) | Flap replaces Argu as the CLI parser; command tree in `Haya.Cli`; usage errors exit 1 | Bun still on yargs |
 | [ADR022](ADR022-graph-uses-key.md) | The graph's `dependsOn` is renamed `uses`; graph format 0.6, describe format 0.7 | Supersedes the key name in ADR018 |
 | [ADR023](ADR023-agent-query-index.md) | A persisted index for coding agents: `haya index`, with `find`, `neighbours`, `get` and `impact` queries to follow, .NET only | Experimental |
+| [ADR024](ADR024-query-cli-grammar.md) | Noun-verb query CLI: `system\|app\|owner\|type ls\|show\|uses\|used-by\|impact`, `find`, name resolution, formats, exit codes | Replaces the PoC `haya query` (ADR023); Bun has no query verbs yet |

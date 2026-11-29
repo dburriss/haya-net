@@ -1,0 +1,97 @@
+# Query commands reference
+
+Commands to explore an analysed code base from the terminal. They read an index (see [Index](#index)), so a question is
+answered without analysing the solution again. C# only for now: the TypeScript CLI does not have them yet. Design: [ADR024](../adr/ADR024-query-cli-grammar.md).
+
+```
+haya system  ls | show <name> | uses <name> | used-by <name> | impact <name>
+haya app     ls | show <name> | uses <name> | used-by <name> | impact <name>
+haya owner   ls | show <name> | uses <name> | used-by <name>
+haya type    ls | show <name> | uses <name> | used-by <name>
+haya find <terms...>
+haya index [<input>...]
+```
+
+| Verb | Answers |
+| --- | --- |
+| `ls [terms...]` | The things of that kind, by name, or ranked by the terms. `type ls` needs `--app` or `--system`. |
+| `show <name>` | What is known: description, owner, tech, who uses it and what it uses. A type also shows its source, members and dependencies (in compact output, `--full` adds the members). |
+| `uses <name>` | What it uses. For a type: the components it reaches in code ([ADR018](../adr/ADR018-component-dependencies.md)). |
+| `used-by <name>` | What uses it. |
+| `impact <name>` | The apps that break if it goes down, directly or through others, and the teams affected. `system` is the union of its apps. |
+
+An `owner` is derived from the owner names on apps and systems. Its `show` lists what it owns, with counts by lifecycle and by tier,
+and `uses` and `used-by` roll up its apps. The same roll-up applies to a `system`: it shows the other systems or owners with an edge
+count, and `--expand` lists the app edges. Edges inside the system or owner are left out.
+
+## Names
+
+A `<name>` is what you see in the docs and diagrams, not an id. The noun fixes the kind, so `haya app show Gateway` only looks at apps.
+
+1. A full id (`app:billing_payments_api`) matches exactly.
+2. Otherwise, case-insensitively: the exact name, then (types) the end of the full name, then a prefix.
+3. `System/App` picks between two apps with the same name (`Billing/Gateway`). `App/Type` and `System/App/Type` do the same for types.
+4. One match wins. Several at the same level is an error that lists the names to copy. It never guesses.
+5. No match lists the closest names of the same kind, and says when the name is another kind: `There is a system 'Billing': haya system show Billing`.
+
+## Flags
+
+On every verb:
+
+| Flag | Meaning |
+| --- | --- |
+| `--format auto\|text\|compact\|json` | `auto` (default) is compact when the output is redirected, text on a terminal. |
+| `--json` | Shorthand for `--format json`. |
+| `--index <dir>` | Index directory (default `.haya/index`, or `index.path`). |
+| `--input <path>` | Solution or describe file to build the first index from. Can be repeated. |
+| `--refresh` | Rebuild the index from its inputs before answering. |
+| `--no-color` | Accepted; output is plain text today. |
+| `--ids` | Text only: show ids next to names. |
+
+On `ls` and `find`, filters. Different filters combine with AND, a repeated filter matches any of its values. A filter a noun does
+not have is an error on `ls`, and leaves that kind out of `find`.
+
+| Filter | `system` | `app` | `owner` | `type` |
+| --- | :-: | :-: | :-: | :-: |
+| `--system` | | yes | yes | yes |
+| `--owner` | yes | yes | | yes |
+| `--lifecycle` | | yes | | yes |
+| `--tier` | | yes | | yes |
+| `--kind` (app kind) | | yes | | |
+| `--tech` | | yes | | |
+| `--app` | | | | yes |
+
+Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2`, `--edges contains,references,inherits,uses,collaborates`, and
+`--expand` on `system` and `owner`; `impact --through-events` (follow publish and consume through queues); `type show --full` (compact only).
+
+`find` prints apps, systems and owners first, then the top 5 types with a `(N more, haya type ls ...)` line.
+
+## Output
+
+- **text**: names, aligned columns, no index header. Types show `file:line`.
+- **compact**: one line per hit, with ids, and a first line `haya index · <age> · <n> entities`. The format the agent evaluations measured.
+- **json**: the stable contract, `"schema": 1`, with ids and names. A relation uses `uses` and `usedBy`. A name that does not
+  resolve gives `{ "schema": 1, "error": "not_found" | "ambiguous", "noun", "input", ... }`.
+
+Everything that is not the answer (index built, index stale) goes to stderr.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Answered, including "no results" for `find` and `ls`. |
+| 1 | Usage error (unknown verb, a filter the noun lacks, `type ls` without `--app` or `--system`), unreadable input, no index and nothing to build one from. |
+| 2 | A name did not resolve, or matched several things (`show`, `uses`, `used-by`, `impact`). |
+
+## Index
+
+`haya index [<input>...]` builds the index: a solution or describe file, falling back to `index.inputs` and then the single `.sln` in
+the current directory (`--search lexical|hybrid`, `--include-references`, `--include-assembly`, `-v` as for the generators). The first
+query with no index builds one the same way. A query on an index older than its newest input prints
+`index is older than X.sln; --refresh to rebuild` and still answers. It also writes `names.txt`. See [ADR023](../adr/ADR023-agent-query-index.md).
+Keep `.haya/index/` out of git.
+
+## Completion
+
+Name arguments complete from `names.txt` when the shell script from Flap's completions calls back (`HAYA_COMPLETE=<shell> haya app show Pa`).
+With no index it returns nothing. It offers owners, systems and apps whatever the noun, and uses `index.path` or the default directory.

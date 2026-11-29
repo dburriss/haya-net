@@ -45,6 +45,51 @@ module Ids =
     let IndexDir = "index_dir"
     [<Literal>]
     let Search = "search"
+    // the query verbs (explore commands)
+    [<Literal>]
+    let Name = "name"
+    [<Literal>]
+    let Terms = "terms"
+    [<Literal>]
+    let OutFormat = "out_format"
+    [<Literal>]
+    let Json = "json"
+    [<Literal>]
+    let InputFlag = "input"
+    [<Literal>]
+    let Refresh = "refresh"
+    [<Literal>]
+    let NoColor = "no_color"
+    [<Literal>]
+    let ShowIds = "ids"
+    [<Literal>]
+    let FilterSystem = "system"
+    [<Literal>]
+    let FilterOwner = "owner"
+    [<Literal>]
+    let FilterLifecycle = "lifecycle"
+    [<Literal>]
+    let FilterTier = "tier"
+    [<Literal>]
+    let FilterKind = "kind"
+    [<Literal>]
+    let FilterTech = "tech"
+    [<Literal>]
+    let FilterApp = "app"
+    [<Literal>]
+    let Limit = "limit"
+    [<Literal>]
+    let Offset = "offset"
+    [<Literal>]
+    let Depth = "depth"
+    [<Literal>]
+    let Edges = "edges"
+    [<Literal>]
+    let Expand = "expand"
+    [<Literal>]
+    let ThroughEvents = "through_events"
+    [<Literal>]
+    let Full = "full"
 
 /// Parsers from the values on the command line to the `Haya.Core` types.
 module Parse =
@@ -56,6 +101,21 @@ module Parse =
         Value.oneOf [ "apps", Detail.Apps; "components", Detail.Components; "members", Detail.Members ]
     let diagramFormat : string -> Result<DiagramFormat, string> =
         Value.oneOf [ "mermaid", DiagramFormat.Mermaid; "html", DiagramFormat.Html ]
+
+    /// `--edges`: the link kinds to follow, comma separated or repeated.
+    let edges (values: string list) : Result<Index.LinkKind list, string> =
+        let kinds = [ "contains"; "references"; "inherits"; "uses"; "collaborates" ]
+        values
+        |> List.collect (fun v -> v.Split(',') |> List.ofArray)
+        |> List.map (fun v ->
+            match Index.LinkKind.tryParse v with
+            | Some k -> Ok k
+            | None -> Error ("Unknown edge kind '" + v + "'. Use: " + String.concat ", " kinds))
+        |> List.fold (fun acc r ->
+            match acc, r with
+            | Error e, _ -> Error e
+            | _, Error e -> Error e
+            | Ok xs, Ok k -> Ok (xs @ [ k ])) (Ok [])
 
 /// The command tree: Flap definitions only (no I/O, no analysis), so another host can reuse it.
 /// -f, -d and -o carry no default on purpose: an explicit flag must be told from an absent one so configuration
@@ -163,15 +223,146 @@ module Commands =
             Arg.create Ids.ShowOrigin |> Arg.long "show-origin" |> Arg.flag
             |> Arg.help "With list: show which file or environment variable each value comes from")
 
+    // ------------------------------------------------------------------------------------------ explore
+
+    let private outFormat =
+        Arg.create Ids.OutFormat |> Arg.long "format" |> Arg.valueName "format"
+        |> Arg.possibleValues [ "auto"; "text"; "compact"; "json" ]
+        |> Arg.help "Output format. auto | text | compact | json (default: auto, which is compact when the output is redirected and text on a terminal)"
+
+    /// The flags every explore verb shares.
+    let private shared (c: Command) =
+        c
+        |> Command.arg outFormat
+        |> Command.arg (Arg.create Ids.Json |> Arg.long "json" |> Arg.flag |> Arg.help "Shorthand for --format json")
+        |> Command.arg (
+            Arg.create Ids.IndexDir |> Arg.long "index" |> Arg.valueName "dir"
+            |> Arg.help "Index directory (default: .haya/index, or index.path in config)")
+        |> Command.arg (
+            Arg.create Ids.InputFlag |> Arg.long "input" |> Arg.append |> Arg.valueName "path"
+            |> Arg.help "Solution or haya describe file to build the index from when there is none yet. Can be repeated (default: index.inputs from config, then the single *.sln in the current directory)")
+        |> Command.arg (
+            Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
+            |> Arg.help "Rebuild the index from its inputs before answering")
+        |> Command.arg (
+            Arg.create Ids.NoColor |> Arg.long "no-color" |> Arg.flag
+            |> Arg.help "Never use colour (output is plain text today; the flag is accepted so scripts can pass it)")
+        |> Command.arg (
+            Arg.create Ids.ShowIds |> Arg.long "ids" |> Arg.flag
+            |> Arg.help "Text format only: show ids next to names")
+
+    let private nameArg (noun: string) (complete: string -> string list) =
+        Arg.create Ids.Name |> Arg.positional 1 |> Arg.required |> Arg.valueName "name"
+        |> Arg.help $"The {noun}: a name, or System/App to pick one of several with the same name. A name with spaces needs quotes"
+        |> Arg.completerValues complete
+
+    let private repeatable (id: string) (flag: string) (help: string) =
+        Arg.create id |> Arg.long flag |> Arg.append |> Arg.valueName flag |> Arg.help (help + ". Can be repeated (any of them matches)")
+
+    /// The filters of `ls` and `find`. Every noun gets the flags; one it lacks is rejected with the reason (see `Query.ls`).
+    let private filters (c: Command) =
+        c
+        |> Command.arg (repeatable Ids.FilterSystem "system" "Only things in this system (not for systems)")
+        |> Command.arg (repeatable Ids.FilterOwner "owner" "Only things owned by this team (not for owners)")
+        |> Command.arg (repeatable Ids.FilterLifecycle "lifecycle" "Only apps and types in apps with this lifecycle (not for systems and owners)")
+        |> Command.arg (repeatable Ids.FilterTier "tier" "Only apps and types in apps with this tier (not for systems and owners)")
+        |> Command.arg (repeatable Ids.FilterKind "kind" "Only apps of this kind, such as api, worker or database (apps only)")
+        |> Command.arg (repeatable Ids.FilterTech "tech" "Only apps using this technology (apps only)")
+        |> Command.arg (repeatable Ids.FilterApp "app" "Only types in this app, App or System/App (types only)")
+
+    let private lsVerb (noun: string) =
+        Command.create "ls"
+        |> Command.about $"List {noun}s, by name or ranked by the search terms"
+        |> Command.arg (
+            Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "terms"
+            |> Arg.help "Rank by these terms instead of listing by name")
+        |> filters
+        |> Command.arg (
+            Arg.create Ids.Limit |> Arg.long "limit" |> Arg.valueName "n" |> Arg.help "Show at most this many")
+        |> Command.arg (
+            Arg.create Ids.Offset |> Arg.long "offset" |> Arg.valueName "n" |> Arg.help "Skip this many first (with --limit, to page)")
+        |> shared
+
+    let private showVerb (noun: string) (complete: string -> string list) (withFull: bool) =
+        Command.create "show"
+        |> Command.about $"Show what is known about this {noun}"
+        |> Command.arg (nameArg noun complete)
+        |> fun c ->
+            if withFull then
+                c |> Command.arg (
+                    Arg.create Ids.Full |> Arg.long "full" |> Arg.flag
+                    |> Arg.help "Compact format: also list every member, responsibility and dependency (text always shows them)")
+            else c
+        |> shared
+
+    let private relationVerb (verb: string) (about: string) (noun: string) (complete: string -> string list) (withExpand: bool) =
+        Command.create verb
+        |> Command.about about
+        |> Command.arg (nameArg noun complete)
+        |> Command.arg (
+            Arg.create Ids.Depth |> Arg.long "depth" |> Arg.valueName "n" |> Arg.possibleValues [ "1"; "2" ]
+            |> Arg.help "How many steps to follow, 1 or 2 (default: 1)")
+        |> Command.arg (
+            Arg.create Ids.Edges |> Arg.long "edges" |> Arg.append |> Arg.delimiter ',' |> Arg.valueName "kinds"
+            |> Arg.help "Link kinds to follow: contains, references, inherits, uses, collaborates (comma separated; default: an app's collaborations, a type's component dependencies)")
+        |> fun c ->
+            if withExpand then
+                c |> Command.arg (
+                    Arg.create Ids.Expand |> Arg.long "expand" |> Arg.flag
+                    |> Arg.help "List the app-to-app edges behind each rolled-up line")
+            else c
+        |> shared
+
+    let private impactVerb (noun: string) (complete: string -> string list) =
+        Command.create "impact"
+        |> Command.about $"Show what breaks, and which teams are affected, if the {noun} goes down"
+        |> Command.arg (nameArg noun complete)
+        |> Command.arg (
+            Arg.create Ids.ThroughEvents |> Arg.long "through-events" |> Arg.flag
+            |> Arg.help "Also follow events: apps that consume from a queue an affected app publishes to are affected too")
+        |> shared
+
+    /// A noun: `ls`, `show`, `uses`, `used-by`, and `impact` where it applies. `rolledUp` nouns (system, owner) take `--expand`.
+    let private noun (name: string) (about: string) (complete: string -> string list) (hasImpact: bool) (rolledUp: bool) =
+        Command.create name
+        |> Command.about about
+        |> Command.subcommandRequired
+        |> Command.subcommand (lsVerb name)
+        |> Command.subcommand (showVerb name complete (name = "type"))
+        |> Command.subcommand (relationVerb "uses" $"Show what the {name} uses" name complete rolledUp)
+        |> Command.subcommand (relationVerb "used-by" $"Show what uses the {name}" name complete rolledUp)
+        |> fun c -> if hasImpact then c |> Command.subcommand (impactVerb name complete) else c
+
+    let find =
+        Command.create "find"
+        |> Command.about "Search systems, apps, owners and types for some terms"
+        |> Command.arg (
+            Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.required |> Arg.valueName "terms"
+            |> Arg.help "What to search for")
+        |> filters
+        |> shared
+
+    /// The explore nouns. `complete` gives the names to offer for a `<name>` argument (the tree itself does no I/O).
+    let nouns (complete: string -> string list) : Command list =
+        [ noun "system" "Explore systems" complete true true
+          noun "app" "Explore apps" complete true false
+          noun "owner" "Explore owners (the teams named on apps and systems)" complete false true
+          noun "type" "Explore types (the classes inside apps)" complete false false ]
+
     /// Flap lists subcommands in one flat table, so the groups are hand-written below it.
-    let root =
+    let rootWith (complete: string -> string list) =
         Command.create "haya"
         |> Command.about CliText.aboutRoot
+        |> Command.subcommands (nouns complete)
+        |> Command.subcommand find
+        |> Command.subcommand index
         |> Command.subcommand crc
         |> Command.subcommand describe
         |> Command.subcommand diagram
         |> Command.subcommand backstage
         |> Command.subcommand datadog
-        |> Command.subcommand index
         |> Command.subcommand config
-        |> Command.afterHelp "Explore: index\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config"
+        |> Command.afterHelp "Explore: system, app, owner, type, find, index\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config"
+
+    /// The tree without name completion (for hosts and tests that do no I/O).
+    let root = rootWith (fun _ -> [])

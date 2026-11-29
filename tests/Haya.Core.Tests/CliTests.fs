@@ -161,7 +161,7 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "crc"; "describe"; "diagram"; "backstage"; "datadog"; "index"; "config" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "index"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]
@@ -171,3 +171,134 @@ let ``index takes optional inputs, --index and --search`` () =
     Assert.Equal(Some "idx", Matches.tryString Ids.IndexDir m)
     Assert.Equal(Some "hybrid", Matches.tryString Ids.Search m)
     Assert.Empty(Matches.getMany Ids.Input (sub "index" [ "index" ]))
+
+// ---------------------------------------------------------------- the explore verbs
+
+/// The matches of `<noun> <verb>` (or `find`).
+let private verb (args: string list) : Matches =
+    match args with
+    | [ "find" ] | "find" :: _ -> sub "find" args
+    | noun :: _ ->
+        match Matches.subcommand (sub noun args) with
+        | Some (_, m) -> m
+        | None -> failwithf "Expected a verb in %A" args
+    | [] -> failwith "no args"
+
+[<Fact>]
+let ``every noun has its verbs, and impact only on system and app`` () =
+    let verbsOf (noun: string) = (Commands.root.Subcommands |> List.find (fun c -> c.Name = noun)).Subcommands |> List.map (fun c -> c.Name)
+    Assert.Equal<string list>([ "ls"; "show"; "uses"; "used-by"; "impact" ], verbsOf "system")
+    Assert.Equal<string list>([ "ls"; "show"; "uses"; "used-by"; "impact" ], verbsOf "app")
+    Assert.Equal<string list>([ "ls"; "show"; "uses"; "used-by" ], verbsOf "owner")
+    Assert.Equal<string list>([ "ls"; "show"; "uses"; "used-by" ], verbsOf "type")
+
+[<Fact>]
+let ``every noun and verb parses`` () =
+    for noun in [ "system"; "app"; "owner"; "type" ] do
+        verb [ noun; "ls" ] |> ignore
+        for v in [ "show"; "uses"; "used-by" ] do
+            Assert.Equal(Some "Name", Matches.tryString Ids.Name (verb [ noun; v; "Name" ]))
+    for noun in [ "system"; "app" ] do
+        Assert.Equal(Some "Name", Matches.tryString Ids.Name (verb [ noun; "impact"; "Name" ]))
+
+[<Fact>]
+let ``a name with spaces is one argument and System/App is allowed`` () =
+    Assert.Equal(Some "Billing team", Matches.tryString Ids.Name (verb [ "owner"; "show"; "Billing team" ]))
+    Assert.Equal(Some "Billing/Gateway", Matches.tryString Ids.Name (verb [ "app"; "show"; "Billing/Gateway" ]))
+
+[<Fact>]
+let ``a verb that takes a name needs one`` () =
+    Assert.True(isError [ "app"; "show" ])
+    Assert.True(isError [ "app"; "impact" ])
+    Assert.True(isError [ "find" ])
+
+[<Fact>]
+let ``an unknown verb on a noun, and a noun without a verb, are usage errors`` () =
+    Assert.True(isError [ "app"; "frob" ])
+    Assert.True(isError [ "app" ])
+
+[<Fact>]
+let ``impact is rejected on owner and type`` () =
+    Assert.True(isError [ "owner"; "impact"; "Billing team" ])
+    Assert.True(isError [ "type"; "impact"; "Thing" ])
+
+[<Fact>]
+let ``the shared flags parse on every verb`` () =
+    for args in [ [ "app"; "ls" ]; [ "app"; "show"; "X" ]; [ "type"; "uses"; "X" ]; [ "system"; "impact"; "X" ]; [ "find"; "x" ] ] do
+        let m = verb (args @ [ "--format"; "compact"; "--index"; "idx"; "--input"; "a.sln"; "--input"; "b.json"; "--refresh"; "--no-color"; "--ids" ])
+        Assert.Equal(Some "compact", Matches.tryString Ids.OutFormat m)
+        Assert.Equal(Some "idx", Matches.tryString Ids.IndexDir m)
+        Assert.Equal<string list>([ "a.sln"; "b.json" ], Matches.getMany Ids.InputFlag m)
+        Assert.True(Matches.flag Ids.Refresh m)
+        Assert.True(Matches.flag Ids.NoColor m)
+        Assert.True(Matches.flag Ids.ShowIds m)
+        Assert.False(Matches.flag Ids.Json m)
+        Assert.True(Matches.flag Ids.Json (verb (args @ [ "--json" ])))
+
+[<Fact>]
+let ``--format only takes auto, text, compact or json`` () =
+    for f in [ "auto"; "text"; "compact"; "json" ] do
+        Assert.Equal(Some f, Matches.tryString Ids.OutFormat (verb [ "app"; "ls"; "--format"; f ]))
+    Assert.True(isError [ "app"; "ls"; "--format"; "yaml" ])
+
+[<Fact>]
+let ``ls takes terms, repeated filters and paging`` () =
+    let m =
+        verb [ "app"; "ls"; "pay"; "api"; "--lifecycle"; "deprecated"; "--lifecycle"; "experimental"; "--system"; "Billing"
+               "--owner"; "Billing team"; "--tier"; "1"; "--kind"; "api"; "--tech"; ".NET"; "--limit"; "5"; "--offset"; "10" ]
+    Assert.Equal<string list>([ "pay"; "api" ], Matches.getMany Ids.Terms m)
+    Assert.Equal<string list>([ "deprecated"; "experimental" ], Matches.getMany Ids.FilterLifecycle m)
+    Assert.Equal<string list>([ "Billing" ], Matches.getMany Ids.FilterSystem m)
+    Assert.Equal<string list>([ "Billing team" ], Matches.getMany Ids.FilterOwner m)
+    Assert.Equal<string list>([ "1" ], Matches.getMany Ids.FilterTier m)
+    Assert.Equal<string list>([ "api" ], Matches.getMany Ids.FilterKind m)
+    Assert.Equal<string list>([ ".NET" ], Matches.getMany Ids.FilterTech m)
+    Assert.Equal(Some "5", Matches.tryString Ids.Limit m)
+    Assert.Equal(Some "10", Matches.tryString Ids.Offset m)
+    Assert.Equal<string list>([ "Billing" ], Matches.getMany Ids.FilterApp (verb [ "type"; "ls"; "--app"; "Billing" ]))
+
+[<Fact>]
+let ``find takes terms and the same filters`` () =
+    let m = verb [ "find"; "fraud"; "check"; "--system"; "Billing"; "--system"; "Ordering"; "--tier"; "1" ]
+    Assert.Equal<string list>([ "fraud"; "check" ], Matches.getMany Ids.Terms m)
+    Assert.Equal<string list>([ "Billing"; "Ordering" ], Matches.getMany Ids.FilterSystem m)
+
+[<Fact>]
+let ``uses and used-by take --depth, --edges and --expand`` () =
+    let m = verb [ "system"; "used-by"; "Billing"; "--depth"; "2"; "--edges"; "collaborates,uses"; "--edges"; "references"; "--expand" ]
+    Assert.Equal(Some "2", Matches.tryString Ids.Depth m)
+    Assert.Equal<string list>([ "collaborates"; "uses"; "references" ], Matches.getMany Ids.Edges m)
+    Assert.True(Matches.flag Ids.Expand m)
+    Assert.True(isError [ "app"; "uses"; "X"; "--depth"; "3" ])
+    Assert.True(isError [ "app"; "uses"; "X"; "--expand" ])
+    Assert.True(isError [ "type"; "uses"; "X"; "--expand" ])
+
+[<Fact>]
+let ``impact takes --through-events and type show takes --full`` () =
+    Assert.True(Matches.flag Ids.ThroughEvents (verb [ "app"; "impact"; "X"; "--through-events" ]))
+    Assert.False(Matches.flag Ids.ThroughEvents (verb [ "app"; "impact"; "X" ]))
+    Assert.True(Matches.flag Ids.Full (verb [ "type"; "show"; "X"; "--full" ]))
+
+[<Fact>]
+let ``the old query group is gone`` () =
+    Assert.True(isError [ "query"; "find"; "x" ])
+
+[<Fact>]
+let ``every flag of the explore verbs has help text and the tree has no container jargon`` () =
+    let rec walk (c: Command) : Command list = c :: (c.Subcommands |> List.collect walk)
+    for c in walk Commands.root do
+        for a in c.Args do
+            Assert.False(System.String.IsNullOrWhiteSpace(a.HelpText |> Option.defaultValue ""), $"{c.Name} --{a.Id} has no help")
+        Assert.DoesNotContain("container", c.Name.ToLowerInvariant())
+
+[<Fact>]
+let ``--edges rejects an unknown kind`` () =
+    Assert.True(Parse.edges [ "nope" ] |> Result.isError)
+    Assert.Equal<Index.LinkKind list>([ Index.Collaborates; Index.Uses ], (Parse.edges [ "collaborates,uses" ] |> Result.defaultValue []))
+
+[<Fact>]
+let ``the root help lists the explore and generate groups`` () =
+    let help = match parse [ "--help" ] with Error e -> ParseError.render e | Ok _ -> failwith "expected help"
+    Assert.Contains("Explore: system, app, owner, type, find, index", help)
+    Assert.Contains("Generate: crc, describe, diagram, backstage, datadog", help)
+    Assert.Contains("Other: config", help)

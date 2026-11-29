@@ -1,6 +1,6 @@
 # Haya query CLI for humans: design proposal
 
-Status: proposal, nothing implemented. Grammar decided: noun-verb (see [Command shape](#command-shape)). Written on `poc/agent-code-context`, to be built on `main`.
+Status: implemented on `main` (ADR024), except `--fuzzy`, `--no-color` colour, `haya completions` and Bun parity. Kept as the design record. Grammar: noun-verb (see [Command shape](#command-shape)).
 Context: [agent-code-context.md](agent-code-context.md), [agent-code-context-results.md](agent-code-context-results.md),
 ADR023 (the PoC index and `haya query`).
 
@@ -429,7 +429,7 @@ Settled in review, in addition to the grammar in [Command shape](#command-shape)
 
 ## Open questions
 
-1. **Help grouping.** `haya --help` should show Explore (nouns and `find`) and Generate. That needs a hand-written preamble with Argu, or `Command.beforeHelp` / `Command.afterHelp` with Flap.
+1. **Help grouping.** Resolved: Flap cannot group subcommands, so `haya --help` uses `Command.afterHelp` text (ADR021).
 
 ## Out of scope
 

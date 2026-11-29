@@ -28,7 +28,7 @@ module Cli =
     let private dataFormatOf (name: string) = if name = "json" then DataFormat.Json else DataFormat.Yaml
 
     /// Command line values beat configuration; the two lists are joined.
-    let private referenceSettings (cfg: Config.Resolved) (includeFlag: bool) (globs: string list) =
+    let referenceSettings (cfg: Config.Resolved) (includeFlag: bool) (globs: string list) =
         let include' = includeFlag || (Config.flag cfg "dotnet.references.include" = Some true)
         include', (globs @ Config.list cfg "dotnet.references.assemblies") |> List.distinct
 
@@ -36,7 +36,7 @@ module Cli =
     let private opt (parse: string -> Result<'a, string>) (id: string) (m: Matches) = Matches.tryGetWith parse id m
 
     /// The configuration for `currentDir`, as a usage error when a file or variable is broken.
-    let private configOf (currentDir: string) : Result<Config.Resolved, string> =
+    let configOf (currentDir: string) : Result<Config.Resolved, string> =
         match Config.load currentDir with
         | Ok cfg ->
             for w in cfg.Warnings do eprintfn "Warning: %s" w

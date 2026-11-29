@@ -11,14 +11,34 @@ module Program =
     type private Outcome =
         | Answer of Result<int * string, int * string>
         | UsageError of command: Command * message: string
+        /// An explore verb ran and printed its own answer; the exit code.
+        | Printed of int
 
     let private run (command: Command) (map: Matches -> Result<'cmd, string>) (exec: 'cmd -> System.Threading.Tasks.Task<Result<int * string, int * string>>) (m: Matches) =
         match map m with
         | Ok cmd -> Answer(exec cmd |> Async.AwaitTask |> Async.RunSynchronously)
         | Error msg -> UsageError(command, msg)
 
-    let private dispatch (m: Matches) : Outcome =
+    /// Runs an explore verb: the answer to stdout, the notes and errors to stderr.
+    let private explore (command: Command) (noun: Haya.Core.Resolve.Noun option) (verb: string) (m: Matches) : Outcome =
+        match QueryCommand.mapRequest noun verb m with
+        | Error msg -> UsageError(command, msg)
+        | Ok req ->
+            let say (line: string) = eprintfn "%s" line
+            let answer =
+                QueryCommand.execute say Console.IsOutputRedirected Environment.CurrentDirectory req
+                |> Async.AwaitTask |> Async.RunSynchronously
+            if answer.Out <> "" then printfn "%s" answer.Out
+            if answer.Err <> "" then eprintfn "%s" answer.Err
+            Printed answer.Code
+
+    let private dispatch (root: Command) (m: Matches) : Outcome =
         match Matches.subcommand m with
+        | Some(("system" | "app" | "owner" | "type") as noun, sub) ->
+            match Matches.subcommand sub with
+            | Some(verb, verbMatches) -> explore root (Haya.Core.Resolve.Noun.tryParse noun) verb verbMatches
+            | None -> UsageError(root, $"{noun} needs a verb")
+        | Some("find", sub) -> explore root None "find" sub
         | Some("crc", sub) -> run Commands.crc mapCrc execCrcAsync sub
         | Some("describe", sub) -> run Commands.describe mapDescribe execDescribeAsync sub
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
@@ -34,7 +54,7 @@ module Program =
     [<EntryPoint>]
     let main argv =
         let args = List.ofArray argv
-        let root = Commands.root
+        let root = Commands.rootWith Completions.names
         let env (name: string) = Option.ofObj (Environment.GetEnvironmentVariable name)
         match Complete.respond env args root with
         | Some completions ->
@@ -50,7 +70,7 @@ module Program =
                 eprintfn "%s" (ParseError.render e)
                 1
             | Ok m ->
-                match dispatch m with
+                match dispatch root m with
                 | Answer(Ok(code, message)) ->
                     printfn "%s" message
                     code
@@ -60,6 +80,7 @@ module Program =
                     if Matches.trySubcommand "config" m |> Option.isNone then
                         eprintfn "%s" (Help.usage "haya" root)
                     code
+                | Printed code -> code
                 | UsageError(command, msg) ->
                     eprintfn "Error: %s" msg
                     eprintfn "%s" (Help.usage ("haya " + command.Name) command)

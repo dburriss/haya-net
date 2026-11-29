@@ -21,7 +21,7 @@ the model and rendering are shared F# in `Haya.Core`, compiled to TS with Fable.
 | Path | What |
 | --- | --- |
 | `src/Haya` | Attribute definitions. **netstandard2.0** on purpose (consumed by user projects). NuGet `Haya`. |
-| `src/Haya.Core` | Language-neutral model + rendering (no Roslyn, see ADR003): `Model.fs` (descriptors), `Types.fs`, `IO.fs`, `Serializer.fs` + `Encode.fs` (Flexi.Json/Flexi.Yaml, no reflection), `Markdown.fs` (internal markdown builder, no deps), `Graph.fs` (resolved systems/apps/edges), `Explore.fs` + generated `ViewerAssets.fs` (html explorer), `Describe/Diagram/Crc/Catalog/Backstage/Datadog.fs`. |
+| `src/Haya.Core` | Language-neutral model + rendering (no Roslyn, see ADR003): `Model.fs` (descriptors), `Types.fs`, `IO.fs`, `Serializer.fs` + `Encode.fs` (Flexi.Json/Flexi.Yaml, no reflection), `Markdown.fs` (internal markdown builder, no deps), `Graph.fs` (resolved systems/apps/edges), `Explore.fs` + generated `ViewerAssets.fs` (html explorer), `Describe/Diagram/Crc/Catalog/Backstage/Datadog.fs`, and the query layer for the explore commands (ADR023, ADR024): `Index.fs` (index model and persistence), `Resolve.fs` (name resolution), `Query.fs` (queries and roll-ups), `QueryText.fs` (text, compact and JSON renderers). |
 | `src/Haya.Viewer` | Source of the interactive html explorer (`diagram -f html`): Cytoscape.js app bundled by `gen-viewer.ts` into the committed `src/Haya.Core/ViewerAssets.fs`. Run `bun run gen` there after changing it (`bun run check` verifies). See ADR011. |
 | `src/Haya.Roslyn` | C# analysis: `Roslyn.fs` and `Descriptors.fs` (attributes → `Haya.Core` descriptors). .NET only. |
 | `src/Haya.Cli` | The CLI command tree as Flap `Command` definitions (flags, help text, value parsers; no Roslyn, no I/O, Fable-safe so the Bun CLI can reuse it). References only Flap and `Haya.Core`. |
@@ -50,6 +50,8 @@ dotnet tool restore
 dotnet build
 dotnet test
 dotnet run --project src/Haya.Tool -- describe -o out.json examples/dotnet/Example.sln   # the input path can go anywhere (Flap)
+
+(cd examples/dotnet && dotnet run --project ../../src/Haya.Tool -- app ls)   # explore commands (system|app|owner|type|find); builds .haya/index from the single .sln in the cwd
 
 cd src/Haya.Bun && bun install && bun run build && ./dist/haya --help
 cd src/Haya.Bun && bun test && bun run parity   # unit tests; diff vs the .NET tool on both examples

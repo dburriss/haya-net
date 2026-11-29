@@ -19,6 +19,12 @@ module IndexStore =
     let private docsFile (dir: string) = IO.combine dir "docs.json"
     let private ferretDir (dir: string) = IO.combine dir "ferret"
 
+    /// The names shell completion offers, one per line, beside `index.json`: the completer reads only this file.
+    let namesFile (dir: string) = IO.combine dir "names.txt"
+
+    let private writeNames (dir: string) (index: Index.Index) =
+        IO.File.WriteAllText(namesFile dir, Query.namesText (Query.names index) + "\n")
+
     let private typeGraphsOf (loaded: Loaded) : Index.TypeGraph list =
         loaded.TypeGraphs |> List.map (fun (app, nodes, edges) -> { App = app; Nodes = nodes; Edges = edges })
 
@@ -82,6 +88,7 @@ module IndexStore =
             let index = indexOf loaded.Apps typeGraphs
             IO.Directory.CreateDirectory dir |> ignore
             IO.File.WriteAllText(indexFile dir, Index.encode persisted)
+            writeNames dir index
             let docs = writeDocs dir index
             if IO.Directory.Exists(ferretDir dir) then IO.Directory.Delete(ferretDir dir, true)
             use ferret = client dir search
@@ -102,25 +109,64 @@ module IndexStore =
                 let typeGraphs = p.TypeGraphs
                 { Dir = dir; Persisted = p; Index = indexOf apps typeGraphs; Built = false }))
 
+    /// The inputs a build uses: `--input` paths, else (on a refresh) the ones the index records, else `index.inputs` from
+    /// config, else the single `*.sln` in `currentDirectory`. Several solutions or none is an error.
+    let chooseInputs (explicit: string list) (recorded: string list) (configured: string list) (slns: string list) : Result<string list, string> =
+        match [ explicit; recorded; configured ] |> List.tryFind (fun xs -> not xs.IsEmpty) with
+        | Some xs -> Ok xs
+        | None ->
+            match slns with
+            | [ sln ] -> Ok [ sln ]
+            | [] -> Error "No index and nothing to build one from. Run: haya index <solution or describe files...>"
+            | many ->
+                let names = many |> List.map IO.Path.GetFileName |> String.concat ", "
+                Error $"No index, and the current directory has several solutions ({names}). Run: haya index <solution or describe files...>"
+
+    /// Writes `names.txt` for an index built before it existed (quietly: completion is a convenience).
+    let private ensureNames (store: Store) =
+        try
+            if not (IO.File.Exists(namesFile store.Dir)) then writeNames store.Dir store.Index
+        with _ -> ()
+
     /// Uses the index when there is one (and no refresh was asked for); otherwise builds it from `--input` paths, the
-    /// inputs recorded in an earlier index, `index.inputs` from config, or the `*.sln` files in the current directory.
-    let loadOrBuild (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) : Task<Result<Store, string>> = task {
+    /// inputs recorded in an earlier index (a refresh), `index.inputs` from config, or the single `*.sln` in the current
+    /// directory. `say` receives the progress lines (the caller sends them to stderr). A refresh keeps the search mode
+    /// of the index it replaces.
+    let loadOrBuild (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) (say: string -> unit) : Task<Result<Store, string>> = task {
         let exists = IO.File.Exists(indexFile dir)
-        if exists && not refresh then return load dir
+        if exists && not refresh then
+            return load dir |> Result.map (fun s -> ensureNames s; s)
         else
             let recordedIndex = if exists then (match readPersisted dir with Ok p -> Some p | Error _ -> None) else None
             let recorded = recordedIndex |> Option.map (_.Inputs) |> Option.defaultValue []
             let search = recordedIndex |> Option.map (_.Search) |> Option.defaultValue "lexical"
-            let slns () = IO.Directory.GetFiles(currentDirectory, "*.sln") |> Array.sort |> List.ofArray
-            let paths =
-                [ inputs; recorded; configured; slns () ] |> List.tryFind (fun xs -> not xs.IsEmpty)
-            match paths with
-            | None -> return Error $"No index at {dir}. Run: haya index <solution or describe files...>"
-            | Some paths ->
+            let slns = IO.Directory.GetFiles(currentDirectory, "*.sln") |> Array.sort |> List.ofArray
+            match chooseInputs inputs recorded configured slns with
+            | Error e -> return Error e
+            | Ok paths ->
+                let label = paths |> List.map IO.Path.GetFileName |> String.concat ", "
+                say $"Indexing {label} ..."
+                let watch = Diagnostics.Stopwatch.StartNew()
                 match! build dir options search currentDirectory paths with
-                | Ok (store, _) -> return Ok store
+                | Ok (store, _) ->
+                    let seconds = watch.Elapsed.TotalSeconds.ToString("0.#", Globalization.CultureInfo.InvariantCulture)
+                    say $"Indexed {store.Index.Entities.Length} entities in {seconds} s"
+                    return Ok store
                 | Error e -> return Error e
     }
+
+    /// The newest input file of the index when it is newer than the index itself: `index is older than X.sln; --refresh to
+    /// rebuild`. None when the index is current, or an input is gone or has no usable time.
+    let staleNote (store: Store) : string option =
+        match DateTimeOffset.TryParse store.Persisted.CreatedAt with
+        | true, built ->
+            store.Persisted.Inputs
+            |> List.choose (fun p -> if IO.File.Exists p then Some (p, DateTimeOffset(IO.File.GetLastWriteTimeUtc p)) else None)
+            |> List.sortByDescending snd
+            |> List.tryHead
+            |> Option.filter (fun (_, t) -> t > built)
+            |> Option.map (fun (p, _) -> $"index is older than {IO.Path.GetFileName p}; --refresh to rebuild")
+        | _ -> None
 
     /// `3m ago`, `2h ago`, `5d ago`.
     let age (store: Store) : string =
@@ -133,51 +179,24 @@ module IndexStore =
             else $"{int d.TotalDays}d ago"
         | _ -> "unknown age"
 
-    let header (store: Store) = $"haya index · {age store} · {store.Index.Entities.Length} entities"
-
-    /// Ranked search: Ferret over the entity docs (`mode` overrides the mode recorded in the index; `hybrid` needs the
-    /// semantic index, which only `haya index --search hybrid` builds) (rank order kept, never a score threshold), then the
-    /// filters, then the entities named exactly by the query move to the top (and are added when they ranked outside the window), then skip and take. Returns the page and the
-    /// number of matches after filtering. Falls back to a case-insensitive substring match on name and full name when
-    /// Ferret finds nothing. With a filter set Ferret is asked for every doc, so filtering runs over the full ranking and
-    /// the total is exact; without one only the top `(offset + limit) * 5` ranked docs are considered (and counted).
-    /// An empty `query` (needs a filter) lists the filtered entities in browsing order (systems, apps, persons, types).
-    let find (store: Store) (query: string) (kind: Index.EntityKind option) (system: string option) (owner: string option) (lifecycle: string option) (mode: string option) (limit: int) (offset: int) : Index.Entity list * int =
-        let filtered = kind.IsSome || system.IsSome || owner.IsSome || lifecycle.IsSome
-        let matching = Index.filter store.Index kind system owner lifecycle
-        let page (hits: Index.Entity list) =
-            hits |> List.skip (min offset hits.Length) |> List.truncate limit, hits.Length
-        if String.IsNullOrWhiteSpace query then
-            page (Index.browseOrder matching)
+    /// The entity ids Ferret ranks for the search terms, best first (the index's own search mode); None when there are no
+    /// terms, the docs are missing, Ferret fails or finds nothing, in which case `Query` ranks by its own score.
+    let ranking (store: Store) (terms: string list) : string list option =
+        let query = String.Join(" ", terms |> List.filter (fun t -> not (String.IsNullOrWhiteSpace t)))
+        if query = "" || not (IO.File.Exists(docsFile store.Dir)) then None
         else
-            let allowed = matching |> List.map (_.Id) |> Set.ofList
-            let fileToId =
-                let text = IO.File.ReadAllText(docsFile store.Dir)
-                Text.Json.JsonSerializer.Deserialize<Collections.Generic.Dictionary<string, string>>(text)
-            let mode = mode |> Option.defaultValue store.Persisted.Search
-            use ferret = client store.Dir mode
-            let want = if filtered then max 1 store.Index.Entities.Length else (offset + limit) * 5
-            let result = ferret.Search(query, want, ferretMode mode)
-            let ranked =
-                result.Docs
-                |> Seq.choose (fun d ->
-                    match fileToId.TryGetValue(IO.Path.GetFileName d.File) with
-                    | true, id -> Some id
-                    | _ -> None)
-                |> List.ofSeq
-            let ids =
-                if ranked.IsEmpty then
-                    let q = query.Trim().ToLowerInvariant()
-                    store.Index.Entities
-                    |> List.filter (fun e -> e.Name.ToLowerInvariant().Contains q || e.FullName.ToLowerInvariant().Contains q)
-                    |> List.map (_.Id)
-                else ranked
-            ids
-            |> List.filter allowed.Contains
-            |> List.map (fun id -> store.Index.ById[id])
-            |> fun hits ->
-                // an entity named exactly by the query is a hit even when it ranks outside the Ferret window
-                let seen = hits |> List.map (_.Id) |> Set.ofList
-                hits @ (matching |> List.filter (fun e -> not (seen.Contains e.Id) && Index.namedBy query e))
-            |> Index.exactFirst query
-            |> page
+            try
+                let fileToId =
+                    Text.Json.JsonSerializer.Deserialize<Collections.Generic.Dictionary<string, string>>(IO.File.ReadAllText(docsFile store.Dir))
+                let mode = store.Persisted.Search
+                use ferret = client store.Dir mode
+                let result = ferret.Search(query, max 1 store.Index.Entities.Length, ferretMode mode)
+                let ids =
+                    result.Docs
+                    |> Seq.choose (fun d ->
+                        match fileToId.TryGetValue(IO.Path.GetFileName d.File) with
+                        | true, id -> Some id
+                        | _ -> None)
+                    |> List.ofSeq
+                if ids.IsEmpty then None else Some ids
+            with _ -> None
