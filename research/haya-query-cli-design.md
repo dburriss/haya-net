@@ -196,9 +196,10 @@ only the third changes what gets answered.
 1. **Suggestions are always fuzzy.** When nothing matches, "Did you mean" ranks candidates by edit distance, subsequence and
    token overlap, with apps and systems before types. This fixes the PoC's suggestions, where `app:PaymentsApi` offered a
    list of types.
-2. **`find` tolerates prefixes and typos by default, with no flag.** Search is approximate by nature, and a typo-tolerant
-   search that needs `--fuzzy` would be odd. Today's BM25 matches whole tokens only: `PaymentService` is split into
-   `payment service`, but `find pay` and `find paymnt` match nothing. Not checked: whether Ferret can do this itself. It
+2. **`find` tolerates typos by default, with no flag.** Search is approximate by nature, and a typo-tolerant search that
+   needs `--fuzzy` would be odd. Checked against a PoC index of the sample data (an older, 541-entity build): a prefix
+   already works (`find pay` returns `PaymentGateway` and `PaymentsApi`), but a typo (`find paymnt`) and a name that does
+   not exist (`find PaymentService`) both return "No matches". Not checked: whether Ferret can tolerate typos itself. It
    may have to be done outside Ferret. Hybrid mode (ADR021) covers a different gap, vocabulary mismatch.
 3. **`--fuzzy` on the resolving verbs is opt-in.** With no exact tier matching, `--fuzzy` accepts the best fuzzy candidate only
    when it clears a margin over the runner-up. The resolution is stated in the answer: `Resolved 'paymnts' to
