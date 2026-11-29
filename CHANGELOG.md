@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so
+  the explorer, the graph JSON and the coming query commands share one vocabulary. Describe `0.7` changes no key (describe `0.0`
+  to `0.6` still read); the explorer panel section is now called **Uses**. Backstage and Datadog `dependsOn` are those
+  catalogs' own keys and are unchanged. See ADR022.
 - The CLI parser is now Flap (was Argu), see ADR021. Commands, flags and output are unchanged. `haya <command> --help` now
   exits 0, the input path can appear anywhere on the line, and help and error text follow Flap's layout. Subcommands are listed in
   the order crc, describe, diagram, backstage, datadog, config.

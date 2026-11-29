@@ -11,8 +11,10 @@ module Describe =
     /// and `ExternalUser` were removed: use `kind: Person` with `Internal` or `External`.
     /// 0.5 added the top-level `detail` (`apps`, `components` or `members`) and, at `members`, the optional per-app
     /// `components` array: each annotated class's constructors and public members.
+    /// 0.6 added `components[].dependencies` (ADR018).
+    /// 0.7 changed no key: the version moves with graph 0.6, which renamed `dependsOn` to `uses` (ADR022).
     [<Literal>]
-    let Version = "0.6"
+    let Version = "0.7"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

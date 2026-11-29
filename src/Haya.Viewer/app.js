@@ -313,7 +313,7 @@ const desired = () => {
     if (!list.includes(e)) list.push(e);
   }
   // `--detail members`: a thin line per code dependency between the drawn classes of an opened app (ADR018)
-  for (const a of opened) if (shown.has(a)) for (const c of classesOf.get(a) || []) for (const l of nodes.get(c).dependsOn || []) {
+  for (const a of opened) if (shown.has(a)) for (const c of classesOf.get(a) || []) for (const l of nodes.get(c).uses || []) {
     if (want.nodes.has(l.id)) want.deps.set("dep:" + c + ">" + l.id, { source: c, target: l.id });
   }
   return want;
@@ -662,7 +662,7 @@ function nodePanel(n) {
     // unannotated types), the classes that reach it, what the class takes, and what it offers
     const params = (ps) => "(" + (ps || []).map((p) => `${p.name}: ${p.type}`).join(", ") + ")";
     const via = (l) => (l.via && l.via.length ? h("span", { class: "muted" }, " via " + l.via.join(" → ")) : null);
-    kids.push(foldable("Depends on", (n.dependsOn || []).filter((l) => nodes.has(l.id)).map((l) => h("li", {}, goto(l.id), via(l)))));
+    kids.push(foldable("Uses", (n.uses || []).filter((l) => nodes.has(l.id)).map((l) => h("li", {}, goto(l.id), via(l)))));
     kids.push(foldable("Used by", (n.usedBy || []).filter((id) => nodes.has(id)).map((id) => h("li", {}, goto(id)))));
     kids.push(foldable("Constructor", (n.constructors || []).map((ps) => h("li", { class: "code" }, params(ps)))));
     kids.push(foldable("Members", (n.members || []).map((m) =>

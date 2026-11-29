@@ -22,7 +22,7 @@ outbound client are the same walk.
 - **Model**: `ComponentDetail.Dependencies: ComponentDependency list`, `ComponentDependency = { Name; Source; Via }`, where `Via`
   is the names of the unannotated types in between along the shortest chain (empty when direct). Sorted by name, then source
   (`ComponentDetail.normalise`).
-- **`Uses` is removed.** `Graph.Component` has `DependsOn` (`{ Id; Via }`, the dependencies resolved to component ids of the
+- **`Uses` is removed.** `Graph.Component` has `DependsOn` (renamed `Uses` by [ADR022](ADR022-graph-uses-key.md)) (`{ Id; Via }`, the dependencies resolved to component ids of the
   same app) and `UsedBy` (the inverse). No alias.
 - **Split between the analysers and Haya.Core.** Each analyser only builds a *type graph* of the analysed source: nodes
   (`TypeNode = { Key; Name; Source; Abstract }`) and edges (`TypeEdge = { From; To; Inherits }`). The walk lives once, in
@@ -62,7 +62,7 @@ outbound client are the same walk.
 #### Outputs
 - **Describe 0.6**: at `members`, each component may have `dependencies: [{ name, source, via }]`, left out when empty.
   0.0 to 0.5 still decode (no dependencies). `crc`, `backstage` and `datadog` read the files and ignore the field.
-- **Graph 0.5**: a component may have `dependsOn: [{ id, via }]` and `usedBy: [id]`, each left out when empty. In the explorer,
+- **Graph 0.5**: a component may have `dependsOn: [{ id, via }]` (key renamed `uses` in graph 0.6, ADR022) and `usedBy: [id]`, each left out when empty. In the explorer,
   an app opened into its classes draws a thin dashed line per dependency between them (not selectable), and the class panel
   has **Depends on** (with `via …` muted) and **Used by** sections that select the class. All text goes through `h`.
 - **Mermaid `C4Component`** at `members` draws `Rel(from, to, "uses")` between classes of one app boundary. At `components`

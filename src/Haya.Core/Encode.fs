@@ -142,9 +142,9 @@ module Encode =
             "version", str version
         ]
 
-    /// Version of the graph document embedded in the interactive html diagram.
+    /// Version of the graph document embedded in the interactive html diagram. 0.6 renamed a component's `dependsOn` to `uses` (ADR022).
     [<Literal>]
-    let GraphVersion = "0.5"
+    let GraphVersion = "0.6"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -183,9 +183,9 @@ module Encode =
                             if not c.Responsibilities.IsEmpty then yield "responsibilities", strings c.Responsibilities
                             // optional: only at `--detail members`
                             if not c.Constructors.IsEmpty then yield "constructors", constructors c.Constructors
-                            if not c.DependsOn.IsEmpty then
+                            if not c.Uses.IsEmpty then
                                 let link (l: Graph.ComponentLink) = record [ "id", str l.Id; "via", l.Via |> array str ]
-                                yield "dependsOn", c.DependsOn |> array link
+                                yield "uses", c.Uses |> array link
                             if not c.UsedBy.IsEmpty then yield "usedBy", strings c.UsedBy
                             if not c.Members.IsEmpty then yield "members", c.Members |> array classMember
                         ]

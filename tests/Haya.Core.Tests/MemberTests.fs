@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.6\"", apps)
+    Assert.Contains("\"version\": \"0.7\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]
@@ -199,13 +199,13 @@ let private componentsAt detail =
     (Graph.ofApps detail [ shopApp ]).Nodes |> List.collect (_.Components)
 
 [<Fact>]
-let ``DependsOn resolves to the classes of the app and UsedBy is its inverse`` () =
+let ``Uses resolves to the classes of the app and UsedBy is its inverse`` () =
     let cs = componentsAt Detail.Members
     let get name = cs |> List.find (fun c -> c.Name = name)
-    Assert.Equal<Graph.ComponentLink list>([ ({ Id = "shop_api__usecase"; Via = [] } : Graph.ComponentLink) ], (get "Controller").DependsOn)
+    Assert.Equal<Graph.ComponentLink list>([ ({ Id = "shop_api__usecase"; Via = [] } : Graph.ComponentLink) ], (get "Controller").Uses)
     // a dependency on a class that is not a component of the app is dropped
-    Assert.Equal<Graph.ComponentLink list>([ ({ Id = "shop_api__repo"; Via = [ "IRepo"; "SqlRepo" ] } : Graph.ComponentLink) ], (get "Usecase").DependsOn)
-    Assert.Empty((get "Repo").DependsOn)
+    Assert.Equal<Graph.ComponentLink list>([ ({ Id = "shop_api__repo"; Via = [ "IRepo"; "SqlRepo" ] } : Graph.ComponentLink) ], (get "Usecase").Uses)
+    Assert.Empty((get "Repo").Uses)
     Assert.Equal<string list>([ "shop_api__usecase" ], (get "Repo").UsedBy)
     Assert.Equal<string list>([ "shop_api__controller" ], (get "Usecase").UsedBy)
     Assert.Empty((get "Controller").UsedBy)
@@ -219,7 +219,7 @@ let ``Graph fills classes from components and their members only at members`` ()
     Assert.All(components, fun c ->
         Assert.Empty(c.Constructors)
         Assert.Empty(c.Members)
-        Assert.Empty(c.DependsOn)
+        Assert.Empty(c.Uses)
         Assert.Empty(c.UsedBy))
     let members = componentsAt Detail.Members
     Assert.Equal(3, members.Length)
@@ -229,14 +229,15 @@ let ``Graph fills classes from components and their members only at members`` ()
 let ``Graph document carries constructors, dependencies and members only at members`` () =
     let json detail = Graph.ofApps detail [ shopApp ] |> Encode.graph |> Serializer.toScriptSafeJson
     Assert.DoesNotContain("\"members\"", json Detail.Components)
-    Assert.DoesNotContain("\"dependsOn\"", json Detail.Components)
+    Assert.DoesNotContain("\"uses\"", json Detail.Components)
     Assert.DoesNotContain("\"usedBy\"", json Detail.Components)
     let full = json Detail.Members
     Assert.Contains("\"members\"", full)
     Assert.Contains("\"constructors\"", full)
-    Assert.Contains("\"dependsOn\"", full)
+    Assert.Contains("\"uses\"", full)
+    Assert.DoesNotContain("\"dependsOn\"", full) // renamed in graph 0.6 (ADR022)
     Assert.Contains("\"usedBy\"", full)
-    Assert.Contains("\"version\": \"0.5\"", full)
+    Assert.Contains("\"version\": \"0.6\"", full)
 
 [<Fact>]
 let ``The component diagram draws dependencies between classes only at members`` () =

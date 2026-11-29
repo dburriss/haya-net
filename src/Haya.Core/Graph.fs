@@ -32,7 +32,7 @@ module Graph =
           /// `Detail.Members` only: the public members declared on the class.
           Members: Member list
           /// `Detail.Members` only: the other classes of the same app this class reaches in code, by name then source.
-          DependsOn: ComponentLink list
+          Uses: ComponentLink list
           /// `Detail.Members` only: the ids of the classes of the same app that depend on this one, in component order.
           UsedBy: string list }
 
@@ -95,13 +95,13 @@ module Graph =
                     |> Option.map (_.Dependencies)
                     |> Option.defaultValue []
                 { c with
-                    DependsOn =
+                    Uses =
                         deps
                         |> List.choose (fun d -> idOf d.Name d.Source |> Option.filter (fun id -> id <> c.Id) |> Option.map (fun id -> { Id = id; Via = d.Via }))
                         |> List.distinctBy (_.Id) })
         linked
         |> List.map (fun c ->
-            { c with UsedBy = linked |> List.filter (fun x -> x.DependsOn |> List.exists (fun l -> l.Id = c.Id)) |> List.map (_.Id) })
+            { c with UsedBy = linked |> List.filter (fun x -> x.Uses |> List.exists (fun l -> l.Id = c.Id)) |> List.map (_.Id) })
 
     /// Resolve the apps into nodes and edges. Output is ordered by id (nodes) and by first appearance (edges) so it is deterministic.
     /// The classes of the apps (`Node.Components`, `Edge.FromComponents`/`ToComponents`) are only filled from `Detail.Components`,
@@ -161,7 +161,7 @@ module Graph =
                           |> List.map (_.Description)
                       Constructors = detailOf name source |> Option.map (_.Constructors) |> Option.defaultValue []
                       Members = detailOf name source |> Option.map (_.Members) |> Option.defaultValue []
-                      DependsOn = []
+                      Uses = []
                       UsedBy = [] })
                 |> fun cs -> if Detail.atLeast Detail.Members detail then linkDependencies a.Components cs else cs
 

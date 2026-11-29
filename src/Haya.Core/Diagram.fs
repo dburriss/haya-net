@@ -233,7 +233,7 @@ module Diagram =
         let dependencies =
             g.Nodes
             |> List.collect (fun n -> n.Components)
-            |> List.collect (fun c -> c.DependsOn |> List.map (fun l -> $"Rel({c.Id}, {l.Id}, \"uses\")"))
+            |> List.collect (fun c -> c.Uses |> List.map (fun l -> $"Rel({c.Id}, {l.Id}, \"uses\")"))
         // the app containers that a relationship needs
         let appContainers =
             ends
