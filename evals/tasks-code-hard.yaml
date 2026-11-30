@@ -117,7 +117,8 @@
   fact: WHS-23
   tags: [architecture, decoy]
   prompt: >-
-    Of the apps that read directly from StockDb, which keep a memo of earlier results for longer than one minute?
+    Of the apps that read directly from StockDb, which declare a memo (a store of earlier results) with a lifetime of
+    more than one minute?
   format: apps
   expect: { apps: [StockReservation] }
 
@@ -136,12 +137,12 @@
   kind: code
   tier: hard
   target: evals/sample-data
-  fact: STF-19
-  tags: [two-layers]
+  fact: CAT-69
+  tags: [cross-app, decoy]
   prompt: >-
     What is the largest number of products that one catalog page can contain in a response to a mobile app?
   format: value
-  expect: { value: "40", alt: ["40 products"] }
+  expect: { value: "48", alt: ["48 products"] }
 
 # HC13-HC22: second batch. Every task starts from what Haya's data gives (an app by owner, tier, kind or lifecycle; the
 # app's types with their files) and then needs precise multi-step reading inside that app: a chain of calls with

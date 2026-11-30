@@ -257,11 +257,13 @@ const UNIT_ALIAS: Record<string, string> = {
 };
 // "30", "30.0", "30s", "30 seconds", "1,000 ms" -> { num, unit } (unit "" when none or a count noun); anything else -> null
 function valueNum(s: string): { num: number; unit: string } | null {
-  const m = /^(-?\d+(?:,\d{3})*(?:\.\d+)?|-?\.\d+)\s*([a-z%]*)$/.exec(valueNorm(s));
+  const m = /^(-?\d+(?:,\d{3})*(?:\.\d+)?|-?\.\d+)\s*([a-z%]+(?: [a-z%]+)*)?$/.exec(valueNorm(s));
   if (!m) return null;
-  // a word that is not a measurement unit ("items", "invoices", "products") is a count noun, not part of the value
-  const unit = m[2] === "" ? "" : UNIT_ALIAS[m[2]] ?? "";
-  return { num: Number(m[1].replace(/,/g, "")), unit };
+  // Words after the number: a word that is not a measurement unit ("items", "invoices", "euro cents") is a count noun, not
+  // part of the value. One measurement unit among them is the unit; two different ones are not a plain number.
+  const units = new Set((m[2] ?? "").split(" ").filter(Boolean).map((w) => UNIT_ALIAS[w]).filter(Boolean));
+  if (units.size > 1) return null;
+  return { num: Number(m[1].replace(/,/g, "")), unit: [...units][0] ?? "" };
 }
 // numeric values are equal when the numbers are and the normalised units are (none equals none); other text must be equal
 function valueOk(got: string, want: string): boolean {
@@ -1052,6 +1054,9 @@ function selftest(): number {
   check(valMb, "value gb is wrong", "ANSWER: value=256 GB", false, 0);
   check(valNum, "value count noun is ignored", "ANSWER: value=30 invoices", true, 1);
   check(valNum, "value count noun and a real unit differ", "ANSWER: value=30 minutes", false, 0);
+  check(valNum, "value two-word count noun is ignored", "ANSWER: value=30 euro cents", true, 1);
+  check(valNum, "value two-word phrase with a real unit differs", "ANSWER: value=30 whole minutes", false, 0);
+  check(valMb, "value unit inside a phrase", "ANSWER: value=256 total megabytes", true, 1);
   check(valTxt, "value text case and spaces", "ANSWER: value=  billing   team ", true, 1);
   check(valTxt, "value text wrong", "ANSWER: value=Ordering team", false, 0);
   check(valTxt, "value text with a pipe is kept whole", "ANSWER: value=Billing team | extra", false, 0);

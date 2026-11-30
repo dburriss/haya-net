@@ -219,9 +219,13 @@ const ANSWERS: Record<string, () => Answer> = {
     return v.length;
   },
   HC12: () => {
-    const f = "Storefront/MobileBff/Paging.cs";
-    if (!/UpstreamPaging\.Clamp\(requested\)/.test(read(f)) || !/PageRequestRules\.Check\(requested\)/.test(read(f))) throw new Error("pipeline changed");
-    return Math.min(num(f, /MaxPageSize = (\d+)/), num(f, /MaxPerCall = (\d+)/));
+    // the real path: MobileBff asks CatalogApi for `asked` products, CatalogApi clamps the page to Paging.Ceiling.
+    const asked = Number(cap("Storefront/MobileBff/MobileBff.cs", /new CatalogListRequest\(category, 1, (\d+)\)/));
+    const ceiling = num("Catalog/CatalogApi/Domain.cs", /Ceiling = (\d+)/);
+    if (!/Paging\.Clamp\(pageSize\)/.test(read("Catalog/CatalogApi/CatalogApi.cs"))) throw new Error("CatalogApi no longer clamps");
+    // decoy: ProductPager (limits 60 and 40) must stay unwired, or the answer would change
+    if (usedOutside("MobileBff", "ProductPager", "Paging.cs") !== 0) throw new Error("ProductPager is now wired in");
+    return Math.min(asked, ceiling);
   },
 
   // ---- HC13-HC22: each starts from an architecture fact, then evaluates the code of the app it names
