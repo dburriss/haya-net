@@ -19,3 +19,11 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | ANL-13 | How many rows does a CSV download contain at most? | 50,000 data rows; the file then ends with a "# truncated" line. appsettings.json carries a smaller ExportRowLimit that the exporter does not read | ReportingUi/Export.cs:11 | CsvExporter.MaxRows (applied in CsvExporter.Export) |
 | ANL-14 | What stops a dashboard query without a row cap from returning a whole table? | A `LIMIT 1000` is appended to any statement that does not end in its own LIMIT | ReportingUi/SqlGuard.cs:9 | SqlGuard.DefaultRowLimit (applied in SqlGuard.Prepare) |
 | ANL-15 | At what time of day are the e-mailed summaries sent in production? | From 06:00 UTC. The code default is 7 and the base appsettings.json says 8 | ReportingUi/appsettings.Production.json:4 | Reporting:DigestHourUtc (ReportingOptions.DigestHourUtc, Options.cs:14; DigestSchedule.IsDue) |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| ANL-16 | How many rows does one page of a report hold? | 100 | ReportingUi/ReportPaging.cs:6 | ReportPaging.PageSize |

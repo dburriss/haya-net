@@ -17,3 +17,12 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | NTF-11 | How much attachment data can one email carry in production? | 6 MB in total. appsettings.json says 10 and the code falls back to 7 MiB only when the setting is 0 or less | EmailGateway/appsettings.Production.json:6 | AttachmentOptions.MaxTotalMegabytes, AttachmentPolicy.MaxTotalBytes |
 | NTF-12 | How many times may a mailbox answer "full" before we stop writing to it in production? | 4 soft bounces within the window (14 days); hard bounces and complaints suppress at once. The code constant 3 within 7 days is a fallback for a setting of 0 or less | EmailGateway/appsettings.Production.json:7 | BounceOptions.SoftBounceLimit, BounceTracker.ShouldSuppress (line 25) |
 | NTF-13 | Which address do customers reply to on production emails? | `service@shop.example`. The code leaves ReplyTo empty and appsettings.json sets it to null | EmailGateway/appsettings.Production.json:5 | EmailOptions.ReplyTo (Email:ReplyTo) |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| NTF-14 | Which app caps a sender at 120 messages a minute? | SmsGateway (EmailGateway has a same-named `SendRateCap` of 600) | SmsGateway/SendRate.cs:6 | SendRateCap.PerMinute |
+| NTF-15 | How many messages a minute may one sender address send? | 600 (decoy for NTF-14) | EmailGateway/SendRate.cs:6 | SendRateCap.PerMinute |

@@ -19,3 +19,12 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | IDN-13 | When is a closed account actually wiped? | 30 days after the closure request; until then it can be reactivated | ProfileApi/Closure.cs:17 | ClosureScheduler.ErasureGrace (used in ClosureScheduler.Schedule) |
 | IDN-14 | What is the biggest profile picture accepted in production? | 3 MiB (3145728 bytes). The base appsettings allows 2 MiB and the code fallback is 1 MiB | ProfileApi/appsettings.Production.json:5 | Profile:Avatar:MaxBytes (enforced in AvatarGuard.Check) |
 | IDN-15 | How long do spent login tokens linger in the database? | Expired refresh tokens are deleted once they are more than 7 days past expiry | UserDb/Maintenance.cs:9 | UserDbMaintenance.PurgeExpiredTokens |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| IDN-16 | How many profile fields can a customer edit themselves? | 6 (staff can edit 11) | ProfileApi/SelfService.cs:6 | EditableFields.ByCustomer |
+| IDN-17 | A tagline breaks both length limits: which check rejects it? | `TaglinePolicy` (limit 120), because `ProfileTaglineEditor.Save` runs it before the form check (limit 80) | ProfileApi/Tagline.cs:8 (Save at :23) | TaglinePolicy.Enforce, TaglineFormCheck.Validate |

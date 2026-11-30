@@ -1,0 +1,93 @@
+# Architecture tasks, medium tier: two hops or several combined conditions, answer sets up to ~6, one plausible decoy.
+# Same schema as tasks.yaml (kind: system, target: evals/sample-data). No `derive`: evals/arch-check.ts recomputes every answer
+# from examples/org-explorer/describe/* (`bun evals/arch-check.ts --validate`). Formats: apps, app-team, chain, count, value.
+# Definitions used throughout: an app depends on another app if it calls it, reads from it, writes to it, or publishes to /
+# consumes from it. People and external vendors are not apps.
+
+- id: M01
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: cross-system
+  prompt: >-
+    Which apps outside the Catalog system directly depend on at least one app that belongs to the Catalog system? An
+    app depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from it. People are
+    not apps.
+  format: apps
+  expect: { apps: [BasketApi, EventCollector, MobileBff, WebShop] }
+
+- id: M02
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: filtered-count
+  prompt: >-
+    How many tier 1 apps are databases (apps of kind Database, which includes caches and object stores)? Message
+    topics and queues are not databases.
+  format: count
+  expect: { count: 6 }
+
+- id: M03
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: combined-conditions
+  prompt: >-
+    Which apps depend directly on both a message topic (an app of kind Queue, such as a Kafka topic) and a database
+    (an app of kind Database)? Publishing to the topic and reading from it both count as depending on it.
+  format: apps
+  expect: { apps: [EventCollector, OrderReadModel, OrderService, ShipmentApi] }
+
+- id: M04
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: people
+  prompt: >-
+    Which apps are used directly by a person (a customer, a picker, ...) rather than only by other apps? People
+    themselves are not apps.
+  format: apps
+  expect: { apps: [MobileBff, PickingApp, WebShop] }
+
+- id: M05
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: shortest-path
+  prompt: >-
+    What is the shortest dependency path from MobileBff to StockDb, measured in apps on the path? An app depends on
+    another if it calls it, reads from it or writes to it. Give every app on the path in order, both ends included.
+  format: chain
+  expect: { chain: [MobileBff, CatalogApi, StockLevels, StockDb] }
+
+- id: M06
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: filtered-count
+  prompt: >-
+    How many apps owned by the Catalog team are not in production, whatever their lifecycle stage (deprecated and
+    experimental both count)?
+  format: count
+  expect: { count: 4 }
+
+- id: M07
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: combined-conditions
+  prompt: >-
+    Which apps read from a message topic or queue and are also depended on directly by at least one other app? An app
+    that only publishes to a topic is not a reader.
+  format: apps
+  expect: { apps: [SearchIndexer, ShipmentApi] }
+
+- id: M08
+  kind: system
+  target: evals/sample-data
+  tier: medium
+  subtype: ownership
+  prompt: >-
+    Which experimental app (lifecycle experimental) is directly depended on by a tier 2 app, and which team owns it?
+  format: app-team
+  expect: { app: FraudModel, team: Billing team }

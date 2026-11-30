@@ -26,3 +26,20 @@ file, not a ranking.
 Paths in a system's `FACTS.md` are relative to that system's folder (`Ordering/OrderService/Pricing.cs` is
 `evals/sample-data/Ordering/OrderService/Pricing.cs`). Line numbers are taken after the code was final, so a change to a
 sample file means its `FACTS.md` line numbers need checking again.
+
+## Hard-tier facts
+
+Each system's `FACTS.md` ends with a "Hard-tier facts" section for the code-level tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). The tables above predate several rows already in the system files; this section only adds the new ones.
+
+| System | Added | Ids |
+| --- | --- | --- |
+| Billing | 8 | `BIL-45` to `BIL-52` |
+| Catalog | 5 | `CAT-63` to `CAT-67` |
+| Identity | 2 | `IDN-16` to `IDN-17` |
+| Notifications | 2 | `NTF-14` to `NTF-15` |
+| Ordering | 3 | `ORD-47` to `ORD-49` |
+| Shipping | 2 | `SHP-21` to `SHP-22` |
+| Storefront | 2 | `STF-18` to `STF-19` |
+| Warehouse | 7 | `WHS-20` to `WHS-26` |
+| Analytics | 1 | `ANL-16` to `ANL-16` |
+| **Added** | **32** | |

@@ -29,6 +29,7 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
+  --tiers <list>           easy,medium,hard (default all): keep only tasks of these tiers (applies on top of --tasks)
   --arms <list>            bare,baseline,cli,static,codegraph (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
@@ -62,15 +63,32 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("Z", "");
 const OUT = resolve(String(args.out ?? join(EVALS, "results", stamp)));
 
 // ------------------------------------------------------------------ tasks
-type Format = "location" | "app-team" | "app-external" | "apps" | "chain" | "blast";
+type Format = "location" | "app-team" | "app-external" | "apps" | "chain" | "blast" | "count" | "value";
+type Tier = "easy" | "medium" | "hard";
+const TIERS: Tier[] = ["easy", "medium", "hard"];
 // `expect` per format (see tasks.yaml): location { file, class, members }, app-team { app, team }, app-external { app, external },
-// apps { apps } (+ derive), chain { chain }, blast { apps, teams, counts: { apps, teams } } (+ root).
+// apps { apps } (+ derive), chain { chain }, blast { apps, teams, counts: { apps, teams } } (+ root),
+// count { count: <integer> }, value { value: "<text>", alt?: ["<text>", ...] }.
 type Task = {
-  id: string; kind: "localization" | "system"; target: string; prompt: string; format: Format; expect: any;
+  id: string; tier: Tier; kind: string; target: string; prompt: string; format: Format; expect: any;
   fact?: string; subtype?: string; tags?: string[]; derive?: { relation: string; of: string }; root?: string;
 };
-const tasksFile = readFileSync(join(EVALS, "tasks.yaml"), "utf8");
-const ALL_TASKS: Task[] = (Bun as any).YAML.parse(tasksFile);
+// tasks.yaml is the easy tier (`tier` defaults to easy there); the other files set `tier:` on every task. Missing files are skipped.
+const TASK_FILES = ["tasks.yaml", "tasks-arch-medium.yaml", "tasks-arch-hard.yaml", "tasks-code-medium.yaml", "tasks-code-hard.yaml"];
+const TASK_SOURCE = new Map<string, string>(); // task id -> file it came from
+const ALL_TASKS: Task[] = [];
+for (const file of TASK_FILES) {
+  const path = join(EVALS, file);
+  if (!existsSync(path)) continue;
+  const parsed = (Bun as any).YAML.parse(readFileSync(path, "utf8")) as any[];
+  for (const t of parsed ?? []) {
+    if (TASK_SOURCE.has(t.id)) throw new Error(`Duplicate task id ${t.id} (in ${TASK_SOURCE.get(t.id)} and ${file})`);
+    if (t.tier === undefined && file === "tasks.yaml") t.tier = "easy";
+    if (!TIERS.includes(t.tier)) throw new Error(`${file}: task ${t.id} has tier ${JSON.stringify(t.tier)} (want easy, medium or hard)`);
+    TASK_SOURCE.set(t.id, file);
+    ALL_TASKS.push(t as Task);
+  }
+}
 
 const norm = (s: string) => s.toLowerCase().replaceAll("\\", "/");
 
@@ -223,9 +241,36 @@ function symbolKey(s: string): { cls: string; member?: string } {
 const setOf = (v: string, key: (x: string) => string): Set<string> =>
   cleanName(v).toLowerCase() === "none" ? new Set() : new Set(v.split(",").map(key).filter(Boolean));
 const chainKey = (v: string): string[] => v.split(/\s*(?:->|→|>)\s*/).map(nameKey).filter(Boolean);
+// count: digits only (null = not an integer, a format failure). value: the raw text (compared by valueOk).
+const intKey = (s: string): number | null => {
+  const m = /^[\s`'"*]*(\d+)[\s`'"*]*$/.exec(s);
+  return m ? Number(m[1]) : null;
+};
+const rawKey = (s: string) => s.trim();
+// value normalisation: trim, backticks/quotes/`*` stripped, lower case, whitespace collapsed, trailing `.` dropped
+const valueNorm = (s: string) => s.replace(/[`'"*]/g, "").trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "").trim();
+const UNIT_ALIAS: Record<string, string> = {
+  s: "s", sec: "s", secs: "s", second: "s", seconds: "s", ms: "ms", msec: "ms", millisecond: "ms", milliseconds: "ms",
+  m: "min", min: "min", mins: "min", minute: "min", minutes: "min", h: "h", hr: "h", hrs: "h", hour: "h", hours: "h",
+  d: "d", day: "d", days: "d", b: "b", byte: "b", bytes: "b", kb: "kb", kilobyte: "kb", kilobytes: "kb",
+  mb: "mb", megabyte: "mb", megabytes: "mb", gb: "gb", gigabyte: "gb", gigabytes: "gb", "%": "%", percent: "%",
+};
+// "30", "30.0", "30s", "30 seconds", "1,000 ms" -> { num, unit } (unit "" when none); anything else -> null
+function valueNum(s: string): { num: number; unit: string } | null {
+  const m = /^(-?\d+(?:,\d{3})*(?:\.\d+)?|-?\.\d+)\s*([a-z%]*)$/.exec(valueNorm(s));
+  if (!m) return null;
+  const unit = m[2] === "" ? "" : UNIT_ALIAS[m[2]] ?? m[2];
+  return { num: Number(m[1].replace(/,/g, "")), unit };
+}
+// numeric values are equal when the numbers are and the normalised units are (none equals none); other text must be equal
+function valueOk(got: string, want: string): boolean {
+  const g = valueNum(got), w = valueNum(want);
+  if (g && w) return g.num === w.num && g.unit === w.unit;
+  return valueNorm(got) === valueNorm(want);
+}
 const FIELD = {
   path: pathKey, symbol: symbolKey, app: appKey, team: teamKey, name: nameKey, system: systemKey,
-  appset: (v: string) => setOf(v, appKey), chain: chainKey,
+  appset: (v: string) => setOf(v, appKey), chain: chainKey, int: intKey, raw: rawKey,
 } as const;
 type FieldType = keyof typeof FIELD;
 
@@ -280,6 +325,19 @@ const FORMATS: Record<Format, FormatSpec> = {
     fields: {}, // parsed by parseAnswerLine, scored by scoreExact
     score: () => { throw new Error("blast is scored by scoreExact"); },
   },
+  count: {
+    template: "ANSWER: count=<integer>", hint: "Give a whole number, digits only.",
+    fields: { count: "int" },
+    score: (e, g) => { const ok = g.count === Number(e.count); return { correct: ok, partial: ok ? 1 : 0 }; },
+  },
+  value: {
+    template: "ANSWER: value=<text>", hint: "Give just the value, with its unit if it has one.",
+    fields: { value: "raw" },
+    score: (e, g) => {
+      const ok = [e.value, ...(e.alt ?? [])].some((w: string) => valueOk(g.value, String(w)));
+      return { correct: ok, partial: ok ? 1 : 0 };
+    },
+  },
 };
 
 // The prompt the agent sees: the question, then the same answer-line sentence for every arm. The blast tasks reproduce their
@@ -295,7 +353,10 @@ function parseAnswer(answer: string, format: Format): Record<string, any> | null
   if (!line) return null;
   if (format === "blast") return parseAnswerLine(answer);
   const kv = new Map<string, string>();
-  for (const part of line.replace(/^ANSWER:\s*/i, "").split("|")) {
+  // a value may itself contain `|`: take everything after `value=`
+  const vm = format === "value" ? /^ANSWER:\s*value=(.*)$/i.exec(line) : null;
+  if (vm) kv.set("value", vm[1].trim());
+  else for (const part of line.replace(/^ANSWER:\s*/i, "").split("|")) {
     const i = part.indexOf("=");
     if (i > 0) kv.set(part.slice(0, i).trim().toLowerCase(), part.slice(i + 1).trim());
   }
@@ -304,6 +365,7 @@ function parseAnswer(answer: string, format: Format): Record<string, any> | null
     const raw = kv.get(key);
     if (!raw) return null;
     got[key] = FIELD[type](raw);
+    if (got[key] === null) return null;
   }
   return got;
 }
@@ -318,7 +380,7 @@ function containmentTerms(t: Task): string[] | null {
     case "app-external": return [e.app, e.external];
     case "apps": return e.apps;
     case "chain": return e.chain.slice(1).filter((n: string) => !new RegExp(`\\b${escapeRe(n)}\\b`, "i").test(t.prompt));
-    case "blast": return null;
+    case "blast": case "count": case "value": return null;
   }
 }
 function containment(t: Task, answer: string): boolean | null {
@@ -338,13 +400,15 @@ function scoreTask(task: Task, answer: string): TaskScore {
 }
 
 const wanted = String(args.tasks ?? "all");
-const TASKS = wanted === "all"
+const WANTED_TIERS = String(args.tiers ?? "all") === "all" ? TIERS : String(args.tiers).split(",").map((s) => s.trim()).filter(Boolean);
+for (const t of WANTED_TIERS) if (!TIERS.includes(t as Tier)) throw new Error(`Unknown tier ${t} (want easy, medium, hard)`);
+const TASKS = (wanted === "all"
   ? ALL_TASKS
   : wanted.split(",").map((id) => {
       const t = ALL_TASKS.find((x) => x.id === id.trim());
       if (!t) throw new Error(`Unknown task ${id}`);
       return t;
-    });
+    })).filter((t) => WANTED_TIERS.includes(t.tier));
 
 // ------------------------------------------------------------------ shell helpers
 const q = (s: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
@@ -522,7 +586,7 @@ function claudeEnv(arm: string, ferretCache?: string): Record<string, string> {
 
 // ------------------------------------------------------------------ one run
 type Row = {
-  task: string; kind: string; arm: string; repeat: number; model: string; correct: boolean; partial: number | null; format_ok: boolean; correct_containment: boolean | null; scoring: "strict" | "legacy" | "heuristic"; answer: string;
+  task: string; kind: string; tier?: string; arm: string; repeat: number; model: string; correct: boolean; partial: number | null; format_ok: boolean; correct_containment: boolean | null; scoring: "strict" | "legacy" | "heuristic"; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
   tool_calls: number; tool_errors: number; haya_calls: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
@@ -534,7 +598,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const work = prepareWorkDir(arm);
   const argv = claudeArgv(task, arm);
   const base: Row = {
-    task: task.id, kind: task.kind, arm, repeat, model: MODEL, correct: false, partial: null, format_ok: false, correct_containment: null, scoring: "strict", answer: "", is_error: true,
+    task: task.id, kind: task.kind, tier: task.tier, arm, repeat, model: MODEL, correct: false, partial: null, format_ok: false, correct_containment: null, scoring: "strict", answer: "", is_error: true,
     cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
     cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, codegraph_calls: 0, ferret_calls: 0, tools: {},
   };
@@ -623,6 +687,17 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
   if (heur) lines.push(`Note: ${heur} blast row(s) have no ANSWER: line (\`scoring: "heuristic"\`): they were read by a heuristic over the prose and are counted in the accuracy figures below as before; treat them as indicative.`, "");
   rows = rows.filter((r) => !isLegacy(r));
   const arms = ARMS.filter((a) => rows.some((r) => r.arm === a));
+  // rows from before `tier` are easy (tasks.yaml)
+  const tierOf = (r: Row) => r.tier ?? "easy";
+  const tiers = TIERS.filter((t) => rows.some((r) => tierOf(r) === t));
+  if (tiers.length) {
+    lines.push("## Accuracy per tier (strict)", "", `| arm | ${tiers.join(" | ")} | all |`, `| --- | ${tiers.map(() => "---:").join(" | ")} | ---: |`);
+    for (const arm of arms) {
+      const cell = (rs: Row[]) => (rs.length ? `${pct(mean(rs.map((r) => (r.correct ? 1 : 0))))} (${rs.filter((r) => r.correct).length}/${rs.length})` : "-");
+      lines.push(`| ${arm} | ${tiers.map((t) => cell(rows.filter((r) => r.arm === arm && tierOf(r) === t))).join(" | ")} | ${cell(rows.filter((r) => r.arm === arm))} |`);
+    }
+    lines.push("");
+  }
   if (legacy) {
     // whole old set, never mixed into the strict figures: the containment verdict next to a rough strict reading of the prose
     const rate = (rs: Row[], g: (r: Row) => boolean | undefined) => pct(mean(rs.map((r) => (g(r) ? 1 : 0))));
@@ -658,12 +733,23 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
     "| arm | kind | runs | accuracy (strict) | containment | format failures | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean codegraph calls |" + (showFerret ? " mean ferret calls |" : "") + " mean secs |",
     "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |" + (showFerret ? " ---: |" : "") + " ---: |");
   const table: Record<string, ReturnType<typeof stats>> = {};
-  for (const arm of arms) for (const kind of ["localization", "system", "all"]) {
+  const kindsHere = [...["localization", "system"], ...new Set(rows.map((r) => r.kind).filter((k) => k !== "localization" && k !== "system"))];
+  for (const arm of arms) for (const kind of [...kindsHere, "all"]) {
     const rs = rows.filter((r) => r.arm === arm && (kind === "all" || r.kind === kind));
     if (!rs.length) continue;
     const s = stats(rs);
     table[`${arm}/${kind}`] = s;
     lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${pct(s.cont)} | ${s.formatFail} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.cg, 1)} |${showFerret ? ` ${f(s.fe, 1)} |` : ""} ${f(s.secs, 1)} |`);
+  }
+  if (tiers.length) {
+    lines.push("", "## Per arm and tier", "",
+      "| arm | tier | runs | accuracy (strict) | partial | mean cost (USD) | mean turns | mean tool calls | mean haya calls |", "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    for (const arm of arms) for (const tier of [...tiers, "all"]) {
+      const rs = rows.filter((r) => r.arm === arm && (tier === "all" || tierOf(r) === tier));
+      if (!rs.length) continue;
+      const s = stats(rs);
+      lines.push(`| ${arm} | ${tier} | ${s.n} | ${pct(s.acc)} | ${f(mean(rs.filter((r) => r.partial != null).map((r) => r.partial!)), 2)} | ${f(s.cost, 4)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.haya, 1)} |`);
+    }
   }
   const subtypes = ["ownership", "impact", "routing", "via", "blast", "blast-events"].filter((st) => TASKS.some((t) => t.subtype === st));
   if (subtypes.length) {
@@ -682,20 +768,20 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
   lines.push("", "Accuracy is the strict ANSWER-line score. Containment is the old substring check on the whole answer (not available for blast tasks), kept for comparison with older runs; format failures are runs whose final ANSWER: line was missing or malformed.");
   lines.push("", "Tokens (all) = input + output + cache creation + cache read. Cost is `total_cost_usd` from the claude result.", "");
 
-  lines.push("## Per task", "", `| task | kind | ${arms.map((a) => `${a} correct`).join(" | ")} |`, `| --- | --- | ${arms.map(() => "---:").join(" | ")} |`);
+  lines.push("## Per task", "", `| task | tier | kind | ${arms.map((a) => `${a} correct`).join(" | ")} |`, `| --- | --- | --- | ${arms.map(() => "---:").join(" | ")} |`);
   for (const t of TASKS) {
     const cells = arms.map((a) => {
       const rs = rows.filter((r) => r.task === t.id && r.arm === a);
       return rs.length ? `${rs.filter((r) => r.correct).length}/${rs.length}` : "-";
     });
-    lines.push(`| ${t.id} | ${t.kind} | ${cells.join(" | ")} |`);
+    lines.push(`| ${t.id} | ${t.tier} | ${t.kind} | ${cells.join(" | ")} |`);
   }
 
   const scored = rows.filter((r) => r.partial != null);
   if (scored.length) {
     const fmtOf = new Map(TASKS.map((t) => [t.id, t.format]));
     lines.push("", "## Partial credit", "",
-      "Mean partial score of the strict ANSWER-line scorer (location: file, class and member of three; app-team and app-external: fields right of two; apps and blast: Jaccard of the app set; chain: longest common subsequence over the longer chain).", "",
+      "Mean partial score of the strict ANSWER-line scorer (location: file, class and member of three; app-team and app-external: fields right of two; apps and blast: Jaccard of the app set; chain: longest common subsequence over the longer chain; count and value: 1 or 0).", "",
       "| arm | runs | mean partial | blast runs | blast exact |", "| --- | ---: | ---: | ---: | ---: |");
     for (const arm of arms) {
       const rs = scored.filter((r) => r.arm === arm);
@@ -766,6 +852,20 @@ function validate(): number {
     const e = t.expect;
     if (!FORMATS[t.format]) { bad.push(`${t.id}: unknown format ${t.format}`); continue; }
     if (t.prompt.includes("ANSWER:")) bad.push(`${t.id}: prompt contains an ANSWER: instruction (composePrompt adds it)`);
+    // the tiered task files are checked against the sample by arch-check.ts / code-check.ts; here only the shape of the expect
+    if (t.format === "count") {
+      if (!e || !Number.isInteger(e.count)) bad.push(`${t.id}: count task needs expect.count (an integer)`);
+      continue;
+    }
+    if (t.format === "value") {
+      if (!e || typeof e.value !== "string" || !e.value.trim()) bad.push(`${t.id}: value task needs expect.value (a non-empty string)`);
+      if (e?.alt !== undefined && !(Array.isArray(e.alt) && e.alt.every((x: any) => typeof x === "string" && x.trim()))) bad.push(`${t.id}: expect.alt must be a list of non-empty strings`);
+      continue;
+    }
+    if (TASK_SOURCE.get(t.id) !== "tasks.yaml") {
+      if (!e || typeof e !== "object") bad.push(`${t.id}: missing expect`);
+      continue;
+    }
     switch (t.format) {
       case "location": {
         const row = t.fact ? factRow(t.fact) : undefined, system = t.fact ? systemOfFact(t.fact) : undefined;
@@ -842,7 +942,17 @@ function validate(): number {
     }
   }
   const counts = ALL_TASKS.reduce((m, t) => ((m[t.kind] = (m[t.kind] ?? 0) + 1), m), {} as Record<string, number>);
-  console.log(`tasks: ${JSON.stringify(counts)}; per format: ${JSON.stringify(perFormat)}`);
+  const perTier = ALL_TASKS.reduce((m, t) => ((m[t.tier] = (m[t.tier] ?? 0) + 1), m), {} as Record<string, number>);
+  console.log(`tasks: ${JSON.stringify(counts)}; per tier: ${JSON.stringify(perTier)}; per format: ${JSON.stringify(perFormat)}`);
+  // the task authors' own checks, when they exist
+  for (const script of ["arch-check.ts", "code-check.ts"]) {
+    const path = join(EVALS, script);
+    if (!existsSync(path)) continue;
+    const r = Bun.spawnSync(["bun", path, "--validate"], { cwd: ROOT });
+    const out = (r.stdout.toString() + r.stderr.toString()).trim();
+    if (out) console.log(`--- ${script} --validate\n${out}`);
+    if (r.exitCode !== 0) bad.push(`${script} --validate exited ${r.exitCode}`);
+  }
   for (const n of notes) console.log(`note: ${n}`);
   console.log(bad.length ? `PROBLEMS:\n${bad.join("\n")}` : "all expected values found; blast prompts match their frozen hashes");
   return bad.length ? 1 : 0;
@@ -853,8 +963,9 @@ function selftest(): number {
   let failed = 0, n = 0;
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
   // want: correct, partial (a number, or "mid" for 0 < partial < 1), format_ok
-  const check = (id: string, name: string, answer: string, correct: boolean, partial: number | "mid", formatOk = true) => {
-    const t = ALL_TASKS.find((x) => x.id === id)!;
+  const check = (id: string | Task, name: string, answer: string, correct: boolean, partial: number | "mid", formatOk = true) => {
+    const t = typeof id === "string" ? ALL_TASKS.find((x) => x.id === id)! : id;
+    id = t.id;
     const s = scoreTask(t, answer);
     const pOk = partial === "mid" ? s.partial > 0 && s.partial < 1 : near(s.partial, partial);
     const ok = s.correct === correct && pOk && s.format_ok === formatOk;
@@ -901,6 +1012,48 @@ function selftest(): number {
   check("S11", "wrong external", "ANSWER: app=SmsGateway | external=Stripe", false, 1 / 2);
   check("S11", "backticked, lower case", "`ANSWER: app=smsgateway | external=twilio`", true, 1);
   check("S11", "index ids", "ANSWER: app=app:notifications_sms_gateway | external=sys:twilio", true, 1);
+
+  // count and value (synthetic tasks: the tiered files may not exist yet)
+  const mk = (id: string, format: Format, expect: any): Task => ({ id, tier: "medium", kind: "system", target: "", prompt: "q", format, expect });
+  const cnt = mk("C", "count", { count: 12 });
+  const cnt0 = mk("cnt0", "count", { count: 0 });
+  check(cnt, "count correct", prose + "ANSWER: count=12", true, 1);
+  check(cnt, "count markdown and spaces", "**ANSWER: count= 12**", true, 1);
+  check(cnt, "count backticks", "`ANSWER: count=12`", true, 1);
+  check(cnt, "count last line wins", "ANSWER: count=3\nmore\nANSWER: count=12", true, 1);
+  check(cnt, "count wrong", "ANSWER: count=11", false, 0);
+  check(cnt, "count zero padded", "ANSWER: count=012", true, 1);
+  check(cnt0, "count zero", "ANSWER: count=0", true, 1);
+  check(cnt, "count decimal is a format failure", "ANSWER: count=12.0", false, 0, false);
+  check(cnt, "count words is a format failure", "ANSWER: count=about 12", false, 0, false);
+  check(cnt, "count thousands separator is a format failure", "ANSWER: count=1,200", false, 0, false);
+  check(cnt, "count negative is a format failure", "ANSWER: count=-12", false, 0, false);
+  check(cnt, "count empty", "ANSWER: count=", false, 0, false);
+  check(cnt, "count missing line", "There are 12.", false, 0, false);
+  check(cnt, "count wrong key", "ANSWER: apps=12", false, 0, false);
+  const val = mk("V", "value", { value: "30s", alt: ["half a minute"] });
+  const valNum = mk("valNum", "value", { value: "30" });
+  const valMb = mk("valMb", "value", { value: "256 MB" });
+  const valTxt = mk("valTxt", "value", { value: "Billing Team" });
+  check(val, "value exact", prose + "ANSWER: value=30s", true, 1);
+  check(val, "value 30 seconds", "ANSWER: value=30 seconds", true, 1);
+  check(val, "value 30.0 secs", "ANSWER: value=30.0 secs", true, 1);
+  check(val, "value quoted, bold", "ANSWER: value=**\"30 S\"**", true, 1);
+  check(val, "value alt", "ANSWER: value=Half a  minute", true, 1);
+  check(val, "value wrong number", "ANSWER: value=31s", false, 0);
+  check(val, "value wrong unit", "ANSWER: value=30ms", false, 0);
+  check(val, "value missing unit", "ANSWER: value=30", false, 0);
+  check(val, "value 0.5 min is not assumed equal", "ANSWER: value=0.5 minutes", false, 0);
+  check(valNum, "value plain number", "ANSWER: value=30.0", true, 1);
+  check(valNum, "value unit where expect has none", "ANSWER: value=30s", false, 0);
+  check(valMb, "value megabytes alias", "ANSWER: value=256 megabytes", true, 1);
+  check(valMb, "value mb lower case, no space", "ANSWER: value=`256mb`", true, 1);
+  check(valMb, "value gb is wrong", "ANSWER: value=256 GB", false, 0);
+  check(valTxt, "value text case and spaces", "ANSWER: value=  billing   team ", true, 1);
+  check(valTxt, "value text wrong", "ANSWER: value=Ordering team", false, 0);
+  check(valTxt, "value text with a pipe is kept whole", "ANSWER: value=Billing team | extra", false, 0);
+  check(val, "value empty", "ANSWER: value=", false, 0, false);
+  check(val, "value missing line", "30s", false, 0, false);
 
   // apps (S05: OrderReadModel, EventCollector, InvoiceWorker, ShipmentApi; S16: ProductImporter, SupplierFeed)
   const A = (xs: string) => `ANSWER: apps=${xs}`;
@@ -1131,6 +1284,7 @@ function rescore(dir: string): number {
   for (const r of rows) {
     const t = byId.get(r.task);
     if (!t) throw new Error(`Unknown task ${r.task} in ${src}`);
+    r.tier = t.tier; // rows from before `tier` are easy
     const oldCorrect = r.correct, wasStrict = r.scoring === "strict";
     const cc = containment(t, r.answer);
     if (r.jaccard !== undefined) { if (r.partial == null) r.partial = r.jaccard; delete r.jaccard; }

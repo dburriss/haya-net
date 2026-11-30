@@ -1,0 +1,144 @@
+# Hard-tier code questions (HC01-HC12). Cross-layer (architecture plus code) with traps planted in the sample data:
+# same-named types in two or three apps, a production override of a setting, dead `[Obsolete]` code that looks like the
+# answer, a rule enforced in two layers, a constant reached through several hops, a stale README (the code wins).
+# Formats: location | apps | count | value (see tasks.yaml and tasks-code-medium.yaml for the shapes).
+# `fact` is a row of the "Hard-tier facts" section in sample-data/<System>/FACTS.md.
+# `bun evals/code-check.ts --validate` checks every expect against the sample code.
+
+- id: HC01
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: ORD-48
+  tags: [same-name]
+  prompt: >-
+    Two apps each define an OrderServiceClient. How many attempts does the one used by the app that handles customer
+    returns make before giving up?
+  format: value
+  expect: { value: "4", alt: ["4 attempts"] }
+
+- id: HC02
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-47
+  tags: [config-override]
+  prompt: >-
+    How many times is a merchant webhook redelivered after it was not acknowledged, in production?
+  format: value
+  expect: { value: "9", alt: ["9 times", "9 redeliveries"] }
+
+- id: HC03
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-48
+  tags: [dead-code]
+  prompt: >-
+    How many entries does one chunk of the ledger's bulk intake contain at most?
+  format: value
+  expect: { value: "1000", alt: ["1,000", "1000 entries"] }
+
+- id: HC04
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: IDN-17
+  tags: [two-layers]
+  prompt: >-
+    A customer saves a profile tagline that is longer than both of the length limits that exist for it. Which class is
+    the one that rejects it?
+  format: location
+  expect: { file: ProfileApi/Tagline.cs, class: TaglinePolicy, members: [Enforce, MaxLength] }
+
+- id: HC05
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: SHP-21
+  tags: [indirect-constant]
+  prompt: >-
+    Counting retries and the fallback carrier, at most how many carrier calls can a single label request cause in the
+    shipment API?
+  format: count
+  expect: { count: 8 }
+
+- id: HC06
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: WHS-26
+  tags: [stale-readme]
+  prompt: >-
+    Below how many available units is a product reported as low stock by the stock levels API?
+  format: count
+  expect: { count: 5 }
+
+- id: HC07
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-51
+  tags: [same-name, architecture]
+  prompt: >-
+    Several apps call LedgerService. Take the one that runs as a background worker: how many items may one of its
+    scheduled sweeps hand over to the ledger?
+  format: value
+  expect: { value: "250", alt: ["250 items"] }
+
+- id: HC08
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-52
+  tags: [config-override, architecture]
+  prompt: >-
+    The Billing system has an app that reads order events. In production, how many days after the due date is it
+    configured to send the first reminder for an unpaid invoice?
+  format: value
+  expect: { value: "14", alt: ["14 days"] }
+
+- id: HC09
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: SHP-22
+  tags: [dead-code]
+  prompt: >-
+    By how many hours is the carrier's estimated delivery time pushed back before a customer is shown it, and which
+    class applies that?
+  format: location
+  expect: { file: OrderTracking/EtaDisplay.cs, class: EtaDisplay, members: [PadHours, Shown] }
+
+- id: HC10
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: WHS-23
+  tags: [architecture, decoy]
+  prompt: >-
+    Of the apps that read directly from StockDb, which keep a memo of earlier results for longer than one minute?
+  format: apps
+  expect: { apps: [StockReservation] }
+
+- id: HC11
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: ORD-49
+  tags: [config-override]
+  prompt: >-
+    How many alternative payment methods (beside the card form) does the checkout app offer in production?
+  format: count
+  expect: { count: 4 }
+
+- id: HC12
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: STF-19
+  tags: [two-layers]
+  prompt: >-
+    What is the largest number of products that one catalog page can contain in a response to a mobile app?
+  format: value
+  expect: { value: "40", alt: ["40 products"] }

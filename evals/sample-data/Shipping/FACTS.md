@@ -24,3 +24,12 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | SHP-18 | How many past scans does a customer see on the tracking page? | The latest 25. Older scans are cut off before the timeline is built | OrderTracking/ScanCodes.cs:35 | ScanHistoryPolicy.KeepLast, ScanHistoryPolicy.Trim |
 | SHP-19 | How soon is a customer told that a parcel is late in production? | 8 hours after the estimated date (the code default is 12), and only when delay notices are switched on, which production does | OrderTracking/appsettings.Production.json:10 | TrackingOptions.DelayNoticeAfterHours, DelayNoticePlanner.ShouldNotify |
 | SHP-20 | How many times can someone mistype the postal code on a tracking page in production? | 4 wrong attempts, then the order is locked for 30 minutes. Only if the setting is 0 or less does the code fall back to 3 attempts and an hour | OrderTracking/appsettings.Production.json:11 | AccessOptions.MaxWrongGuesses, TrackingAccessGuard.Verify (fallback at line 6) |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| SHP-21 | At most how many carrier calls can one label request cause? | 8: `AttemptBudget.Base` 3, `LabelRetry.Attempts` = Base + 1 = 4, times `CarrierPair.Count` 2 | ShipmentApi/Attempts.cs:21 | LabelRequestCeiling.MaxCalls (via LabelRetry.Attempts, CarrierPair.Count, AttemptBudget.Base) |
+| SHP-22 | By how many hours is the carrier's estimate pushed back before the customer sees it? | 12 (`EtaPadding.Hours = 24` in LegacyEta.cs is `[Obsolete]` and not used anywhere) | OrderTracking/EtaDisplay.cs:6 | EtaDisplay.PadHours, EtaPresenter.Describe |

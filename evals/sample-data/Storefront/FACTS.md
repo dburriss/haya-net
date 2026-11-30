@@ -21,3 +21,12 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | STF-15 | When are promotional notifications held back by default? | Between 22:00 and 08:00. Order updates are never held back | MobileBff/Push.cs:21 | PushScheduler.Default (applied in PushScheduler.MayNotifyNow) |
 | STF-16 | How big may an uploaded banner image be in the content tool? | 10 MiB: appsettings.json overrides the 5 MiB default in MediaOptions | ContentCms/appsettings.json:6 | ContentCms:Media:MaxUploadBytes (checked in ImageUploadRules.Check) |
 | STF-17 | Can an editor put a landing page live without a second person looking at it? | Not in production: appsettings.Production.json turns RequireApproval on, so a draft must pass review first. In development it is off | ContentCms/appsettings.Production.json:5 | ContentCms:Publishing:RequireApproval (enforced in PublishingWorkflow.CanMove, ContentCms/Workflow.cs:24) |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| STF-18 | How many earlier versions of a published page does the content store keep? | 25 (drafts are kept 60 days) | ContentDb/Retention.cs:6 | RevisionRetention.KeepRevisions |
+| STF-19 | What is the most products a mobile catalog page can hold? | 40: `PageRequestRules.MaxPageSize` (60) is checked first, then `UpstreamPaging.Clamp` limits the page to 40 | MobileBff/Paging.cs:15 (rule at :6) | UpstreamPaging.MaxPerCall, ProductPager.SizeToFetch |

@@ -1,6 +1,6 @@
-// Offline retrieval check (no agents, no LLM cost): does `haya query find` rank the target in the top k, in lexical and
+// Offline retrieval check (no agents, no LLM cost): does `haya find` rank the target in the top k, in lexical and
 // in hybrid (BM25 + semantic) mode, and how does ferret (ripgrep-compatible, ranked --lex/--sem/--hybrid) compare?
-// Queries are the task prompts from tasks.yaml plus hand-written paraphrases that share no identifier or responsibility
+// Queries are the task prompts from tasks.yaml (and the `location` tasks of tasks-code-*.yaml) plus hand-written paraphrases that share no identifier or responsibility
 // word with their target (the vocabulary-mismatch case).
 //
 //   bun evals/retrieval.ts [--out <dir>] [--tool <Haya.Tool.dll>] [--rebuild] [--verbose]
@@ -14,9 +14,14 @@
 //      counts as a file-level hit when its app is a target app (stated again in the output).
 //   3. decoys: for some localization queries a known wrong file; prints target rank vs decoy rank per mode.
 //
-// Haya indexes are built sequentially (Roslyn crashes on concurrent loads) from evals/sample-data into
-// <out>/index-lexical and <out>/index-hybrid (default evals/results/retrieval, git-ignored); sample-data is never written
-// to. Ferret searches a filtered copy of sample-data in <out>/ferret-src (same exclusions as an agent work dir) with its
+// `haya find` returns results grouped by kind (systems, apps, owners, types), not one ranked list, caps types at 5 and the
+// other groups at 20, and has no --limit or --mode: the search mode is fixed when the cache is built. So recall is measured
+// to k = 5, and a target counts at its rank inside its own group (a type target in `types`, an app target in `apps`, or a type
+// inside that app in `types`); where both exist the better rank is used.
+//
+// Haya caches are built sequentially (Roslyn crashes on concurrent loads) with `haya cache build --search <mode>` from
+// evals/sample-data into <out>/index-lexical and <out>/index-hybrid (default evals/results/retrieval, git-ignored);
+// sample-data is never written to. Ferret searches a filtered copy of sample-data in <out>/ferret-src (same exclusions as an agent work dir) with its
 // indexes prebuilt by `ferret --index --hybrid`.
 //
 // Env: FERRET_MODEL_DIR (default ~/.cache/ferret/models/bge-small-en-v1.5-int8), FERRET_CACHE_DIR is forced to
@@ -34,10 +39,11 @@ for (let i = 2; i < process.argv.length; i++) {
 const OUT = resolve(String(args.out ?? join(ROOT, "evals/results/retrieval")));
 const TOOL = resolve(String(args.tool ?? join(ROOT, "src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll")));
 const SAMPLE = join(ROOT, "evals/sample-data");
-const KS = [1, 5, 10];
+const KS = [1, 3, 5];
 
 type Task = { id: string; kind: string; subtype?: string; tags?: string[]; prompt: string; format: string; expect: any };
-const tasks: Task[] = (Bun as any).YAML.parse(readFileSync(join(ROOT, "evals/tasks.yaml"), "utf8"));
+const loadTasks = (f: string): Task[] => existsSync(join(ROOT, "evals", f)) ? (Bun as any).YAML.parse(readFileSync(join(ROOT, "evals", f), "utf8")) ?? [] : [];
+const tasks: Task[] = [...loadTasks("tasks.yaml"), ...loadTasks("tasks-code-medium.yaml"), ...loadTasks("tasks-code-hard.yaml")];
 
 const apps = new Set<string>();
 const appDirs = new Map<string, string>();   // app name -> "<System>/<App>" relative to sample-data
@@ -55,6 +61,7 @@ type Q = { id: string; group: string; query: string; types: string[]; apps: stri
 const queries: Q[] = [];
 for (const t of tasks) {
   if (t.kind === "localization") queries.push({ id: t.id, group: t.tags?.includes("vocab-mismatch") ? "loc-vocab" : "loc-literal", query: t.prompt, types: [t.expect.class], apps: [], file: t.expect.file });
+  else if (t.kind === "code" && t.format === "location") queries.push({ id: t.id, group: "code-loc", query: t.prompt, types: [t.expect.class], apps: [], file: t.expect.file });
   else if (t.kind === "system" && ["routing", "ownership", "impact"].includes(t.subtype ?? "")) {
     const target: string[] = (t.format === "apps" ? t.expect.apps : [t.expect.app]).filter((e: string) => apps.has(e));
     if (target.length) queries.push({ id: t.id, group: "architecture", query: t.prompt, types: [], apps: target });
@@ -81,9 +88,9 @@ const PARAPHRASES: [string, string[]][] = [
 ];
 PARAPHRASES.forEach(([query, targets], i) => queries.push({ id: `P${String(i + 1).padStart(2, "0")}`, group: "paraphrase", query, types: [], apps: targets }));
 
-function run(argv: string[], cwd?: string) {
+function run(argv: string[], cwd?: string, env?: Record<string, string>) {
   const t0 = performance.now();
-  const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", ...(env ? { env: { ...(process.env as Record<string, string>), ...env } } : {}) });
   if (r.exitCode !== 0) throw new Error(`${argv.join(" ")} failed (${r.exitCode}):\n${r.stdout}\n${r.stderr}`);
   return { out: r.stdout.toString(), ms: performance.now() - t0 };
 }
@@ -100,8 +107,8 @@ for (const mode of ["lexical", "hybrid"]) {   // sequential on purpose
   let ms = NaN;
   if (!existsSync(join(dir, "index.json"))) {
     mkdirSync(dir, { recursive: true });
-    console.log(`building the ${mode} index...`);
-    ms = run(["dotnet", TOOL, "index", "--search", mode, "--index", dir, ...slns], SAMPLE).ms;
+    console.log(`building the ${mode} cache...`);
+    ms = run(["dotnet", TOOL, "cache", "build", "--search", mode, "--cache", dir, ...slns], SAMPLE, mode === "hybrid" ? { FERRET_OFFLINE: "" } : undefined).ms;
   }
   stats[mode] = { ms, mb: du(dir) / 1e6 };
 }
@@ -132,23 +139,31 @@ if (!existsSync(join(OUT, "ferret-cache"))) {
 const ferretMb = du(join(OUT, "ferret-cache")) / 1e6 - (existsSync(join(OUT, "ferret-cache/models")) ? du(join(OUT, "ferret-cache/models")) / 1e6 : 0);
 
 type Hit = { kind?: string; name: string; app?: string; source?: string };
-function find(mode: string, query: string): Hit[] {
-  const { out } = run(["dotnet", TOOL, "query", "find", "--json", "--limit", "10", "--mode", mode, "--index", join(OUT, `index-${mode}`), query]);
-  return JSON.parse(out).hits;
+// One list per group, each in rank order. The terms are passed as separate words, as an agent would type them.
+function find(mode: string, query: string): { apps: Hit[]; types: Hit[] } {
+  const words = query.split(/\s+/).filter((w) => w && !w.startsWith("-"));
+  const env = mode === "hybrid" ? { FERRET_OFFLINE: "1", FERRET_MODEL_DIR: String(FERRET_ENV.FERRET_MODEL_DIR) } : undefined;
+  const { out } = run(["dotnet", TOOL, "find", "--json", "--cache", join(OUT, `index-${mode}`), ...words], SAMPLE, env);
+  const j = JSON.parse(out);
+  return { apps: j.apps.items, types: j.types.items };
 }
 const lc = (s?: string) => (s ?? "").toLowerCase();
-function rank(q: Q, hits: Hit[]): number | null {   // 1-based rank of the first hit that counts, or null
-  const i = hits.findIndex((h) => q.types.some((t) => lc(h.name) === lc(t)) || q.apps.some((a) => lc(h.app) === lc(a) || lc(h.name) === lc(a)));
-  return i < 0 ? null : i + 1;
+// 1-based rank of the first hit that counts inside its own group (types, apps), the better of the two, or null past k = 5.
+function rank(q: Q, hits: { apps: Hit[]; types: Hit[] }): number | null {
+  const inTypes = hits.types.findIndex((h) => q.types.some((t) => lc(h.name) === lc(t)) || q.apps.some((a) => lc(h.app) === lc(a)));
+  const inApps = hits.apps.findIndex((h) => q.apps.some((a) => lc(h.name) === lc(a)));
+  const best = [inTypes, inApps].filter((i) => i >= 0).map((i) => i + 1);
+  const r = best.length ? Math.min(...best) : null;
+  return r !== null && r <= Math.max(...KS) ? r : null;
 }
 
 const MODES = ["lexical", "hybrid"];
-const hits: Record<string, Map<string, Hit[]>> = { lexical: new Map(), hybrid: new Map() };
+const hits: Record<string, Map<string, { apps: Hit[]; types: Hit[] }>> = { lexical: new Map(), hybrid: new Map() };
 for (const mode of MODES) for (const q of queries) hits[mode].set(q.id, find(mode, q.query));
 const ranks: Record<string, Map<string, number | null>> = { lexical: new Map(), hybrid: new Map() };
 for (const mode of MODES) for (const q of queries) ranks[mode].set(q.id, rank(q, hits[mode].get(q.id)!));
 
-const groups = ["loc-literal", "loc-vocab", "architecture", "paraphrase"];
+const groups = ["loc-literal", "loc-vocab", "code-loc", "architecture", "paraphrase"];
 const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : "-");
 function table(modes: string[], rk: Record<string, Map<string, number | null>>): string {
   const rows: string[] = ["| group | n | mode | " + KS.map((k) => `recall@${k}`).join(" | ") + " |", "|---|---|---|" + KS.map(() => "---").join("|") + "|"];
@@ -160,7 +175,7 @@ function table(modes: string[], rk: Record<string, Map<string, number | null>>):
   return rows.join("\n");
 }
 console.log("\nENTITY LEVEL (haya only): hit = the target type, or the target app / a type in it\n\n" + table(MODES, ranks));
-console.log("\nrank of the target (- = not in top 10), lexical -> hybrid, where they differ or either missed:");
+console.log("\nrank of the target (- = not in top 5), lexical -> hybrid, where they differ or either missed:");
 for (const q of queries) {
   const a = ranks.lexical.get(q.id), b = ranks.hybrid.get(q.id);
   if (a !== b || a === null || args.verbose) console.log(`  ${q.id} [${q.group}] ${a ?? "-"} -> ${b ?? "-"}  ${q.query.slice(0, 70).replace(/\s+/g, " ")}`);
@@ -174,7 +189,7 @@ const FMODES = ["haya-lexical", "haya-hybrid", "ferret-lex", "ferret-sem", "ferr
 
 // Ranked list of files for one mode. Haya: one entry per hit (`file` is the hit's source; undefined for app/system hits,
 // which have none; `app` is set for app hits so they can still count). Ferret: distinct files in first-seen order.
-type Entry = { file?: string; appHit?: string };
+type Entry = { file?: string; appHit?: string; grp?: string };
 function ferretFiles(flag: string, query: string): Entry[] {
   const r = Bun.spawnSync(["ferret", flag, query, "--jsonl", "--limit", "10", "."], { cwd: FERRET_SRC, stdout: "pipe", stderr: "pipe", env: FERRET_ENV });
   if (r.exitCode !== 0 && r.exitCode !== 1) throw new Error(`ferret ${flag} failed (${r.exitCode}): ${r.stderr}`);
@@ -183,7 +198,10 @@ function ferretFiles(flag: string, query: string): Entry[] {
   return seen.slice(0, 10).map((file) => ({ file }));
 }
 function entries(mode: string, q: Q): Entry[] {
-  if (mode.startsWith("haya-")) return hits[mode.slice(5)].get(q.id)!.map((h) => ({ file: h.source ? norm(h.source) : undefined, appHit: h.kind === "app" ? h.name : undefined }));
+  if (mode.startsWith("haya-")) {
+    const h = hits[mode.slice(5)].get(q.id)!;
+    return [...h.types.map((x) => ({ grp: "types", file: x.source ? norm(x.source) : undefined })), ...h.apps.map((x) => ({ grp: "apps", appHit: x.name }))];
+  }
   return ferretFiles("--" + mode.slice(7), q.query);
 }
 function isTarget(q: Q, e: Entry): boolean {
@@ -192,7 +210,13 @@ function isTarget(q: Q, e: Entry): boolean {
   // Haya app hits have no source: count them when the app itself is a target.
   return (!!e.file && dirs.some((d) => inDir(e.file!, d))) || (!!e.appHit && q.apps.some((a) => lc(a) === lc(e.appHit)));
 }
-const rankOf = (es: Entry[], f: (e: Entry) => boolean) => { const i = es.findIndex(f); return i < 0 ? null : i + 1; };
+// Rank inside its own group (haya: types or apps, the better one; ferret has a single list), null past k = 5.
+const rankOf = (es: Entry[], f: (e: Entry) => boolean) => {
+  const best: number[] = [];
+  for (const g of new Set(es.map((e) => e.grp ?? ""))) { const i = es.filter((e) => (e.grp ?? "") === g).findIndex(f); if (i >= 0) best.push(i + 1); }
+  const r = best.length ? Math.min(...best) : null;
+  return r !== null && r <= Math.max(...KS) ? r : null;
+};
 
 // Known wrong-but-plausible files for some localization queries (file suffixes).
 const DECOYS: Record<string, string> = {
@@ -205,16 +229,16 @@ const fRanks: Record<string, Map<string, number | null>> = {};
 for (const m of FMODES) { fEntries[m] = new Map(); fRanks[m] = new Map(); for (const q of queries) { const es = entries(m, q); fEntries[m].set(q.id, es); fRanks[m].set(q.id, rankOf(es, (e) => isTarget(q, e))); } }
 
 console.log("\nFILE LEVEL (all five modes): hit = file `expect.file` (localization) or a file in a target app's folder (architecture, paraphrase).");
-console.log("Haya hits are ranked entities, a type hit counts by its `source`. An app hit has no `source`: it counts as a file-level hit when its app is the target.\n");
+console.log("Haya hits are ranked per group (types, apps); a type hit counts by its `source`. An app hit has no `source`: it counts as a file-level hit when its app is the target.\n");
 console.log(table(FMODES, fRanks));
 
-console.log("\nfile rank of the target (- = not in top 10): " + FMODES.join(" | ") + ", where modes differ or any missed:");
+console.log("\nfile rank of the target (- = not in top 5): " + FMODES.join(" | ") + ", where modes differ or any missed:");
 for (const q of queries) {
   const rs = FMODES.map((m) => fRanks[m].get(q.id));
   if (args.verbose || rs.some((r) => r === null) || new Set(rs).size > 1) console.log(`  ${q.id} [${q.group}] ` + rs.map((r) => String(r ?? "-").padStart(2)).join(" | ") + `  ${q.query.slice(0, 60).replace(/\s+/g, " ")}`);
 }
 
-console.log("\ndecoys: target rank / decoy rank per mode (- = not in top 10; ! = decoy outranks target or target missing while decoy found):");
+console.log("\ndecoys: target rank / decoy rank per mode (- = not in top 5; ! = decoy outranks target or target missing while decoy found):");
 console.log("  query  decoy                              " + FMODES.map((m) => m.padEnd(14)).join(""));
 for (const [id, decoy] of Object.entries(DECOYS)) {
   const q = queries.find((x) => x.id === id);
@@ -228,6 +252,6 @@ for (const [id, decoy] of Object.entries(DECOYS)) {
   console.log(`  ${id}    ${decoy.padEnd(34)}` + cells.join(""));
 }
 
-console.log("\nindex build (sequential, one process each):");
+console.log("\ncache build (sequential, one process each):");
 for (const m of MODES) console.log(`  haya ${m}: ${Number.isNaN(stats[m].ms) ? "reused" : (stats[m].ms / 1000).toFixed(1) + " s"}, ${stats[m].mb.toFixed(1)} MB on disk (the semantic model is not inside the index)`);
 console.log(`  ferret lexical+semantic (--index --hybrid): ${Number.isNaN(ferretMs) ? "reused" : (ferretMs / 1000).toFixed(1) + " s"}, ${ferretMb.toFixed(1)} MB on disk (model excluded)`);

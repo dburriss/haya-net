@@ -1,0 +1,98 @@
+# Medium-tier code questions (MC01-MC08). Two steps: pin an app with an architecture fact (owner, kind, lifecycle, tier or
+# who it calls), then read the value in its code. Each has one decoy (a same-named type in another app, or a sibling value).
+# Formats: location | app-team | apps | count | value (see tasks.yaml for the shapes).
+#   count  ANSWER: count=<int>          expect { count }
+#   value  ANSWER: value=<text>         expect { value, alt?: [...] }   numbers compare numerically with unit
+# `fact` is a row of the "Hard-tier facts" section in sample-data/<System>/FACTS.md.
+# `bun evals/code-check.ts --validate` checks every expect against the sample code.
+
+- id: MC01
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: BIL-45
+  tags: [lifecycle, same-name]
+  prompt: >-
+    In the Billing system there is an app that is still marked experimental. What percentage of traffic does the canary
+    get in that app's rollout plan?
+  format: value
+  expect: { value: "15%", alt: ["15", "15 percent"] }
+
+- id: MC02
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: CAT-63
+  tags: [lifecycle, kind, same-name]
+  prompt: >-
+    Two apps of the catalog team are deprecated. Take the one that runs as a background worker: where is the largest
+    number of rows it accepts in one supplier file defined?
+  format: location
+  expect: { file: ProductImporter/FileLimits.cs, class: ImportFileLimits, members: [MaxRows] }
+
+- id: MC03
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: IDN-16
+  tags: [tier, decoy]
+  prompt: >-
+    The Identity team has one API in tier 2. How many profile fields can a customer change on their own there?
+  format: count
+  expect: { count: 6 }
+
+- id: MC04
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: NTF-14
+  tags: [same-name, owner]
+  prompt: >-
+    Which app limits a single sender to 120 messages a minute, and which team owns it?
+  format: app-team
+  expect: { app: SmsGateway, team: Notifications team }
+
+- id: MC05
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: WHS-20
+  tags: [kind, same-name]
+  prompt: >-
+    The Warehouse team owns a backend service and a web app. In the backend service (not the web app), where is it set
+    how many days the audit trail is kept?
+  format: location
+  expect: { file: StockReservation/AuditTrail.cs, class: AuditTrailRetention, members: [KeepDays] }
+
+- id: MC06
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: WHS-22
+  tags: [kind, decoy]
+  prompt: >-
+    How many tasks fit on one page of the worklist in the web app owned by the Warehouse team?
+  format: value
+  expect: { value: "24", alt: ["24 tasks"] }
+
+- id: MC07
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: STF-18
+  tags: [kind, decoy]
+  prompt: >-
+    The Storefront team owns one database. How many earlier versions of a published page does it keep for rollback?
+  format: value
+  expect: { value: "25", alt: ["25 revisions", "25 versions"] }
+
+- id: MC08
+  kind: code
+  tier: medium
+  target: evals/sample-data
+  fact: CAT-65
+  tags: [lifecycle, decoy]
+  prompt: >-
+    Which of the apps marked as deprecated carry a date in their code on which they are to be switched off?
+  format: apps
+  expect: { apps: [SupplierFeed, ProductImporter] }

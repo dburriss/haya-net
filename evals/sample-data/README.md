@@ -57,6 +57,17 @@ meta, `language`, members and constructors, and it normalises sources (the `eval
 `.ts` is read as `.cs`). It prints one line per system, with the differences under a failing one, and exits 1 when any
 system fails.
 
+## Technology differs from the describe files (on purpose)
+
+The describe files in `examples/org-explorer/describe/` describe the TypeScript twin, so 16 apps have a `tech` of Node.js,
+Next.js or React there (MobileBff, WebShop, eight Catalog apps, SmsGateway, EmailGateway, FraudModel, FraudCheck,
+PickingApp, EventCollector). The C# sample here is .NET, so those apps say `Technology = ".NET 10"` in `[Meta]`, which is
+true. `check.ts` ignores `tech` for this reason.
+
+For the evals this means: **the code is the source of truth for technology.** An agent and `haya` both read `.NET 10`
+from the attributes. Never derive an expected answer about technology (or a `--tech` filter) from the describe files.
+`evals/arch-check.ts` reads only describe files, so its tasks must not use `tech`.
+
 ## Index
 
 To build the Haya index over every app (one `.sln` per app, as above):

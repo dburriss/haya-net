@@ -66,3 +66,15 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | CAT-60 | How durable is a review write in production? | Acknowledged by the primary only (write concern 1), not by a majority | ReviewsDb/Deployment.cs:8 | Deployment.Production |
 | CAT-61 | How long are parked product changes kept on the dead-letter topic? | 14 days | CatalogEvents/Contract.cs:28 | TopicConfigs.DeadLetter (retention.ms) |
 | CAT-62 | Which web origin may upload to the image bucket from a browser? | Only the admin site (https://admin.shop.example); the shop site may read only | ImageStore/Policies.cs:19 | Cors.Rules |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| CAT-63 | How many rows may a supplier file have for the product importer? | 50000 (SupplierFeed has a same-named `MaxRows` of 20000) | ProductImporter/FileLimits.cs:6 | ImportFileLimits.MaxRows |
+| CAT-64 | How many rows may a feed file have for the supplier feed? | 20000 (decoy for CAT-63) | SupplierFeed/FileLimits.cs:6 | FeedFileLimits.MaxRows |
+| CAT-65 | On what date does the supplier feed stop accepting files? | 2027-03-31 | SupplierFeed/Sunset.cs:6 | SunsetPlan.SwitchOffOn |
+| CAT-66 | On what date do scheduled imports stop? | 2027-06-30 | ProductImporter/Sunset.cs:6 | SunsetPlan.SwitchOffOn |
+| CAT-67 | When does the reviews pilot end? | 2027-01-31 (an experiment end date, not a switch-off of a deprecated app: decoy for CAT-65 and CAT-66) | ReviewsApi/Experiment.cs:6 | ExperimentWindow.EndsOn |

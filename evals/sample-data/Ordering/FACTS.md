@@ -50,3 +50,13 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | ORD-44 | Can the stored checkpoint of the read model move backwards? | No: the upsert only applies when the new committed offset is higher | OrderReadModel/Repositories.cs:77 | CheckpointStore.Save |
 | ORD-45 | When is a customer flagged as sending back too much? | More than 6 returns in 90 days, or (with 5 or more orders) more than 40 percent of orders returned | ReturnsApi/Abuse.cs:7 | SerialReturnerCheck.NeedsReview |
 | ORD-46 | On which day is the return deadline never allowed to fall? | Sunday: a deadline on a Sunday moves to Monday | ReturnsApi/Domain2.cs:72 | ReturnWindowCalendar.ClosedDays / Deadline |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| ORD-47 | How many attempts does the checkout make against OrderService? | 2 (ReturnsApi has a same-named `OrderServiceClientPolicy` with 4) | CheckoutApi/ClientPolicy.cs:6 | OrderServiceClientPolicy.MaxAttempts |
+| ORD-48 | How many attempts does the returns app make against OrderService? | 4 | ReturnsApi/ClientPolicy.cs:6 | OrderServiceClientPolicy.MaxAttempts |
+| ORD-49 | How many alternative payment methods does checkout offer in production? | 4 (applepay, googlepay, paypal, ideal): a JSON array in the production file replaces the base one (3) and the code default (2) | CheckoutApi/appsettings.Production.json:13 (base :15 in appsettings.json, default Wallets.cs:10) | AlternativeMethodOptions.AlternativeMethods |

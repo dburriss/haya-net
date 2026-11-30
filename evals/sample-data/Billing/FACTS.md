@@ -48,3 +48,18 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | BIL-42 | How many features can one prediction request carry? | At most 32; an empty request, NaN/infinite values, or only unknown names are rejected too | FraudModel/FeatureSchema.cs:11 | FeatureSchema.Check |
 | BIL-43 | When is a shadow model difference worth recording? | When the shadow and the active probability differ by 0.05 or more | FraudModel/Shadow.cs:20 (threshold at :7) | ShadowComparer.Compare |
 | BIL-44 | How long are ledger rows kept before they may be exported and dropped? | Ten years, the statutory tax retention | LedgerDb/Maintenance.cs:7 | Maintenance.RetentionYears |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| BIL-45 | What share of traffic does the canary get in the experimental fraud model's rollout plan? | 15 percent (FraudCheck has a same-named `RolloutPlan` with 40, which is the wrong app) | FraudModel/Rollout.cs:6 | RolloutPlan.CanaryPercent |
+| BIL-46 | What share of traffic does the canary get in FraudCheck's rollout plan? | 40 percent (decoy for BIL-45) | FraudCheck/Rollout.cs:6 | RolloutPlan.CanaryPercent |
+| BIL-47 | How many times is an unacknowledged merchant webhook redelivered in production? | 9: `appsettings.Production.json` overrides the base file (5) and the code default (3) | PaymentsApi/appsettings.Production.json:24 (base :30 in appsettings.json, default Webhooks.cs:10) | WebhookOptions.MaxRedeliveries |
+| BIL-48 | How many references does one pass of the ledger intake job take? | 1000 (`BulkPosting.MaxEntries = 200` in BulkImport.cs is `[Obsolete]` and not used anywhere) | LedgerService/BulkIntake.cs:6 | BulkIntake.Capacity, BulkIntakeJob.NextChunk |
+| BIL-49 | How many settled charges does one sweep hand to the ledger? | 100 (decoy for BIL-51) | PaymentGateway/RunLimits.cs:6 | RunLimits.MaxPerRun |
+| BIL-50 | How many paid-out refunds does one sweep hand to the ledger? | 50 (decoy for BIL-51) | RefundService/RunLimits.cs:6 | RunLimits.MaxPerRun |
+| BIL-51 | How many finished invoices does one sweep hand to the ledger? | 250 | InvoiceWorker/RunLimits.cs:6 | RunLimits.MaxPerRun |
+| BIL-52 | How many days after the due date is the first invoice reminder sent in production? | 14: production overrides the base file (10) and the code default (7) | InvoiceWorker/appsettings.Production.json:21 (base :31 in appsettings.json, default Reminders.cs:10) | ReminderOptions.FirstAfterDays |

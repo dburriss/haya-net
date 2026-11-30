@@ -23,3 +23,17 @@ Planted facts for the code-question eval. File paths are relative to `evals/samp
 | WHS-17 | In what order does a picker walk the aisles? | Aisles ascend, but even-numbered aisles are walked from the far bay back (a snake), unless `Route:Snake` is off | PickingApp/Location.cs:35 | WalkRoute.Order |
 | WHS-18 | After how long does an untouched pick list close on the floor in production? | 25 minutes without a scan. The code default is 20 and the shared appsettings.json says 30 | PickingApp/appsettings.Production.json:9 | SessionOptions.IdleTimeoutMinutes, PickSessionStore.Idle |
 | WHS-19 | How does the scanner tell a tote label from a product barcode? | A code starting with `99` is a tote or cage label; it is never read as a product | PickingApp/Barcodes.cs:13 | BarcodeFormats.TotePrefix, BarcodeFormats.Classify |
+
+## Hard-tier facts
+
+Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks-code-hard.yaml`). Several are traps: same-named types in two apps, a production override, dead code, a stale README. Paths are relative to this system's folder.
+
+| id | question | answer | file:line | class.member |
+| --- | --- | --- | --- | --- |
+| WHS-20 | How many days does the reservation service keep its audit trail? | 365 (PickingApp has a same-named `AuditTrailRetention` of 30) | StockReservation/AuditTrail.cs:6 | AuditTrailRetention.KeepDays |
+| WHS-21 | How many days does the picking app keep scan history? | 30 (decoy for WHS-20) | PickingApp/AuditTrail.cs:6 | AuditTrailRetention.KeepDays |
+| WHS-22 | How many tasks does one page of the picker's worklist show? | 24 (label sheets show 40; ReportingUi pages hold 100) | PickingApp/Worklist.cs:6 | WorklistPaging.PageSize |
+| WHS-23 | How long is the allocation plan memo reused in the reservation service? | 5 minutes | StockReservation/ReservationMemo.cs:6 | ReservationMemo.Ttl |
+| WHS-24 | How long is the availability memo reused in StockLevels? | 45 seconds | StockLevels/AvailabilityMemo.cs:6 | AvailabilityMemo.Ttl |
+| WHS-25 | How long is the task list memo reused in the picking app? | 10 minutes (PickingApp does not read StockDb directly) | PickingApp/TaskMemo.cs:6 | TaskMemo.Ttl |
+| WHS-26 | Below how many available units is an item reported as low stock? | 5. The README says 10, but the code wins | StockLevels/Domain.cs:12 (README.md:28 is stale) | StockLevelPolicy.LowStockThreshold |

@@ -1,23 +1,33 @@
 # Agent code-context evals
 
-Does a coding agent answer code and architecture questions better, or cheaper, when it can use `haya query`? This
-harness runs headless Claude Code over a fixed task set in four arms (plus optional `codegraph` and `cli-hybrid` comparison arms) and compares accuracy, cost, tokens, turns and
-tool calls. Background: `research/agent-code-context.md` (Evaluation) and `docs/adr/ADR021-agent-query-index.md`.
+Does a coding agent answer code and architecture questions better, or cheaper, when it has Haya's explore commands
+(`haya find`, `haya app impact`, ...)? This harness runs headless Claude Code over a fixed task set in three difficulty
+tiers (easy, medium, hard) and compares accuracy, cost, tokens, turns and tool calls per arm and per tier. The arms are
+`bare` (no annotations), `baseline` (annotated code, no tooling) and `cli` (plus the haya CLI); `static` and `codegraph` are
+optional comparison arms. The point of the tiers is to see *where* each arm breaks down, so that a later change (an MCP
+server, new search) can be shown to help or hurt. Background: `research/agent-code-context.md` (Evaluation),
+`research/agent-tool-use-and-cli-vs-mcp.md`, ADR023 and ADR024.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its 114 planted facts. Not edited by the harness. |
-| `tasks.yaml` | 41 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 26 `system` (ownership, impact, routing, `via` chains, 6 `blast` and 4 `blast-events` tasks, derived from `examples/org-explorer/describe/*`). |
+| `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its planted facts (`FACTS.md` per system, including the "Hard-tier facts" sections). Not edited by the harness. See its README for the rules on adding to it. |
+| `tasks.yaml` | The **easy** tier, 41 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 26 `system` (ownership, impact, routing, `via` chains, 6 `blast` and 4 `blast-events` tasks, derived from `examples/org-explorer/describe/*`). Unchanged since the first runs so old results stay comparable. |
+| `tasks-arch-medium.yaml`, `tasks-arch-hard.yaml` | Architecture questions (M01-M08, H01-H12). Ground truth is the describe files; checked by `arch-check.ts`. |
+| `tasks-code-medium.yaml`, `tasks-code-hard.yaml` | Code and cross-layer questions (MC01-MC08, HC01-HC12), with `kind: code`. Ground truth is the sample code; checked by `code-check.ts`. |
 | `blast-check.ts` | Independent computation of the blast radius from the describe files (no Haya code); `--validate` cross-checks every blast task with it. Run it directly to print both readings for every app. |
+| `arch-check.ts` | Recomputes the expected answer of every architecture task from `examples/org-explorer/describe/*` (no Haya code, one solver per task id). `--validate` exits 1 on any mismatch; no flag prints the computed answers; `--solve` prints every solver. |
+| `code-check.ts` | Checks every code task's `expect` against the sample code (file exists, symbol declared, value present, decoys and overrides really behave as the task says) and that the architecture is untouched. `--validate`, `--answers`, `--arch` (also runs `sample-data/check.ts`). |
+| `strip-haya.ts` | Removes Haya attributes from a directory (the `bare` arm). |
+| `retrieval.ts` | Offline retrieval check, no agent and no cost: does `haya find` (lexical and hybrid cache) and `ferret` rank the target in the top 5? See "Offline retrieval check". |
 | `arms/<arm>/CLAUDE.md` | The memory file each arm gets. |
 | `run.ts` | The runner (Bun, no dependencies). |
 | `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
 
 ## Tasks and scoring
 
-A task has `id`, `kind` (`localization` or `system`), `target`, `prompt` (the question only), `format` and `expect`. Optional
+A task has `id`, `kind` (`localization`, `system` or, in the code tiers, `code`), `target`, `prompt` (the question only), `format` and `expect`. Optional
 fields: `fact` (a row of `FACTS.md`), `subtype`, `tags`, `derive` (how an `apps` answer is recomputed) and `root` (the app that goes
 down in a blast task). The `expect` shape depends on the format (see the table below).
 
@@ -65,8 +75,8 @@ A missing or malformed line is `correct: false`, `partial: 0`, `format_ok: false
 - `blast-events` (S23-S26), the event-chain reading: also count the apps that consume events or messages the root (or any
   affected app) publishes, and what depends on them. Only roots whose answer differs from the dependency reading are here
   (OrderService, and the apps that depend on it: OrdersDb, StockDb, StockReservation). The expected sets come from
-  `haya query impact --through-events` and are cross-checked by `blast-check.ts` (publish or consume is a text heuristic on the
-  collaborator's data description, see ADR021).
+  `haya app impact --through-events` and are cross-checked by `blast-check.ts` (publish or consume is a text heuristic on the
+  collaborator's data description, see ADR023).
 
 Every blast prompt tells the agent not to list the root.
 
@@ -88,6 +98,70 @@ Every blast prompt tells the agent not to list the root.
 
 `bun evals/run.ts --selftest` runs hand-written answers through the strict scorer and the preview reader (below), for every
 format, and checks the result.
+
+## Tiers and the count and value formats
+
+Every task has a `tier`: `easy`, `medium` or `hard`. `tasks.yaml` is the easy tier (`tier` defaults to `easy` there). The runner also loads
+`tasks-arch-medium.yaml`, `tasks-arch-hard.yaml`, `tasks-code-medium.yaml` and `tasks-code-hard.yaml` when they exist; each task in those
+sets `tier:` itself. Task ids must be unique across all files. `--tiers easy,medium,hard` (default all) filters tasks on top of `--tasks`.
+Result rows carry `tier` (old rows without it are easy), and `summary.md` has "Accuracy per tier (strict)" and "Per arm and tier"
+tables next to the per-kind ones.
+
+| format | ANSWER line | expect | correct |
+| --- | --- | --- | --- |
+| `count` | `ANSWER: count=<integer>` | `{ count: N }` | digits only (anything else is a format failure) and equal to N |
+| `value` | `ANSWER: value=<text>` | `{ value: "...", alt?: ["..."] }` | equal to `value` or any `alt` after normalising |
+
+`value` normalisation: trim, backticks, quotes and `*` removed, lower case, whitespace collapsed. Numbers are equal when the numeric
+parts are (`30` = `30.0`, `1,000` = `1000`) and their units are equal after aliasing (`s`/`sec`/`seconds`, `ms`, `min`/`minutes`,
+`h`/`hours`, `MB`/`megabytes`, ...); a unit is never assumed, so `30s` does not match an expect of `30`. Other text must match exactly.
+Partial is 1 or 0. `--validate` checks the shape of the expect and runs `arch-check.ts --validate` and `code-check.ts --validate` if present.
+
+### What each tier tests
+
+The easy tier is saturated: `baseline` and `cli` score about 100%, and `bare` fails only on facts that exist only in the
+annotations (ownership, tier, lifecycle). That cannot show whether a change helps, so two harder tiers were added. Pilot
+runs decide which tasks stay: a task that is 100% or 0% in every arm separates nothing and is dropped or reworked, and the
+aim is roughly 30 to 80% per arm in the medium and hard tiers.
+
+| tier | tasks | what makes it harder |
+| --- | --- | --- |
+| easy | 41, `tasks.yaml` | one lookup or one hop; names are greppable |
+| medium | 16 (8 architecture, 8 code) | two hops or several combined conditions; answer sets up to about 6; one decoy (a person versus an app, a same-named type, an experimental app, a deprecated one) |
+| hard, architecture | 12 | exhaustive or transitive answers (8 to 25 items); negation ("nothing depends on"); chokepoints; shortest and longest paths; counts over filtered sets; roll-ups across systems and teams |
+| hard, code | 12 | cross-layer (find the app by an architecture fact, then the value in its code); same-named types in two apps; a production setting overriding the base setting and the code default; dead `[Obsolete]` code that is the better name match; a stale README that disagrees with the code; a rule enforced in two layers; a constant reached through several hops |
+
+### Keeping the tasks consistent with the data
+
+There are three sources, and each task is checked against exactly one of them by a script that shares no code with Haya:
+
+- **Architecture tasks** (`tasks-arch-*.yaml`): the answer is derived from `examples/org-explorer/describe/*` by `arch-check.ts`.
+  `sample-data/check.ts` separately proves that the sample code matches those describe files (apps, meta except `tech`,
+  responsibilities, collaborators), so an agent reading the code reaches the same graph.
+- **Code tasks** (`tasks-code-*.yaml`): the answer is verified against the sample code by `code-check.ts`.
+- **Easy tasks**: `run.ts --validate` against `FACTS.md`, the code and the describe files, with the blast prompts' SHA-256 hashes frozen.
+
+`bun evals/run.ts --validate` runs all of them, and fails if any check fails. Run it after any change to the tasks or the
+sample data. Rules that keep it true:
+
+- **The describe files are not edited for the evals.** They belong to the org-explorer example. If they change, `arch-check.ts`
+  and `blast-check.ts` will say which answers moved.
+- **Additions to `sample-data` may not change the architecture.** Add only plain code, config and doc files inside existing
+  apps. Do not touch a `[Meta]`, `[Responsibility]` or `[Collaborator]` attribute, a project, a solution or a dependency
+  between apps. `code-check.ts` fails if a tracked `.cs` diff touches an attribute line, and `check.ts` must still pass for all
+  nine systems. Record each planted fact in the system's `FACTS.md` under "Hard-tier facts".
+- **Technology is the exception.** For 16 apps the sample code says `.NET 10` where the describe files say Node.js, Next.js
+  or React, because they describe the TypeScript twin (see `sample-data/README.md`). The code is the source of truth for
+  technology, so `arch-check.ts` (describe only) must not be used for a technology question and no current task uses `tech`.
+- **Prompts are the question only.** They never mention Haya and never contain `ANSWER:` or a file path.
+
+### Adding a task
+
+1. Pick the tier and file by the table above and a free id (`M`/`H` for architecture, `MC`/`HC` for code).
+2. For an architecture task, add a solver to `arch-check.ts` that computes the answer from the describe files, then write the `expect`.
+   For a code task, plant the fact (and its decoys) in `sample-data`, add a row to the system's `FACTS.md`, and add a check to `code-check.ts`.
+3. Run `bun evals/run.ts --selftest` and `bun evals/run.ts --validate`; then run the task in all three arms on Haiku and look at the
+   raw transcripts of any failure to confirm the miss is difficulty, not an ambiguous question.
 
 ## Result rows
 
@@ -150,15 +224,12 @@ The command also prints the blast exact rate per arm before and after, the legac
 | --- | --- | --- | --- |
 | `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
-| `cli` | baseline plus `.haya/index` and a `haya` wrapper on PATH; `CLAUDE.md` adds a note on `haya query find\|neighbours\|get\|impact` and the id style | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the query CLI |
-| `cli-hybrid` | exactly `cli` (same `CLAUDE.md`, tools and deny list) but the index was built with `haya index --search hybrid`, so `find` fuses BM25 and semantic (bge-small, int8) rankings with RRF; the `haya` wrapper (`_cache/bin-hybrid`) sets `FERRET_OFFLINE=1` | as `cli` | whether semantic search helps vocabulary-mismatch questions (experimental, see ADR021) |
-| `cli-routed` | exactly `cli` (same tools, wrapper, PATH and index) but its `CLAUDE.md` adds a routing rule: architecture questions go to `haya query`, code questions to Grep/Glob/Read | as `cli` | whether telling the agent which tool to use for which kind of question beats leaving the choice open |
-| `cli-routed-sem` | `cli-routed` plus `ferret` (global dotnet tool, v0.2.0): each run gets its own `FERRET_CACHE_DIR` (outside the work dir) with a prebuilt `ferret --index --sem .`, offline (`FERRET_OFFLINE=1`, model from `--ferret-model-dir`/`FERRET_MODEL_DIR`, default `~/.cache/ferret/models/bge-small-en-v1.5-int8`); `CLAUDE.md` routes code questions to `ferret --sem`/`ferret -n` | Read, Grep, Glob plus `Bash(haya *)` and `Bash(ferret *)` | whether semantic code search improves the code (localization) questions; `ferret_calls` is counted like `haya_calls` |
+| `cli` | baseline plus `.haya/cache` (built once by `haya cache build`) and a `haya` wrapper on PATH; `CLAUDE.md` describes `haya find`, `haya app|system|owner|type show|uses|used-by|impact|ls` and says names are accepted | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the explore CLI |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` index and a `codegraph` wrapper on PATH; `CLAUDE.md` describes `codegraph explore\|query\|callers\|callees\|impact\|node` | baseline tools plus `Bash(codegraph *)` (other Bash is denied) | a general tree-sitter code graph (https://github.com/colbymchenry/codegraph) as the alternative to Haya's architecture index; it sees code only, not the annotations' meaning |
 | `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
 
-`bare`, `cli-hybrid`, `cli-routed`, `cli-routed-sem` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,cli-hybrid,cli-routed,cli-routed-sem,static,codegraph`. Its `CLAUDE.md` is identical to
-baseline's. `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
+`bare` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,static,codegraph`. The `bare` arm's `CLAUDE.md` is identical to
+baseline's. The old `cli-hybrid`, `cli-routed` and `cli-routed-sem` arms were removed with the `haya query` command and the Ferret search they depended on (their results stay under `results/` for reference only). `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
 (balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
 `[Obsolete]`, and tidies the blank lines so the code reads naturally.
 
@@ -168,7 +239,7 @@ table in `summary.md`: ownership, impact, routing, via, blast) rather than the o
 
 Each run gets a fresh temp copy of `sample-data` without `bin`, `obj`, `FACTS.md`, `CONVENTIONS.md`, `README.md`,
 `check.ts` and `Directory.Build.props`, so the agent cannot read the answers or find the repo path (absolute paths are also
-stripped from the index). The copy is deleted after the run unless `--keep`.
+stripped from the cache). The copy is deleted after the run unless `--keep`.
 
 ## Run
 
@@ -176,7 +247,7 @@ Prerequisites: `claude` on PATH and logged in, Bun, the .NET SDK, then
 
 ```bash
 dotnet build src/Haya.Tool                         # produces src/Haya.Tool/bin/Debug/net10.0/Haya.Tool.dll
-dotnet build evals/sample-data/<each system>/<System>.sln   # the index needs obj/ for every app (or build each system)
+dotnet build evals/sample-data/<each system>/<System>.sln   # the cache build needs obj/ for every app (or build each system)
 bun evals/run.ts --dry-run --tasks all --arms baseline,cli,static --repeats 1   # prints every command
 bun evals/run.ts --tasks all --arms baseline,cli,static --repeats 3             # the full run
 bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-haiku-5-5   # a cheap smoke test
@@ -185,8 +256,8 @@ bun evals/run.ts --tasks L01,S13 --arms baseline,cli --repeats 1 --model claude-
 Flags (as in `bun evals/run.ts --help`):
 
 - `--tasks <ids|all>`: comma separated task ids (default all).
-- `--ferret-model-dir <dir>`: semantic model for `cli-routed-sem` (default `~/.cache/ferret/models/bge-small-en-v1.5-int8`, or env `FERRET_MODEL_DIR`).
-- `--arms <list>`: `bare,baseline,cli,cli-hybrid,cli-routed,cli-routed-sem,static,codegraph` (default `baseline,cli,static`).
+- `--tiers <list>`: `easy,medium,hard` (default all), applied on top of `--tasks`.
+- `--arms <list>`: `bare,baseline,cli,static,codegraph` (default `baseline,cli,static`).
 - `--repeats <n>`: runs per task and arm (default 3).
 - `--model <id>`: default `claude-sonnet-5-5`.
 - `--out <dir>`: default `evals/results/<timestamp>/`.
@@ -207,25 +278,22 @@ of `sample-data` (same exclusions as the work dirs, so FACTS.md cannot leak) int
 folder holds only relative paths and is copied into each work dir. The wrapper sets `CODEGRAPH_TELEMETRY=0` and
 `DO_NOT_TRACK=1`. `codegraph_calls` is counted like `haya_calls`.
 
-The `cli-hybrid` index is built into `_cache/index-hybrid` with `haya index --search hybrid` (about 35 s once the model is
-present). The first build downloads the bge-small-en-v1.5 int8 model (~32 MB) once into the per-user cache
-(`<local app data>/haya/ferret`, or `FERRET_MODEL_DIR` when set); it is not copied into the index or the work dirs, and runs
-never touch the network (`FERRET_OFFLINE=1` in the wrapper). The Ferret index files key on the work dir path, so the first
-`haya` call in each `cli-hybrid` run re-embeds the 2.2K documents (about 3 s of wall time, counted in that run's duration).
-Index files hold no absolute repo path (`index.json` has the prefix stripped, as for `cli`).
-
-`haya index --search lexical|hybrid` (default lexical) records the mode in `index.json`; `haya query find` uses it unless
-`--mode lexical|hybrid` overrides.
-
 ### Offline retrieval check
 
-`bun evals/retrieval.ts [--out <dir>] [--rebuild] [--verbose]` needs no agent and costs nothing: it builds a lexical and a hybrid
-index (sequentially) from `sample-data` into `<out>` (default `results/retrieval`), runs `haya query find --json` with each
-localization task prompt (target: the class) and each routing, ownership and impact prompt (target: the expected app(s), a hit is
-the app or anything inside it), and with 16 hand-written paraphrases that share no identifier or responsibility word with their
-target. It prints recall@1/5/10 per group and mode, the ranks that differ, and the index build time and size.
+`bun evals/retrieval.ts [--out <dir>] [--rebuild] [--verbose]` needs no agent and costs nothing (about 2.5 minutes, mostly the
+two cache builds). It builds a lexical and a hybrid cache (`haya cache build --search lexical|hybrid`, sequentially) from
+`sample-data` into `<out>` (default `results/retrieval`; use a fresh `--out` after a tool change, since a stale cache is
+reused), then runs `haya find --json` with each localization task prompt (target: the class), each code-tier `location` task,
+each routing, ownership and impact prompt (target: the expected app(s)), and 16 hand-written paraphrases that share no
+identifier or responsibility word with their target. The same queries go to `ferret --lex|--sem|--hybrid` over a filtered copy of
+`sample-data`. It prints recall@1/3/5 per group and mode at entity level (haya only) and at file level (all five modes), the
+ranks that differ, five decoy cases (a known wrong file that should rank below the target) and the build times and sizes.
 
-The index (about 30 s) and the `architecture/` files are built once per session, outside any timed run.
+`haya find` returns results grouped by kind and caps types at 5, so a target counts at its rank inside its own group (the
+better of `types` and `apps` where both apply). The hybrid cache needs the Ferret model; set `FERRET_MODEL_DIR` if it is not at
+`~/.cache/ferret/models/bge-small-en-v1.5-int8`, and runs are offline (`FERRET_OFFLINE=1`).
+
+The cache (`haya cache build`, about 40 s) and the `architecture/` files are built once per session, into `_cache/`, outside any timed run, and copied into each work dir. One shared build also avoids the Roslyn race that parallel builds had.
 
 ### The exact claude command
 
@@ -254,9 +322,11 @@ claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet
 
 ## Cost warning
 
-A full run is 41 tasks x 3 arms x 3 repeats = 369 agent sessions. At Sonnet prices expect on the order of tens of USD
-(a session reads 25-70k tokens, mostly cached); `--max-budget` caps each session, not the whole run. Start with the
-smoke test above, then one arm and one repeat, before the full matrix.
+The full task set is 81 tasks (41 easy, 16 medium, 24 hard). One pass of 3 repeats over 3 arms is 729 agent sessions. Measured
+means from earlier runs: Haiku about $0.003 per session, Sonnet about $0.03 (a session reads 25-70k tokens, mostly cached), so
+roughly $1 for Haiku and $10 to $15 for Sonnet over the old easy set; the harder tiers cost more per session. `--max-budget` caps
+each session, not the whole run. Start with a smoke test (`--tasks S01,S04,S23,L02 --arms bare,baseline,cli --repeats 1
+--model claude-haiku-5-5` is about $0.10), then a Haiku pilot, before any Sonnet matrix.
 
 ## Go / no-go
 
@@ -270,7 +340,9 @@ repeats the difference between arms is mostly noise.
 - The `static` and `cli` arms share the same facts (both come from the same describe at `members` plus, for cli, the type
   graph). Static beating or matching cli says the content helps, not that the CLI does; static is only a fair contrast for
   the architecture layer (system tasks).
-- The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions.
+- The sample data is small (50 apps), so grep is strong on localization; the headroom is mainly in system questions and in the medium and hard tiers.
+- `retrieval.ts` can only measure recall to k = 5: `haya find` caps types at 5 per query and has no `--limit`. It also cannot compare to the old numbers (a different command and result shape), so treat its table as a new baseline.
+- Technology differs between the sample code (`.NET 10`) and the describe files for 16 apps, on purpose. The code is the source of truth for technology, so tasks do not use `tech` (see the tiers section).
 - The `ANSWER:` line alone decides `correct`. Containment is only a secondary column (`correct_containment`, kept for comparison
   with older runs), and the two can disagree in either direction. Runs from before the `ANSWER:` line are legacy: their old
   verdict is kept for reference and they are left out of strict accuracy. Blast prompts have not changed, so blast rows from

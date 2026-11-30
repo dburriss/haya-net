@@ -22,3 +22,8 @@ It needs a Postgres with the `stock_items` table (see the StockDb repository). C
 ## Support
 
 #warehouse-dev on Slack. On call rotation: Warehouse team.
+
+## Stock status
+
+An item is reported as `Low` when fewer than 10 units are available, and as `Out` at zero. The catalog shows a "last few
+left" badge for `Low`.
