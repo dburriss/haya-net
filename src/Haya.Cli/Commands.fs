@@ -263,9 +263,6 @@ module Commands =
             Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
             |> Arg.help "Rebuild the cache from its inputs before answering")
         |> Command.arg (
-            Arg.create Ids.NoColor |> Arg.long "no-color" |> Arg.flag
-            |> Arg.help "Never use colour (output is plain text today; the flag is accepted so scripts can pass it)")
-        |> Command.arg (
             Arg.create Ids.ShowIds |> Arg.long "ids" |> Arg.flag
             |> Arg.help "Text format only: show ids next to names")
 
@@ -377,21 +374,27 @@ module Commands =
             |> Arg.possibleValues (List.map fst Parse.shells)
             |> Arg.help "The shell to write the script for. Load it as described in docs/how-to/enable-shell-completion.md")
 
-    /// Flap lists subcommands in one flat table, so the groups are hand-written below it.
+    let private explore (c: Command) = c |> Command.helpHeading "Explore"
+    let private generate (c: Command) = c |> Command.helpHeading "Generate"
+    let private other (c: Command) = c |> Command.helpHeading "Other"
+
+    /// Help colours itself on a terminal (Flap); `--no-color` and `NO_COLOR` turn it off.
     let rootWith (complete: string -> string -> string list) =
         Command.create "haya"
         |> Command.about CliText.aboutRoot
-        |> Command.subcommands (nouns complete)
-        |> Command.subcommand find
-        |> Command.subcommand cache
-        |> Command.subcommand crc
-        |> Command.subcommand describe
-        |> Command.subcommand diagram
-        |> Command.subcommand backstage
-        |> Command.subcommand datadog
-        |> Command.subcommand config
-        |> Command.subcommand completions
-        |> Command.afterHelp "Explore: system, app, owner, type, find\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config, cache, completions"
+        |> Command.arg (
+            Arg.create Ids.NoColor |> Arg.long "no-color" |> Arg.flag |> Arg.global'
+            |> Arg.help "Never use colour in help and errors (also off when piped, with NO_COLOR set, or TERM=dumb)")
+        |> Command.subcommands (nouns complete |> List.map explore)
+        |> Command.subcommand (explore find)
+        |> Command.subcommand (generate crc)
+        |> Command.subcommand (generate describe)
+        |> Command.subcommand (generate diagram)
+        |> Command.subcommand (generate backstage)
+        |> Command.subcommand (generate datadog)
+        |> Command.subcommand (other cache)
+        |> Command.subcommand (other config)
+        |> Command.subcommand (other completions)
 
     /// The tree without name completion (for hosts and tests that do no I/O).
     let root = rootWith (fun _ _ -> [])

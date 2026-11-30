@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - **Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so
   the explorer, the graph JSON and the coming query commands share one vocabulary. Describe `0.7` changes no key (describe `0.0`
   to `0.6` still read); the explorer panel section is now called **Uses**. Backstage and Datadog `dependsOn` are those
@@ -46,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   view. Existing `#open=` and `#select=` links still work. See ADR019.
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - **Breaking:** `--detail members` records **dependencies** between annotated classes instead of `Uses`. When an annotated
   class reaches another annotated class of its app in code, directly or through any number of classes and interfaces without
   a Haya attribute, that is a dependency, with the unannotated types in between (`via`). The walk stops at the first annotated
@@ -93,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.0.6] - 2026-11-11
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - **Breaking:** `Relationship.InternalUser` and `ExternalUser` are removed (C#, TypeScript and describe files). Use a
   collaborator with `Kind = AppKind.Person` and `Relationship.Internal` or `External`. A describe file that still uses them, or
   any unknown relationship, is now an error; before, it read as `ExternalUser`. See ADR013.
@@ -156,6 +159,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AGENTS.md` (with `CLAUDE.md` symlink), `global.json`, `nuget.config`, local Fable tool manifest.
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - The `describe` document is now version `0.2`: an app's `meta` may have `tech` and `kind` (left out when unset).
   Versions `0.0` and `0.1` are still read as input.
 - The `describe` document moved to version `0.1` before `0.2`: `{ "apps": [ { meta, responsibilities, collaborators } ], "version": "0.1" }`
@@ -210,6 +214,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `diagram` command for outputting diagrams. Currently only mermaid support.
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - Json output of `componentSource` is now relative to the executing directory.
 - Added `protocol` field to the Descriptor, used in json output.
 - `Team` to `Owner` on MetaAttribute.
@@ -226,6 +231,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added this changelog
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - Attributes are now published independently in the `Haya` package
 
 ### Removed
@@ -254,4 +260,5 @@ Initial release of the project.
 ### Fixed
 
 ### Changed
+- `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 ### Removed

@@ -46,7 +46,7 @@ People need a way to explore the architecture from a terminal. The design and it
   asks.
 - **Gap: Haya.Bun has no query verbs.** `Index`, `Resolve`, `Query` and `QueryText` compile under Fable, but the Bun CLI is on yargs
   and cannot share the Flap command tree (ADR021). Wiring the nouns into Bun is a follow-up.
-- Gaps in this version: `--no-color` is accepted and does nothing (output is plain text); completion does not complete types (too
+- Gaps in this version: the answers of the explore verbs are never coloured (only Flap's help and errors are); completion does not complete types (too
   many; names are capped by `completion.max`), does not quote a name with spaces typed by hand (the shell quotes what it inserts),
   and cannot see a `--cache` flag on the line being completed; `find --kind` is the app-kind filter, so there is no way to narrow `find`
   to one kind of result yet (use the noun's `ls`).

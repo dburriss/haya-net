@@ -62,14 +62,19 @@ module Program =
     [<EntryPoint>]
     let main argv =
         let args = List.ofArray argv
-        let root = Commands.rootWith Completions.names
+        // help and errors are coloured by Flap on a terminal; --no-color is read up front because help is rendered
+        // before any matches exist (NO_COLOR, TERM=dumb and pipes are handled by Flap)
+        let noColour = args |> List.takeWhile (fun a -> a <> "--") |> List.contains "--no-color"
+        let root =
+            Commands.rootWith Completions.names
+            |> if noColour then Command.colour ColourChoice.Never else id
         let env (name: string) = Option.ofObj (Environment.GetEnvironmentVariable name)
         match Complete.respond env args root with
         | Some completions ->
             Console.Write completions
             0
         | None ->
-            match Command.tryParse args root with
+            match Command.tryParseWithTty (not Console.IsOutputRedirected) (not Console.IsErrorRedirected) env args root with
             | Error(DisplayHelp _ | DisplayVersion _ as e) ->
                 printfn "%s" (ParseError.render e)
                 0

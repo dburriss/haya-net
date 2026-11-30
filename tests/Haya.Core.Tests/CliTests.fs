@@ -161,7 +161,7 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "type"; "find"; "cache"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config"; "completions" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "cache"; "config"; "completions" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]
@@ -317,9 +317,12 @@ let ``--edges rejects an unknown kind`` () =
 [<Fact>]
 let ``the root help lists the explore and generate groups`` () =
     let help = match parse [ "--help" ] with Error e -> ParseError.render e | Ok _ -> failwith "expected help"
-    Assert.Contains("Explore: system, app, owner, type, find", help)
-    Assert.Contains("Generate: crc, describe, diagram, backstage, datadog", help)
-    Assert.Contains("Other: config, cache", help)
+    for heading in [ "Explore:"; "Generate:"; "Other:" ] do
+        Assert.Contains(heading, help)
+    let at (word: string) = help.IndexOf("\n  " + word + " ")
+    Assert.True(at "system" > help.IndexOf "Explore:" && at "system" < help.IndexOf "Generate:")
+    Assert.True(at "crc" > help.IndexOf "Generate:" && at "crc" < help.IndexOf "Other:")
+    Assert.True(at "cache" > help.IndexOf "Other:")
 
 // ---------------------------------------------------------------- completions command
 
@@ -344,6 +347,8 @@ let ``each shell yields a script that calls back into haya for names`` () =
 [<Fact>]
 let ``the root help lists completions under Other`` () =
     match parse [ "--help" ] with
-    | Error e -> Assert.Contains("Other: config, cache, completions", ParseError.render e)
+    | Error e ->
+        let help = ParseError.render e
+        Assert.True(help.IndexOf "completions " > help.IndexOf "Other:")
     | Ok _ -> failwith "expected help"
 

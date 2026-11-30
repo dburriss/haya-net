@@ -46,7 +46,7 @@ On every verb:
 | `--cache <dir>` | Cache directory (default `.haya/cache`, or `cache.path`). |
 | `--input <path>` | Solution or describe file to build the first cache from. Can be repeated. |
 | `--refresh` | Rebuild the cache from its inputs before answering. |
-| `--no-color` | Accepted; output is plain text today. |
+| `--no-color` | Plain help and errors. Flap colours them on a terminal and not when piped, with `NO_COLOR` set or `TERM=dumb`. Query answers are never coloured. Works anywhere on the line. |
 | `--ids` | Text only: show ids next to names. |
 
 On `ls` and `find`, filters. Different filters combine with AND, a repeated filter matches any of its values. A filter a noun does
