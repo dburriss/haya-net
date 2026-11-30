@@ -255,11 +255,12 @@ const UNIT_ALIAS: Record<string, string> = {
   d: "d", day: "d", days: "d", b: "b", byte: "b", bytes: "b", kb: "kb", kilobyte: "kb", kilobytes: "kb",
   mb: "mb", megabyte: "mb", megabytes: "mb", gb: "gb", gigabyte: "gb", gigabytes: "gb", "%": "%", percent: "%",
 };
-// "30", "30.0", "30s", "30 seconds", "1,000 ms" -> { num, unit } (unit "" when none); anything else -> null
+// "30", "30.0", "30s", "30 seconds", "1,000 ms" -> { num, unit } (unit "" when none or a count noun); anything else -> null
 function valueNum(s: string): { num: number; unit: string } | null {
   const m = /^(-?\d+(?:,\d{3})*(?:\.\d+)?|-?\.\d+)\s*([a-z%]*)$/.exec(valueNorm(s));
   if (!m) return null;
-  const unit = m[2] === "" ? "" : UNIT_ALIAS[m[2]] ?? m[2];
+  // a word that is not a measurement unit ("items", "invoices", "products") is a count noun, not part of the value
+  const unit = m[2] === "" ? "" : UNIT_ALIAS[m[2]] ?? "";
   return { num: Number(m[1].replace(/,/g, "")), unit };
 }
 // numeric values are equal when the numbers are and the normalised units are (none equals none); other text must be equal
@@ -1049,6 +1050,8 @@ function selftest(): number {
   check(valMb, "value megabytes alias", "ANSWER: value=256 megabytes", true, 1);
   check(valMb, "value mb lower case, no space", "ANSWER: value=`256mb`", true, 1);
   check(valMb, "value gb is wrong", "ANSWER: value=256 GB", false, 0);
+  check(valNum, "value count noun is ignored", "ANSWER: value=30 invoices", true, 1);
+  check(valNum, "value count noun and a real unit differ", "ANSWER: value=30 minutes", false, 0);
   check(valTxt, "value text case and spaces", "ANSWER: value=  billing   team ", true, 1);
   check(valTxt, "value text wrong", "ANSWER: value=Ordering team", false, 0);
   check(valTxt, "value text with a pipe is kept whole", "ANSWER: value=Billing team | extra", false, 0);

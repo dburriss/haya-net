@@ -114,7 +114,7 @@ tables next to the per-kind ones.
 
 `value` normalisation: trim, backticks, quotes and `*` removed, lower case, whitespace collapsed. Numbers are equal when the numeric
 parts are (`30` = `30.0`, `1,000` = `1000`) and their units are equal after aliasing (`s`/`sec`/`seconds`, `ms`, `min`/`minutes`,
-`h`/`hours`, `MB`/`megabytes`, ...); a unit is never assumed, so `30s` does not match an expect of `30`. Other text must match exactly.
+`h`/`hours`, `MB`/`megabytes`, ...); a measurement unit is never assumed, so `30s` does not match an expect of `30`. A trailing word that is not a measurement unit (`items`, `invoices`, `products`) is a count noun and is ignored, so `250 invoices` matches an expect of `250` or `250 items`. Other text must match exactly.
 Partial is 1 or 0. `--validate` checks the shape of the expect and runs `arch-check.ts --validate` and `code-check.ts --validate` if present.
 
 ### What each tier tests
