@@ -138,6 +138,16 @@ There are three sources, and each task is checked against exactly one of them by
 - **Architecture tasks** (`tasks-arch-*.yaml`): the answer is derived from `examples/org-explorer/describe/*` by `arch-check.ts`.
   `sample-data/check.ts` separately proves that the sample code matches those describe files (apps, meta except `tech`,
   responsibilities, collaborators), so an agent reading the code reaches the same graph.
+- **Answerable from Haya's data.** Every architecture task must be derivable from what Haya holds, even where no command exposes it yet.
+  Prove it after changing tasks or data: build a cache (`haya cache build --cache <dir> <the 50 app .sln files>`) and run
+  `bun evals/arch-check.ts --validate --from-cache <dir>`. The solvers then read the cache's `describe` apps instead of the
+  describe files, and every answer must still match.
+- **Haya's view of the code must match the code.** `bun evals/code-check.ts --validate --from-cache <dir>` checks that every type
+  in the cache's type graph is declared at the file and line Haya gives, and for each code task that cites a `FACTS.md` row it
+  reports whether Haya's data holds the type (and so the file) that contains the answer. An answer in config or a README is
+  reported as a note, not a failure: the task is still fair because the type or app points the agent to it. New code tasks
+  should be built the same way: Haya's data (a type, its file and line, a member) leads to the file or method, and the answer is
+  in it.
 - **Code tasks** (`tasks-code-*.yaml`): the answer is verified against the sample code by `code-check.ts`.
 - **Easy tasks**: `run.ts --validate` against `FACTS.md`, the code and the describe files, with the blast prompts' SHA-256 hashes frozen.
 

@@ -287,8 +287,41 @@ function loadTasks(): any[] {
   return all;
 }
 
+// Haya's view of the code must match the code. `dir` is a `haya cache build` directory; its type graphs list every class with
+// its source file and line. (1) Every node's line must hold its name. (2) For each task that cites a FACTS row, say whether
+// Haya's data points at the type (and so the file) that holds the answer. Answers in config or docs are reported, not failed:
+// Haya does not index those files, but the task is still fair when the type or app points the agent there.
+function fromCache(dir: string | undefined, fail: (m: string) => void) {
+  if (!dir) { fail("--from-cache needs a cache directory"); return; }
+  const idx = JSON.parse(readFileSync(join(resolve(dir), "index.json"), "utf8"));
+  const nodes: { app: string; name: string; source: string; line: number }[] = idx.typeGraphs.flatMap((g: any) => g.nodes.map((n: any) => ({ app: g.app, name: n.name, source: n.source, line: n.line })));
+  let bad = 0;
+  for (const n of nodes) {
+    const f = join(sampleDir, n.source);
+    const lines = existsSync(f) ? readFileSync(f, "utf8").split("\n") : [];
+    const text = lines.slice(Math.max(0, n.line - 3), n.line + 1).join("\n");   // attributes can sit above the declaration
+    if (!new RegExp(`\\b${n.name.replace(/[^\w]/g, ".")}\\b`).test(text)) { if (bad++ < 5) fail(`haya lists ${n.name} at ${n.source}:${n.line} but the code does not declare it there`); }
+  }
+  console.log(bad ? `FAIL  ${bad} of ${nodes.length} types are not where Haya says` : `ok    all ${nodes.length} types Haya lists are declared at the file and line it gives`);
+  const prefix: Record<string, string> = { ANL: "Analytics", BIL: "Billing", CAT: "Catalog", IDN: "Identity", NTF: "Notifications", ORD: "Ordering", SHP: "Shipping", STF: "Storefront", WHS: "Warehouse" };
+  for (const t of tasks) {
+    if (!t.fact) continue;
+    const sys = prefix[t.fact.slice(0, 3)];
+    const row = read(`${sys}/FACTS.md`).split("\n").find((l) => l.startsWith(`| ${t.fact} |`));
+    if (!row) continue;
+    const cells = row.split("|").map((c: string) => c.trim());
+    const file = /^([\w./]+\.\w+)/.exec(cells[4])?.[1];
+    const cls = cells[5].split(/[,(]/)[0].trim().split(".")[0];
+    const source = `${sys}/${file}`;
+    if (!file || !file.endsWith(".cs")) { console.log(`note  ${t.id}: answer is in ${file} (not C#; Haya points at the app, not the file)`); continue; }
+    const hit = nodes.find((n) => n.source === source && n.name === cls);
+    if (hit) console.log(`ok    ${t.id}: Haya has ${cls} at ${hit.source}:${hit.line}`);
+    else console.log(`note  ${t.id}: ${cls} is not a type in ${source} in Haya's data (answer reached through ${cells[5]})`);
+  }
+}
+
 function usage(): never {
-  console.log("usage: bun evals/code-check.ts --validate [--arch] | --answers");
+  console.log("usage: bun evals/code-check.ts --validate [--arch] [--from-cache <dir>] | --answers");
   process.exit(0);
 }
 
@@ -349,6 +382,9 @@ if (argv.includes("--validate")) {
         fail(`${cells[1]}: line ${fileLine[2]} of ${path} does not mention ${sym}`);
     }
   }
+
+  const ci = argv.indexOf("--from-cache");
+  if (ci >= 0) fromCache(argv[ci + 1], fail);
 
   const arch = archGuard();
   for (const p of arch) fail(`architecture: ${p}`);

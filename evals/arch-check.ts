@@ -4,6 +4,10 @@
 // answer of every task from the definition in its prompt.
 //   bun evals/arch-check.ts              print the computed answer of every task
 //   bun evals/arch-check.ts --validate   compare with `expect` in the yaml files; exit 1 on any mismatch
+//   bun evals/arch-check.ts --validate --from-cache <dir>
+//                                        the same, but the graph is read from a `haya cache build` directory
+//                                        (<dir>/index.json, the `describe` apps that `haya find/app/...` answer from), not
+//                                        from the describe files. Proves every answer is derivable from the data Haya holds.
 //
 // Model: the 50 apps are the entries of meta (appName). A "dependency" is a collaborator with an appName that is itself one
 // of the 50 apps: direction Downstream = this app depends on the other, Upstream = the other depends on this one. Persons
@@ -24,6 +28,13 @@ const persons = new Map<string, Set<string>>(); // app -> persons that use it
 
 {
   const docs: any[] = [];
+  const ci = process.argv.indexOf("--from-cache");
+  if (ci >= 0) {
+    const dir = process.argv[ci + 1];
+    if (!dir) throw new Error("--from-cache needs a cache directory");
+    docs.push(...(JSON.parse(readFileSync(join(resolve(dir), "index.json"), "utf8")).describe?.apps ?? []));
+    if (docs.length === 0) throw new Error(`no apps in ${dir}/index.json`);
+  } else
   for (const f of readdirSync(DESCRIBE).sort()) {
     const text = readFileSync(join(DESCRIBE, f), "utf8");
     docs.push(...((f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text)).apps ?? []));
@@ -114,6 +125,42 @@ const solvers: Record<string, () => Answer> = {
   H11: () => ({ count: names.reduce((s, n) => s + out(n).filter((d) => A(d).owner !== A(n).owner).length, 0) }),
   // number of ordered pairs of different systems (X, Y) where some app of X directly depends on some app of Y
   H12: () => ({ count: new Set(names.flatMap((n) => out(n).filter((d) => A(d).system !== A(n).system).map((d) => `${A(n).system}>${A(d).system}`))).size }),
+  // production apps of tier 1 or 2 with no Database among everything they depend on, directly or transitively
+  H13: () => ({ apps: names.filter((n) => A(n).lifecycle === "production" && ["1", "2"].includes(A(n).tier) && ![...closure(n, out)].some((d) => A(d).kind === "Database")) }),
+  // apps (not the two starts) lying on at least one dependency path from WebShop or MobileBff to a Database app
+  H14: () => ({ apps: sorted(["WebShop", "MobileBff"].flatMap((s) => names.filter((d) => A(d).kind === "Database").flatMap((d) => paths(s, d).flatMap((p) => p.slice(1))))) }),
+  // apps depended on, directly or transitively, by apps owned by at least two other teams
+  H15: () => ({ apps: names.filter((n) => new Set([...closure(n, inn)].map((x) => A(x).owner).filter((o) => o !== A(n).owner)).size >= 2) }),
+  // apps that depend on at least one app and whose every direct dependent is owned by another team (at least one dependent)
+  H16: () => ({ apps: names.filter((n) => out(n).length > 0 && inn(n).length > 0 && inn(n).every((x) => A(x).owner !== A(n).owner)) }),
+  // number of (app, app it depends on directly or transitively) pairs
+  H17: () => ({ count: names.reduce((s, n) => s + closure(n, out).size, 0) }),
+  // direct links to a tier-1 app of kind other than Database and Queue, owned by a different team than the caller
+  H18: () => ({ count: names.reduce((s, n) => s + out(n).filter((d) => A(d).tier === "1" && !["Database", "Queue"].includes(A(d).kind) && A(d).owner !== A(n).owner).length, 0) }),
+  // (production tier-1 app, Database app it depends on directly or transitively) pairs
+  H19: () => ({ count: names.filter((n) => A(n).tier === "1" && A(n).lifecycle === "production").reduce((s, n) => s + [...closure(n, out)].filter((d) => A(d).kind === "Database").length, 0) }),
+  // team that receives the most direct links from apps owned by other teams
+  H20: () => {
+    const teams = [...new Set(names.map((n) => A(n).owner))];
+    const r = teams.map((t) => [t, names.reduce((s, n) => s + out(n).filter((d) => A(d).owner === t && A(n).owner !== t).length, 0)] as const).sort((x, y) => y[1] - x[1]);
+    if (r[0][1] === r[1][1]) throw new Error("tie");
+    return { value: r[0][0] };
+  },
+  // longest chain with no Database or Queue app on it; ties: alphabetically first sequence
+  H21: () => {
+    const ok = (x: string) => !["Database", "Queue"].includes(A(x).kind);
+    const all = names.flatMap((a) => names.flatMap((b) => (a === b ? [] : paths(a, b).filter((p) => p.every(ok)))));
+    const max = Math.max(...all.map((p) => p.length));
+    const best = all.filter((p) => p.length === max).sort((p, q) => p.join(">").localeCompare(q.join(">")));
+    if (best.length < 2) throw new Error("no tie to break");
+    return { chain: best[0] };
+  },
+  // app with the most production tier-1 apps depending on it, directly or transitively (unique)
+  H22: () => {
+    const r = names.map((n) => [n, [...closure(n, inn)].filter((x) => A(x).tier === "1" && A(x).lifecycle === "production").length] as const).sort((x, y) => y[1] - x[1]);
+    if (r[0][1] === r[1][1]) throw new Error("tie");
+    return { app: r[0][0], team: A(r[0][0]).owner };
+  },
 };
 
 function chokepoints(a: string, b: string): string[] {

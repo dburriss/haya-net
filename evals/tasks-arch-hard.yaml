@@ -155,3 +155,139 @@
     external vendors and third-party systems are not apps.
   format: count
   expect: { count: 14 }
+
+- id: H13
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: negation-attributes
+  prompt: >-
+    Which apps are in production, are tier 1 or tier 2, and do not depend on any database (kind Database, which includes
+    caches and object stores), neither directly nor through other apps at any depth? An app depends on another if it
+    calls it, reads from it, writes to it, or publishes to or consumes from it. Apps that are themselves databases or
+    message topics qualify when they meet the conditions, since they depend on nothing. People and external vendors
+    are not apps.
+  format: apps
+  expect: { apps: [BasketCache, CarrierGateway, CatalogDb, CatalogEvents, EmailGateway, FraudCheck, LedgerDb, OrderEvents, OrdersDb, OrdersViewDb, PricingRules, PricingService, SearchApi, SearchIndexer, ShipmentDb, StockDb, UserDb]}
+
+- id: H14
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: path-union
+  prompt: >-
+    Consider every dependency path that starts at WebShop or at MobileBff and ends at an app of kind Database (which
+    includes caches and object stores), never visiting an app twice. Which apps lie on at least one such path? Include
+    the databases themselves, but do not list WebShop or MobileBff. An app depends on another if it calls it, reads
+    from it, writes to it, or publishes to or consumes from it. People and external vendors are not apps.
+  format: apps
+  expect: { apps: [AuthApi, BasketApi, BasketCache, CatalogApi, CatalogDb, CheckoutApi, LedgerDb, LedgerService, OrderService, OrderTracking, OrdersDb, PaymentGateway, PaymentsApi, ShipmentDb, StockDb, StockLevels, StockReservation, UserDb]}
+
+- id: H15
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: reverse-closure
+  prompt: >-
+    Which apps are depended on, directly or through other apps at any depth, by apps owned by at least two different
+    other teams (teams other than the team that owns the app itself)? An app depends on another if it calls it, reads
+    from it, writes to it, or publishes to or consumes from it. People and external vendors are not apps.
+  format: apps
+  expect: { apps: [CarrierGateway, CatalogEvents, FraudCheck, FraudModel, LedgerDb, LedgerService, OrderEvents, PaymentGateway, PaymentsApi, PricingRules, PricingService, ShipmentDb, StockDb, StockLevels, StockReservation]}
+
+- id: H16
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: team-boundary
+  prompt: >-
+    Which apps both depend on at least one other app of the organisation and are depended on only by apps owned by a
+    different team (at least one app depends on them, and every app that directly depends on them belongs to another
+    team than their own)? An app depends on another if it calls it, reads from it, writes to it, or publishes to or
+    consumes from it. People, external vendors and third-party systems are not apps, so an app that uses only a vendor
+    does not depend on another app, and a person using an app does not count as an app depending on it.
+  format: apps
+  expect: { apps: [AuthApi, BasketApi, CatalogApi, CheckoutApi, FraudCheck, OrderTracking, PaymentsApi, RefundService, SearchApi, ShipmentApi, StockReservation]}
+
+- id: H17
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: closure-count
+  prompt: >-
+    Count the pairs (A, B) of different apps such that A depends on B, directly or through other apps at any depth.
+    Each ordered pair counts once, however many routes connect them. An app depends on another if it calls it, reads
+    from it, writes to it, or publishes to or consumes from it. People, external vendors and third-party systems are
+    not apps.
+  format: count
+  expect: { count: 122 }
+
+- id: H18
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: filtered-links
+  prompt: >-
+    How many direct dependency links go from an app to a tier 1 app that is not a database or a message topic (kinds
+    Database and Queue are excluded as targets, caches and object stores are databases) and is owned by a different
+    team than the app that depends on it? Count each (app, app it depends on) pair once. An app depends on another if
+    it calls it, reads from it, writes to it, or publishes to or consumes from it. People, external vendors and
+    third-party systems are not apps, so links to them are not counted.
+  format: count
+  expect: { count: 13 }
+
+- id: H19
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: closure-count
+  prompt: >-
+    For every app that is in production and tier 1, count the databases (kind Database, which includes caches and
+    object stores) it depends on, directly or through other apps at any depth, and add the counts up. A database
+    reached by several routes counts once for that app, and the same database counts again for each different app that
+    reaches it. An app depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from
+    it. An app that is itself a database only counts as the one doing the depending if it is in production and tier 1.
+    People and external vendors are not apps.
+  format: count
+  expect: { count: 27 }
+
+- id: H20
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: team-rollup
+  prompt: >-
+    Count, for each team, the direct dependency links that come into the apps it owns from apps owned by other teams
+    (each (app, app it depends on) pair counts once, and links between two apps of the same team are not counted).
+    Which team receives the most such links? An app depends on another if it calls it, reads from it, writes to it, or
+    publishes to or consumes from it. People, external vendors and third-party systems are not apps. Answer with the
+    team name only.
+  format: value
+  expect: { value: Ordering, alt: [Ordering team] }
+
+- id: H21
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: constrained-longest-chain
+  prompt: >-
+    Find the dependency chain with the most apps (an app, then an app it depends on, then an app that one depends on,
+    and so on, never visiting an app twice) on which no app is a database (kind Database, which includes caches and
+    object stores) or a message topic (kind Queue). If several chains have that most apps, take the one that comes
+    first alphabetically when you compare the app names one by one from the start. An app depends on another if it
+    calls it, reads from it, writes to it, or publishes to or consumes from it. People and external vendors are not apps.
+  format: chain
+  expect: { chain: [MobileBff, CheckoutApi, PaymentsApi, PaymentGateway, LedgerService] }
+
+- id: H22
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: ranking
+  prompt: >-
+    Which app has the most apps that are in production and tier 1 depending on it, directly or through other apps at any
+    depth (do not count the app itself)? An app depends on another if it calls it, reads from it, writes to it, or
+    publishes to or consumes from it. People and external vendors are not apps. Answer with the app and the team that
+    owns it.
+  format: app-team
+  expect: { app: StockDb, team: Warehouse team }
