@@ -10,7 +10,7 @@ a pure parse that returns a `Result`, and a command tree that does not depend on
 is a clap-style, reflection-free parser for F# that offers these. Migrating first keeps the query work free of parser churn.
 
 ### Decision
-- `Haya.Tool` parses with Flap `0.0.2-rc1` (beta, pinned exactly). Argu is removed outright, with no shim.
+- `Haya.Tool` parses with Flap `0.0.2` (beta, pinned exactly). Argu is removed outright, with no shim.
 - The command tree is plain Flap `Command` values in a new project, `src/Haya.Cli`, that references only Flap and `Haya.Core`. The
   mappers from `Matches` to the `Haya.Core` command records, and execution, stay in `Haya.Tool`.
 - `Program.fs` uses the pure `Command.tryParse`. Help exits 0. Every usage error exits 1, not Flap's clap-style 2, so that exit 2
@@ -23,7 +23,7 @@ is a clap-style, reflection-free parser for F# that offers these. Migrating firs
 
 ### Consequences
 - Help layout is clap-style and long lines are not wrapped.
-- Flap 0.0.2-rc1 needs FSharp.Core 11, so `Haya.Cli`, `Haya.Tool` and the test project set
+- Flap 0.0.2 needs FSharp.Core 11, so `Haya.Cli`, `Haya.Tool` and the test project set
   `FSharpCoreImplicitPackageVersion` to 11.0.101. Any project that references `Haya.Cli` needs the same.
 - **Haya.Bun still uses yargs.** Fable cannot compile Flap from the NuGet package, because it ships a DLL and no F# sources
   ("Fable packages must include F# sources"). Sharing the command tree with Bun needs Flap to ship sources, or a project reference
