@@ -12,8 +12,8 @@
   fact: ORD-48
   tags: [same-name]
   prompt: >-
-    Two apps each define an OrderServiceClient. How many attempts does the one used by the app that handles customer
-    returns make before giving up?
+    Two apps each declare an OrderServiceClientPolicy. How many attempts does the one in the app that handles
+    customer returns allow?
   format: value
   expect: { value: "4", alt: ["4 attempts"] }
 
@@ -46,8 +46,8 @@
   fact: IDN-17
   tags: [two-layers]
   prompt: >-
-    A customer saves a profile tagline that is longer than both of the length limits that exist for it. Which class is
-    the one that rejects it?
+    In the Identity team's tier 2 API a tagline is checked by two classes, the business rule and the form check. For
+    a tagline longer than both limits, which class's message does the tagline editor's Save return?
   format: location
   expect: { file: ProfileApi/Tagline.cs, class: TaglinePolicy, members: [Enforce, MaxLength] }
 
@@ -58,8 +58,8 @@
   fact: SHP-21
   tags: [indirect-constant]
   prompt: >-
-    Counting retries and the fallback carrier, at most how many carrier calls can a single label request cause in the
-    shipment API?
+    The shipment API declares a retry budget and a carrier pair for label requests. What is the most carrier calls
+    that its label request ceiling comes to, counting retries and the fallback carrier?
   format: count
   expect: { count: 8 }
 
@@ -105,8 +105,8 @@
   fact: SHP-22
   tags: [dead-code]
   prompt: >-
-    By how many hours is the carrier's estimated delivery time pushed back before a customer is shown it, and which
-    class applies that?
+    The tracking app's presenter describes a carrier's estimated delivery time after pushing it back. By how many
+    hours is it pushed back, and which class applies the push-back?
   format: location
   expect: { file: OrderTracking/EtaDisplay.cs, class: EtaDisplay, members: [PadHours, Shown] }
 
@@ -129,7 +129,8 @@
   fact: ORD-49
   tags: [config-override]
   prompt: >-
-    How many alternative payment methods (beside the card form) does the checkout app offer in production?
+    How many alternative payment methods (beside the card form) are listed in the checkout app's production
+    configuration?
   format: count
   expect: { count: 4 }
 
@@ -169,9 +170,9 @@
   fact: BIL-53
   tags: [architecture, boundary, count]
   prompt: >-
-    The Billing system's experimental fraud model service keeps a catalogue of its input features, each with the schema
-    version that introduced it and, for some, the one that retired it. How many input features does schema version 3
-    score with?
+    The Billing system's experimental fraud model service keeps a feature catalogue: each input feature with the
+    schema version that introduced it and, for some, the one that retired it. According to that catalogue, how many
+    features are in use at schema version 3?
   format: count
   expect: { count: 15 }
 
@@ -246,8 +247,9 @@
   fact: STF-20
   tags: [architecture, units, chain]
   prompt: >-
-    The Storefront team's tier 3 service publishes landing pages. In the worst case, for how many seconds after a page
-    was published can a visitor still be shown its previous version? Give the number of seconds.
+    The Storefront team's tier 3 service declares the cache rules a landing page passes through on its way to the
+    visitor, and what a publish purges. According to those rules, what is the longest, in seconds, that a visitor can
+    still see the previous version after a publish? Give the number of seconds.
   format: value
   expect: { value: "177", alt: ["177 seconds", "177s"] }
 

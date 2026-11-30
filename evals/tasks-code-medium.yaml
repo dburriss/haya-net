@@ -37,7 +37,7 @@
   fact: IDN-16
   tags: [tier, decoy]
   prompt: >-
-    The Identity team has one API in tier 2. How many profile fields can a customer change on their own there?
+    The Identity team has one API in tier 2. How many profile fields are listed as editable by a customer there?
   format: count
   expect: { count: 6 }
 

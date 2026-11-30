@@ -160,6 +160,14 @@ sample data. Rules that keep it true:
   apps. Do not touch a `[Meta]`, `[Responsibility]` or `[Collaborator]` attribute, a project, a solution or a dependency
   between apps. `code-check.ts` fails if a tracked `.cs` diff touches an attribute line, and `check.ts` must still pass for all
   nine systems. Record each planted fact in the system's `FACTS.md` under "Hard-tier facts".
+- **Planted code is not called by anything, so a prompt must ask what the code declares or computes.** The new types never reference
+  the annotated classes. A question that asserts runtime behaviour ("a request can cause", "the app offers", "a visitor is shown")
+  is only fair if the planted code is the thing that governs that behaviour; otherwise say what is meant ("declares", "according to
+  the retry budget", "listed in the production configuration"). Before planting a fact, grep the app's ORIGINAL code and config for a
+  competing definition of the same concept. An audit of the 30 code tasks found original code contradicting the planted answer
+  in HC12 (the real page limit is 48, not the planted 40), HC01, HC05 and HC11 (the original code makes one call, or builds the list
+  per country), and ambiguous wording in HC10, HC04, HC09, HC14, HC20 and MC03; all were fixed by correcting the answer or by
+  rewording. HC19 and MC04 have only weak competitors and were left as they are.
 - **Technology is the exception.** For 16 apps the sample code says `.NET 10` where the describe files say Node.js, Next.js
   or React, because they describe the TypeScript twin (see `sample-data/README.md`). The code is the source of truth for
   technology, so `arch-check.ts` (describe only) must not be used for a technology question and no current task uses `tech`.
