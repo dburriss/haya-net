@@ -140,19 +140,26 @@ module Descriptors =
             not (t.GetAttributes() |> Roslyn.filterAttributes [ typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName ] |> List.isEmpty)
         | _ -> false
 
+    /// Runs `f` for each name in turn and collects the results in order (unlike `Task.WhenAll`, never two at once).
+    let private sequentially (f: string -> Task<'a>) (names: string list) : Task<'a list> =
+        task {
+            let results = ResizeArray<'a>()
+            for name in names do
+                let! result = f name
+                results.Add result
+            return List.ofSeq results
+        }
+
     /// Analyse the solution. With `depth.Members`, also collect each annotated class's constructors and public members
     /// (`Detail.Members`) and their dependencies; with `depth.TypeGraph` build the type graph; with neither, no extra work is done.
     let getAnalysisWithOptions (depth: AnalysisDepth) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
         task {
-            let! classes = attributeNames
-                           |> List.map (fun n -> Roslyn.findClassesWithAttribute n solution)
-                           |> Task.WhenAll
-            let! meta = attributeNames
-                        |> List.map (fun n -> Roslyn.findAllAssembliesWithAttribute n solution)
-                        |> Task.WhenAll
-            let! referenced = attributeNames
-                              |> List.map (fun n -> Roslyn.findReferencedTypesWithAttribute n references solution)
-                              |> Task.WhenAll
+            // One search after the other, never at the same time: the searches walk the same classes of one compilation and
+            // ask each for its attributes, and run concurrently on a cold process one of them could be handed a symbol's
+            // attributes before they were bound (a default `ImmutableArray`, which throws when enumerated).
+            let! classes = attributeNames |> sequentially (fun n -> Roslyn.findClassesWithAttribute n solution)
+            let! meta = attributeNames |> sequentially (fun n -> Roslyn.findAllAssembliesWithAttribute n solution)
+            let! referenced = attributeNames |> sequentially (fun n -> Roslyn.findReferencedTypesWithAttribute n references solution)
             let toDescriptors (symbols: ISymbol list seq) =
                 // the same symbol is found once per attribute name searched: map each only once
                 symbols |> Seq.concat |> Seq.distinctBy (fun s -> s.ToDisplayString(), s.Kind) |> Seq.toList |> List.collect (mapDescriptors rootPath)
