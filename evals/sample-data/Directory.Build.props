@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    Applies to every project under evals/sample-data and nothing else (MSBuild only picks up the nearest
+    Directory.Build.props). It deliberately does NOT import the repo-root Directory.Build.props: that one only sets
+    the Haya package Version and release notes, which the sample data does not need.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SampleDataRoot>$(MSBuildThisFileDirectory)</SampleDataRoot>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Stubs'">
+    <ProjectReference Include="$(SampleDataRoot)../../src/Haya/Haya.fsproj" />
+    <ProjectReference Include="$(SampleDataRoot)Stubs/Stubs.csproj" />
+  </ItemGroup>
+</Project>

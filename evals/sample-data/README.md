@@ -1,0 +1,72 @@
+# Sample data
+
+A C# organisation for the agent code-context evals. It is shaped like `examples/org-explorer` (the same nine systems and
+apps, with the same metadata, responsibilities, collaborators and `via` chains), but it has real code behind it: domain
+types, validation, mappers, repositories and services. A coding agent can answer questions about it by reading the code,
+and Haya can describe and index it.
+
+The data is not run. It only has to build, and its architecture has to match the describe files in
+`examples/org-explorer/describe/`.
+
+## Layout
+
+```
+evals/sample-data/
+  Directory.Build.props   net10.0, nullable, and references to src/Haya and Stubs (shared by every project)
+  Stubs/                  fake vendor types (Npgsql, Kafka, Redis, gRPC, ...), marked auto-generated so Haya skips them
+  CONVENTIONS.md          the brief the sample code was written to
+  FACTS.md                index of the planted facts, with each system's count
+  <System>/
+    <System>.sln          every app of the system, for `dotnet build`
+    FACTS.md              planted facts: the questions the code answers, with file and line
+    <App>/
+      <App>.sln           this app alone. Haya treats one solution as one app
+      <App>.csproj
+      <App>.cs            [assembly: Meta], the annotated classes
+      *.cs                domain, validation, contracts and the unannotated services
+```
+
+There are nine systems (Analytics, Billing, Catalog, Identity, Notifications, Ordering, Shipping, Storefront, Warehouse)
+and 50 apps in total. Each app is its own solution because Haya describes one solution as one app, and each system's
+`.sln` only exists so the whole system builds in one go.
+
+## Build
+
+```bash
+dotnet build evals/sample-data/Ordering/Ordering.sln     # one system
+dotnet build evals/sample-data/Ordering/CheckoutApi/CheckoutApi.sln   # one app
+```
+
+The build has no NuGet restore beyond the Haya project reference, and it should produce no warnings.
+
+## Check
+
+`check.ts` describes every app with the Haya tool and compares the merged result with the org-explorer describe file
+of its system:
+
+```bash
+bun evals/sample-data/check.ts                  # builds src/Haya.Tool first
+bun evals/sample-data/check.ts --no-build       # uses the existing build
+bun evals/sample-data/check.ts --members        # also compares each class's dependencies and via
+bun evals/sample-data/check.ts --system Ordering
+bun evals/sample-data/check.ts --tool <path>/Haya.Tool.dll
+```
+
+It compares the apps, the meta fields (except `tech`), the responsibilities and the collaborators. It ignores `tech` in
+meta, `language`, members and constructors, and it normalises sources (the `evals/sample-data/` prefix is dropped and
+`.ts` is read as `.cs`). It prints one line per system, with the differences under a failing one, and exits 1 when any
+system fails.
+
+## Index
+
+To build the Haya index over every app (one `.sln` per app, as above):
+
+```bash
+haya index $(find evals/sample-data -mindepth 3 -name '*.sln')
+```
+
+## Writing new sample code
+
+Follow `CONVENTIONS.md`. The short version: each app has an `[assembly: Meta]` copied from its describe file, annotated
+classes keep the describe file's `componentName`, a documented `via` chain is written as one class referencing the next
+(never a direct reference to the far end), and each app has 2 to 3 planted facts in its system's `FACTS.md`.

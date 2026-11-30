@@ -1,0 +1,466 @@
+# Eval tasks. Common fields: id, kind (localization|system), target, prompt, format, expect.
+# Optional: fact (id in sample-data FACTS.md), subtype, tags, derive, root.
+# prompt is the question only. run.ts appends "Finish with exactly one final line in this format: `ANSWER: ...`" (template
+# per format, plus a short hint) and scores only that last ANSWER: line (strict); see composePrompt and FORMATS in run.ts.
+# formats and expect:
+#   location      ANSWER: file=<path> | symbol=<Class.Member>   expect { file (relative to the system folder), class, members }
+#                 correct = file and class match; the member is not required (it only adds partial credit)
+#   app-team      ANSWER: app=<app> | team=<team>               expect { app, team }
+#   app-external  ANSWER: app=<app> | external=<system>         expect { app, external }
+#   apps          ANSWER: apps=<app, app, or none>              expect { apps } plus derive { relation, of } (validate recomputes it
+#                 from the describe files: callers | consumers | callers-outside-system | lifecycle)
+#   chain         ANSWER: chain=<Start> > <A> > ... > <End>     expect { chain } (both ends included)
+#   blast         ANSWER: apps=... | teams=... | counts=n,m     root + expect { apps, teams, counts: { apps, teams } }
+#                 (S17-S22 dependency reading, S23-S26 event-chain reading)
+# Answers derive from examples/org-explorer/describe/* (system tasks) and FACTS.md (localization).
+# `bun evals/run.ts --validate` checks every expect against those sources; `--selftest` unit-checks the scorer.
+
+# ---------------------------------------------------------------- localization (15)
+- id: L01
+  kind: localization
+  target: evals/sample-data
+  fact: ORD-06
+  prompt: >-
+    Small orders are not checked for fraud at all. Where is the cut-off below which a checkout skips fraud scoring
+    decided?
+  format: location
+  expect: { file: CheckoutApi/Domain.cs, class: FraudPolicy, members: [SkipScoringBelowCents, NeedsScoring] }
+
+- id: L02
+  kind: localization
+  target: evals/sample-data
+  fact: ORD-09
+  prompt: >-
+    Which code rejects, with an error, a request to cancel an order that has already been dispatched, and where is the
+    rule it checks?
+  format: location
+  expect: { file: OrderService/Domain.cs, class: OrderStateMachine, members: [CanCancel, Cancel] }
+
+- id: L03
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-05
+  tags: [vocab-mismatch]
+  prompt: >-
+    How long is a card authorisation good for before it lapses, and where is that value set?
+  format: location
+  expect: { file: PaymentGateway/CardRouter.cs, class: CardRouter, members: [HoldFor] }
+
+- id: L04
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-09
+  tags: [vocab-mismatch]
+  prompt: >-
+    What stops someone from correcting or deleting a ledger row once it has been stored? Where is that protection
+    defined?
+  format: location
+  expect: { file: LedgerDb/LedgerDb.cs, class: LedgerDb, members: [Migrations] }
+
+- id: L05
+  kind: localization
+  target: evals/sample-data
+  fact: BIL-14
+  prompt: >-
+    How is the VAT on an invoice worked out and rounded? Which code does that?
+  format: location
+  expect: { file: InvoiceWorker/InvoiceBuilder.cs, class: InvoiceBuilder, members: [Build, VatPercent] }
+
+- id: L06
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-15
+  tags: [vocab-mismatch]
+  prompt: >-
+    If a client asks for a product picture 500 pixels wide, what width does it actually get, and where is the rule
+    defined that picks that width?
+  format: location
+  expect: { file: ImageService/Variants.cs, class: WidthLadder, members: [Steps, Snap] }
+
+- id: L07
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-19
+  tags: [vocab-mismatch]
+  prompt: >-
+    A supplier sends a price that is wildly different from the one we have. Where is the rule defined that decides a
+    price is too far off to go live automatically?
+  format: location
+  expect: { file: ProductImporter/Domain.cs, class: PriceCheck, members: [ImplausibleJump, Plausible] }
+
+- id: L08
+  kind: localization
+  target: evals/sample-data
+  fact: CAT-26
+  tags: [vocab-mismatch]
+  prompt: >-
+    Why is a brand new product's star rating not simply the average of its reviews? Where is the rating calculated?
+  format: location
+  expect: { file: ReviewsApi/Domain.cs, class: RatingSummary, members: [PriorWeight, PriorMean, Of] }
+
+- id: L09
+  kind: localization
+  target: evals/sample-data
+  fact: IDN-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    What protects a customer account against someone guessing passwords, and where is the limit defined?
+  format: location
+  expect: { file: AuthApi/Domain.cs, class: LoginAttemptTracker, members: [MaxFailures] }
+
+- id: L10
+  kind: localization
+  target: evals/sample-data
+  fact: NTF-04
+  tags: [vocab-mismatch]
+  prompt: >-
+    At what time of night are marketing texts held back, and which code decides it?
+  format: location
+  expect: { file: SmsGateway/Domain.cs, class: QuietHours, members: [Covers, Start, End] }
+
+- id: L11
+  kind: localization
+  target: evals/sample-data
+  fact: SHP-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    When does an order miss the day's pickup by the courier and slip to the next day?
+  format: location
+  expect: { file: ShipmentApi/Domain.cs, class: DispatchCalendar, members: [CutOff, CollectionFor] }
+
+- id: L12
+  kind: localization
+  target: evals/sample-data
+  fact: SHP-04
+  prompt: >-
+    Where is it decided that a parcel goes with DHL rather than PostNL?
+  format: location
+  expect: { file: CarrierGateway/Domain.cs, class: CarrierRouting, members: [HeavyParcelKg, Choose] }
+
+- id: L13
+  kind: localization
+  target: evals/sample-data
+  fact: STF-01
+  tags: [vocab-mismatch]
+  prompt: >-
+    After how long away is a shopper logged out of the web shop? Where are the limits held?
+  format: location
+  expect: { file: WebShop/Domain.cs, class: SessionPolicy, members: [IdleTimeout, AbsoluteLimit, IsExpired] }
+
+- id: L14
+  kind: localization
+  target: evals/sample-data
+  fact: WHS-10
+  tags: [vocab-mismatch]
+  prompt: >-
+    What guarantees at the database level that more units cannot be reserved than are physically on the shelf? Where
+    is it defined?
+  format: location
+  expect: { file: StockDb/StockDb.cs, class: StockDb, members: [Migrations] }
+
+- id: L15
+  kind: localization
+  target: evals/sample-data
+  fact: ANL-04
+  tags: [vocab-mismatch]
+  prompt: >-
+    How long do we keep raw business events in the analytics store before they are removed? Where is that set?
+  format: location
+  expect: { file: DataWarehouse/Schema.cs, class: EventsTable, members: [PartitionExpiryDays] }
+
+# ---------------------------------------------------------------- system (16)
+- id: S01
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which team owns the app that scores orders for fraud risk, and what is that app called?
+  format: app-team
+  expect: { app: FraudCheck, team: Billing team }
+
+- id: S02
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which app carries the stream of product change events, and which team owns it?
+  format: app-team
+  expect: { app: CatalogEvents, team: Catalog team }
+
+- id: S03
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps call PaymentsApi?
+  format: apps
+  expect: { apps: [CheckoutApi] }
+  derive: { relation: callers, of: PaymentsApi }
+
+- id: S04
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps call OrderService directly?
+  format: apps
+  expect: { apps: [CheckoutApi, ReturnsApi] }
+  derive: { relation: callers, of: OrderService }
+
+- id: S05
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    If the message format of the OrderEvents topic changes, which consuming apps would be affected? List every
+    consumer, across all systems.
+  format: apps
+  expect: { apps: [OrderReadModel, EventCollector, InvoiceWorker, ShipmentApi] }
+  derive: { relation: consumers, of: OrderEvents }
+
+- id: S06
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps read from the CatalogEvents topic?
+  format: apps
+  expect: { apps: [SearchIndexer, EventCollector] }
+  derive: { relation: consumers, of: CatalogEvents }
+
+- id: S07
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    We want to change the API of the StockLevels app. Which other apps call it?
+  format: apps
+  expect: { apps: [CatalogApi, PickingApp] }
+  derive: { relation: callers, of: StockLevels }
+
+- id: S08
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps outside the Identity system call AuthApi?
+  format: apps
+  expect: { apps: [WebShop, MobileBff] }
+  derive: { relation: callers-outside-system, of: AuthApi }
+
+- id: S09
+  kind: system
+  target: evals/sample-data
+  subtype: impact
+  prompt: >-
+    Which apps post to or read from the LedgerService?
+  format: apps
+  expect: { apps: [PaymentGateway, RefundService, InvoiceWorker] }
+  derive: { relation: callers, of: LedgerService }
+
+- id: S10
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app is responsible for holding stock for an order, and which team owns it?
+  format: app-team
+  expect: { app: StockReservation, team: Warehouse team }
+
+- id: S11
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app sends text messages to customers, and which external provider does it hand them to?
+  format: app-external
+  expect: { app: SmsGateway, external: Twilio }
+
+- id: S12
+  kind: system
+  target: evals/sample-data
+  subtype: routing
+  prompt: >-
+    Which app guides warehouse pickers through an order, and which team owns it?
+  format: app-team
+  expect: { app: PickingApp, team: Warehouse team }
+
+- id: S13
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    Through which classes does CheckoutApi reach the payments client (PaymentsApiClient)? Name the intermediate
+    classes or interfaces in order.
+  format: chain
+  expect: { chain: [CheckoutApi, CheckoutHandler, IPaymentPort, PaymentsApiClient] }
+
+- id: S14
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    Through which classes does the CatalogApi class reach StockLevelsClient? Name the intermediate classes in order.
+  format: chain
+  expect: { chain: [CatalogApi, ProductQuery, AvailabilityService, StockLevelsClient] }
+
+- id: S15
+  kind: system
+  target: evals/sample-data
+  subtype: via
+  prompt: >-
+    In the Billing system, how does InvoiceWorker reach the client that sends the invoice email? Which intermediate
+    class does it go through?
+  format: chain
+  expect: { chain: [InvoiceWorker, InvoiceMailer, EmailGatewayClient] }
+
+- id: S16
+  kind: system
+  target: evals/sample-data
+  subtype: ownership
+  prompt: >-
+    Which apps in the shop are marked as deprecated?
+  format: apps
+  expect: { apps: [ProductImporter, SupplierFeed] }
+  derive: { relation: lifecycle, of: Deprecated }
+
+# ---------------------------------------------------------------- blast radius (S17-S22 dependency reading, S23-S26 event-chain reading)
+- id: S17
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If LedgerService goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on LedgerService directly or through other applications (it calls it, or
+    publishes to or reads from it). An application that only consumes events or messages that LedgerService
+    publishes, without depending on LedgerService itself, does NOT count. People are not applications. A team is the
+    team that owns an affected application. Do not include LedgerService itself in the list.
+  format: blast
+  root: LedgerService
+  expect: { apps: [CheckoutApi, InvoiceWorker, MobileBff, PaymentGateway, PaymentsApi, RefundService, ReturnsApi, WebShop], teams: [Billing team, Ordering team, Storefront team], counts: { apps: 8, teams: 3 } }
+
+- id: S18
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If OrderEvents goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on OrderEvents directly or through other applications (it calls it, or
+    publishes to or reads from it). An application that only consumes events or messages that OrderEvents publishes,
+    without depending on OrderEvents itself, does NOT count. People are not applications. A team is the team that
+    owns an affected application. Do not include OrderEvents itself in the list.
+  format: blast
+  root: OrderEvents
+  expect: { apps: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop], teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team], counts: { apps: 10, teams: 6 } }
+
+- id: S19
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If StockLevels goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on StockLevels directly or through other applications (it calls it, or
+    publishes to or reads from it). An application that only consumes events or messages that StockLevels publishes,
+    without depending on StockLevels itself, does NOT count. People are not applications. A team is the team that
+    owns an affected application. Do not include StockLevels itself in the list.
+  format: blast
+  root: StockLevels
+  expect: { apps: [CatalogApi, MobileBff, PickingApp, WebShop], teams: [Catalog team, Storefront team, Warehouse team], counts: { apps: 4, teams: 3 } }
+
+- id: S20
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If PaymentsApi goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on PaymentsApi directly or through other applications (it calls it, or
+    publishes to or reads from it). An application that only consumes events or messages that PaymentsApi publishes,
+    without depending on PaymentsApi itself, does NOT count. People are not applications. A team is the team that
+    owns an affected application. Do not include PaymentsApi itself in the list.
+  format: blast
+  root: PaymentsApi
+  expect: { apps: [CheckoutApi, MobileBff, WebShop], teams: [Ordering team, Storefront team], counts: { apps: 3, teams: 2 } }
+
+- id: S21
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If OrderService goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on OrderService directly or through other applications (it calls it, or
+    publishes to or reads from it). An application that only consumes events or messages that OrderService
+    publishes, without depending on OrderService itself, does NOT count. People are not applications. A team is the
+    team that owns an affected application. Do not include OrderService itself in the list.
+  format: blast
+  root: OrderService
+  expect: { apps: [CheckoutApi, MobileBff, ReturnsApi, WebShop], teams: [Ordering team, Storefront team], counts: { apps: 4, teams: 2 } }
+
+- id: S22
+  kind: system
+  target: evals/sample-data
+  subtype: blast
+  prompt: >-
+    If StockDb goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on StockDb directly or through other applications (it calls it, or publishes to or
+    reads from it). An application that only consumes events or messages that StockDb publishes, without depending
+    on StockDb itself, does NOT count. People are not applications. A team is the team that owns an affected
+    application. Do not include StockDb itself in the list.
+  format: blast
+  root: StockDb
+  expect: { apps: [CatalogApi, CheckoutApi, MobileBff, OrderService, PickingApp, ReturnsApi, StockLevels, StockReservation, WebShop], teams: [Catalog team, Ordering team, Storefront team, Warehouse team], counts: { apps: 9, teams: 4 } }
+
+- id: S23
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If OrderService goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on OrderService directly or through other applications, AND also count
+    applications that consume events or messages that OrderService (or any affected application) publishes, and
+    whatever depends on those. People are not applications. A team is the team that owns an affected application. Do
+    not include OrderService itself in the list.
+  format: blast
+  root: OrderService
+  expect: { apps: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, PickingApp, ReturnsApi, ShipmentApi, WebShop], teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team], counts: { apps: 9, teams: 6 } }
+
+- id: S24
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If OrdersDb goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on OrdersDb directly or through other applications, AND also count applications that
+    consume events or messages that OrdersDb (or any affected application) publishes, and whatever depends on those.
+    People are not applications. A team is the team that owns an affected application. Do not include OrdersDb
+    itself in the list.
+  format: blast
+  root: OrdersDb
+  expect: { apps: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop], teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team], counts: { apps: 10, teams: 6 } }
+
+- id: S25
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If StockDb goes down, how many unique applications and how many unique teams are affected? Count an application
+    as affected if it depends on StockDb directly or through other applications, AND also count applications that
+    consume events or messages that StockDb (or any affected application) publishes, and whatever depends on those.
+    People are not applications. A team is the team that owns an affected application. Do not include StockDb itself
+    in the list.
+  format: blast
+  root: StockDb
+  expect: { apps: [CatalogApi, CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, StockLevels, StockReservation, WebShop], teams: [Analytics team, Billing team, Catalog team, Ordering team, Shipping team, Storefront team, Warehouse team], counts: { apps: 13, teams: 7 } }
+
+- id: S26
+  kind: system
+  target: evals/sample-data
+  subtype: blast-events
+  prompt: >-
+    If StockReservation goes down, how many unique applications and how many unique teams are affected? Count an
+    application as affected if it depends on StockReservation directly or through other applications, AND also count
+    applications that consume events or messages that StockReservation (or any affected application) publishes, and
+    whatever depends on those. People are not applications. A team is the team that owns an affected application. Do
+    not include StockReservation itself in the list.
+  format: blast
+  root: StockReservation
+  expect: { apps: [CheckoutApi, EventCollector, InvoiceWorker, MobileBff, OrderReadModel, OrderService, PickingApp, ReturnsApi, ShipmentApi, WebShop], teams: [Analytics team, Billing team, Ordering team, Shipping team, Storefront team, Warehouse team], counts: { apps: 10, teams: 6 } }
