@@ -1,3 +1,6 @@
+// These tests read or change process-wide state (HAYA_* environment variables, the global config directory), so they
+// share one xunit collection and never run at the same time as each other.
+[<Xunit.Collection("process-environment")>]
 module ConfigTests
 
 open System
@@ -35,6 +38,27 @@ let ``Nothing configured resolves to nothing`` () =
         let cfg = Config.load project |> ok
         Assert.Empty cfg.Values
         Assert.Equal<string list>([ "./CRC.md" ], [ Config.outputPath cfg "crc" "./CRC.md" ]))
+
+[<Fact>]
+let ``loadLenient drops a bad value and keeps the rest, where load stops`` () =
+    withDirs (fun project global' ->
+        write (Path.Combine(project, ".haya", "config.json")) """{ "cache": { "path": "mycache" }, "completion": { "max": "lots" } }"""
+        // load stops on the bad value...
+        Assert.True(Result.isError (Config.load project))
+        // ...loadLenient keeps cache.path, leaves completion.max unset and says what it ignored
+        let cfg = Config.loadLenient project
+        Assert.Equal(Some "mycache", Config.text cfg "cache.path")
+        Assert.Equal(None, Config.integer cfg "completion.max")
+        Assert.Contains(cfg.Warnings, fun w -> w.Contains "completion.max"))
+
+[<Fact>]
+let ``loadLenient treats an unreadable file as empty and still reads the other layers`` () =
+    withDirs (fun project global' ->
+        write (Path.Combine(global', "config.json")) "{ not json"
+        write (Path.Combine(project, ".haya", "config.json")) """{ "completion": { "max": 7 } }"""
+        let cfg = Config.loadLenient project
+        Assert.Equal(Some 7, Config.integer cfg "completion.max")
+        Assert.NotEmpty cfg.Warnings)
 
 [<Fact>]
 let ``A local file is found from a subdirectory`` () =

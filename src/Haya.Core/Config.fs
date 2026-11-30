@@ -186,6 +186,23 @@ module Config =
             flatten "" root |> List.fold step (Ok (Map.empty, []))
         | Ok _ -> Error "expected a JSON object"
 
+    /// Like `ofJson`, but a wrong type or value drops only that setting (with a warning), and text that is not a JSON object
+    /// is an empty layer (with a warning). For callers that must never fail on a broken configuration, such as shell completion.
+    let ofJsonLenient (text: string) : Layer * string list =
+        let parsed = try Ok (JsonValue.Parse text) with e -> Error e.Message
+        match parsed with
+        | Error m -> Map.empty, [ $"not valid JSON: {m}" ]
+        | Ok (JsonValue.Record _ as root) ->
+            let step (layer: Layer, warnings: string list) (key: string, json: JsonValue) =
+                match tryKey key with
+                | None -> layer, warnings @ [ $"unknown setting '{key}'" ]
+                | Some info ->
+                    match ofJsonValue info json with
+                    | Ok v -> Map.add key v layer, warnings
+                    | Error m -> layer, warnings @ [ $"ignored {key}: {m}" ]
+            flatten "" root |> List.fold step (Map.empty, [])
+        | Ok _ -> Map.empty, [ "expected a JSON object" ]
+
     /// The nested JSON document for a layer, sections in key table order.
     let toJson (layer: Layer) : JsonValue =
         let rec build (prefix: string) : JsonValue =
@@ -223,6 +240,18 @@ module Config =
                     | Error m -> Error $"{name}: {m}"
         keys |> List.fold step (Ok [])
 
+    /// Like `ofEnv`, but a bad value is skipped (with a warning naming the variable) instead of failing.
+    let ofEnvLenient () : (string * Value * Origin) list * string list =
+        let step (found: (string * Value * Origin) list, warnings: string list) (info: KeyInfo) =
+            let name = envName info.Key
+            match IO.getEnv name with
+            | None -> found, warnings
+            | Some raw ->
+                match parseValue info raw with
+                | Ok v -> found @ [ info.Key, v, Env name ], warnings
+                | Error m -> found, warnings @ [ $"{name}: {m}" ]
+        keys |> List.fold step ([], [])
+
     // ------------------------------------------------------------ files
 
     let private fileName = "config.json"
@@ -256,6 +285,16 @@ module Config =
                 | Ok (layer, warnings) -> Ok (layer, warnings |> List.map (fun w -> $"{file}: {w}"))
                 | Error m -> Error $"{file}: {m}"
 
+    /// Like `readLayer`, but an unreadable or broken file is an empty layer with a warning.
+    let private readLayerLenient (file: string) : Layer * string list =
+        if not (IO.fileExists file) then Map.empty, []
+        else
+            match (try Ok (IO.readAllText file) with e -> Error e.Message) with
+            | Error m -> Map.empty, [ $"{file}: {m}" ]
+            | Ok t ->
+                let layer, warnings = ofJsonLenient (if t.Trim() = "" then "{}" else t)
+                layer, warnings |> List.map (fun w -> $"{file}: {w}")
+
     let private overlay (origin: Origin) (layer: Layer) (resolved: Resolved) =
         let values = layer |> Map.fold (fun acc k v -> Map.add k (v, origin) acc) resolved.Values
         { resolved with Values = values }
@@ -277,6 +316,18 @@ module Config =
                     let r = { empty with Warnings = gw @ lw } |> overlay (Global gfile) g |> overlay (Local lf) l
                     let values = env |> List.fold (fun acc (k, v, o) -> Map.add k (v, o) acc) r.Values
                     Ok { r with Values = values }
+
+    /// The configuration for `cwd` that never fails: a file that cannot be read, or a value that is not valid, is left out
+    /// (and reported in `Warnings`) while every other setting still applies. Commands use `load`, which stops on the first
+    /// problem; this is for shell completion, which must not print errors or lose a good `cache.path` to a bad `completion.max`.
+    let loadLenient (cwd: string) : Resolved =
+        let gfile = globalFile ()
+        let g, gw = readLayerLenient gfile
+        let lfile = findLocal cwd
+        let l, lw = match lfile with Some f -> readLayerLenient f | None -> Map.empty, []
+        let env, ew = ofEnvLenient ()
+        let r = { empty with Warnings = gw @ lw @ ew } |> overlay (Global gfile) g |> overlay (Local (defaultArg lfile "")) l
+        { r with Values = env |> List.fold (fun acc (k, v, o) -> Map.add k (v, o) acc) r.Values }
 
     // ------------------------------------------------------------ reading settings
 

@@ -41,7 +41,7 @@ Change the cap with:
 haya config set completion.max 50 --global
 ```
 
-`0` means no cap. The same works as `HAYA_COMPLETION__MAX=50`. A value that is not a whole number falls back to 20 without an error: completion never prints errors.
+`0` means no cap. The same works as `HAYA_COMPLETION__MAX=50`. A value that is not a whole number falls back to 20 without an error, and your other settings (such as `cache.path`) still apply: completion never prints errors. The query commands themselves do report the bad value.
 
 ## When nothing is offered
 

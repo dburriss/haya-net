@@ -1,3 +1,6 @@
+// These tests read or change process-wide state (HAYA_* environment variables, the global config directory), so they
+// share one xunit collection and never run at the same time as each other.
+[<Xunit.Collection("process-environment")>]
 module QueryCommandTests
 
 open System
@@ -347,6 +350,30 @@ let ``the completer reads completion.max from config: default 20, 0 no cap, an i
         Assert.Empty(at (Some "24"))
         Assert.Empty(at (Some "\"abc\""))           // invalid: back to 20, no error
         Assert.Empty(at (Some "-3")))
+
+[<Fact>]
+let ``a broken completion.max falls back to 20 and keeps the configured cache.path`` () =
+    withTempDir (fun dir ->
+        let cache = Path.Combine(dir, "cache")
+        Directory.CreateDirectory cache |> ignore
+        File.WriteAllText(IndexStore.namesFile cache, "app\tAlpha\napp\tAlso\n")
+        // only a custom cache.path can find these names: if the bad value threw the whole configuration away, the
+        // completer would look in the default directory and return nothing
+        for bad in [ "\"abc\""; "-3"; "1.5" ] do
+            let p = Path.Combine(dir, "p" + string (abs (bad.GetHashCode())))
+            Directory.CreateDirectory p |> ignore
+            project p cache (Some bad)
+            Assert.Equal<string list>([ "Alpha"; "Also" ], Completions.namesAt p "app" "al")
+            Assert.Equal((Path.GetFullPath cache), Path.GetFullPath (fst (Completions.settings p)))
+            Assert.Equal(20, snd (Completions.settings p)))
+
+[<Fact>]
+let ``an unreadable config file does not stop completion`` () =
+    withTempDir (fun dir ->
+        let cfgDir = Path.Combine(dir, ".haya")
+        Directory.CreateDirectory cfgDir |> ignore
+        File.WriteAllText(Path.Combine(cfgDir, "config.json"), "{ this is not json")
+        Assert.Equal((IndexStore.defaultDir, 20), Completions.settings dir))
 
 [<Fact>]
 let ``under the default cap a short list is offered`` () =

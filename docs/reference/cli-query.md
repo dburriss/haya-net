@@ -108,4 +108,4 @@ error, exit 1). Load it as described in [Enable shell completion](../how-to/enab
 - The callback reads only `names.txt` beside `index.json`, one `<noun><TAB><name>` per line. A cache build writes it, and the next query
   writes it for an older cache. With no cache it returns nothing and builds nothing. It uses `cache.path` or the default directory.
 - Names are filtered by prefix, ignoring case. If more than `completion.max` (default 20, `0` for no cap) match, it returns nothing.
-- It never prints an error: a broken configuration or an invalid `completion.max` falls back to the defaults.
+- It never prints an error. Each setting stands on its own: an invalid `completion.max` (or a config file that cannot be read) is ignored and the default is used for that setting only, so a valid `cache.path` still applies. The query commands themselves still stop on an invalid value.

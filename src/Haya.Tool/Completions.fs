@@ -9,23 +9,17 @@ open System
 /// completion request before any other work).
 module Completions =
 
-    /// The cache directory a completion request looks in: `cache.path` from config (or `HAYA_CACHE__PATH`), else the
-    /// default. A `--cache` flag on the line being completed is not seen (the completer gets only the typed text).
-    let indexDir (currentDirectory: string) : string =
-        match Config.load currentDirectory with
-        | Ok cfg -> Config.text cfg "cache.path" |> Option.defaultValue IndexStore.defaultDir
-        | Error _ -> IndexStore.defaultDir
-
     /// How many names completion offers at most (`completion.max`); more than that matching is nothing. 0 is no cap.
     let defaultMax = 20
 
-    /// `completion.max` from config. A broken configuration or value is the default: completion never prints an error.
+    /// The cache directory and the cap for a completion request in `currentDirectory`: `cache.path` and `completion.max`
+    /// from config and `HAYA_*` variables, else the defaults. Each setting stands on its own: completion never prints an
+    /// error, and a broken value (or file) only loses that value, not the rest (`Config.loadLenient`). A `--cache` flag on the
+    /// line being completed is not seen (the completer gets only the typed text).
     let settings (currentDirectory: string) : string * int =
-        match Config.load currentDirectory with
-        | Ok cfg ->
-            Config.text cfg "cache.path" |> Option.defaultValue IndexStore.defaultDir,
-            Config.integer cfg "completion.max" |> Option.defaultValue defaultMax
-        | Error _ -> IndexStore.defaultDir, defaultMax
+        let cfg = Config.loadLenient currentDirectory
+        Config.text cfg "cache.path" |> Option.defaultValue IndexStore.defaultDir,
+        Config.integer cfg "completion.max" |> Option.defaultValue defaultMax
 
     /// The names of `noun` in `dir`'s `names.txt` that start with `typed` (at most `cap` of them, else nothing); nothing
     /// when the file is not there or unreadable.
