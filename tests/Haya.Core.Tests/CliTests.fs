@@ -161,7 +161,7 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "type"; "find"; "cache"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "cache"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "config"; "completions" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]
@@ -320,3 +320,30 @@ let ``the root help lists the explore and generate groups`` () =
     Assert.Contains("Explore: system, app, owner, type, find", help)
     Assert.Contains("Generate: crc, describe, diagram, backstage, datadog", help)
     Assert.Contains("Other: config, cache", help)
+
+// ---------------------------------------------------------------- completions command
+
+[<Fact>]
+let ``the completions command takes one of the five shells`` () =
+    for shell in [ "bash"; "zsh"; "fish"; "powershell"; "nushell" ] do
+        let m = sub "completions" [ "completions"; shell ]
+        Assert.True(Result.isOk (Matches.getWith Parse.shell Ids.Shell m), shell)
+
+[<Fact>]
+let ``an unknown or missing shell is a usage error`` () =
+    Assert.True(isError [ "completions"; "tcsh" ])
+    Assert.True(isError [ "completions" ])
+
+[<Fact>]
+let ``each shell yields a script that calls back into haya for names`` () =
+    for shell, parsedShell in Parse.shells do
+        let script = Completions.generate parsedShell (Commands.rootWith (fun _ _ -> []))
+        Assert.False(System.String.IsNullOrWhiteSpace script, shell)
+        Assert.Contains("HAYA_COMPLETE", script)
+
+[<Fact>]
+let ``the root help lists completions under Other`` () =
+    match parse [ "--help" ] with
+    | Error e -> Assert.Contains("Other: config, cache, completions", ParseError.render e)
+    | Ok _ -> failwith "expected help"
+

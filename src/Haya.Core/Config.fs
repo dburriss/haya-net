@@ -12,6 +12,7 @@ module Config =
         | KText
         | KBool
         | KList
+        | KInt
         | KInts
         | KChoice of string list
 
@@ -19,6 +20,7 @@ module Config =
         | VText of string
         | VBool of bool
         | VList of string list
+        | VInt of int
         | VInts of int list
 
     type KeyInfo = { Key: string; Kind: Kind; Doc: string }
@@ -47,6 +49,7 @@ module Config =
           { Key = "datadog.output"; Kind = KText; Doc = "Output file of datadog" }
           { Key = "cache.path"; Kind = KText; Doc = "Directory of the agent query cache (default .haya/cache)" }
           { Key = "cache.inputs"; Kind = KList; Doc = "Solutions or describe files `haya cache build` reads when none are given" }
+          { Key = "completion.max"; Kind = KInt; Doc = "Shell completion offers names only when at most this many match what was typed (default 20; 0 means no cap)" }
           { Key = "viewer.detail"; Kind = KChoice detailsAll; Doc = "How deep the html explorer opens at first" }
           { Key = "viewer.complexity.systems"; Kind = KInts; Doc = "Four thresholds colouring a system border by apps + relationships" }
           { Key = "viewer.complexity.links"; Kind = KInts; Doc = "Four thresholds colouring a system-to-system line by relationships" } ]
@@ -60,6 +63,7 @@ module Config =
         | KText -> "text"
         | KBool -> "true or false"
         | KList -> "a comma-separated list"
+        | KInt -> "a whole number, 0 or more"
         | KInts -> "four comma-separated whole numbers"
         | KChoice xs -> "one of " + String.concat ", " xs
 
@@ -84,6 +88,10 @@ module Config =
             | _ -> bad ()
         | KList ->
             raw.Split(',') |> Array.map (fun s -> s.Trim()) |> Array.filter (fun s -> s <> "") |> Array.toList |> VList |> Ok
+        | KInt ->
+            match System.Int32.TryParse raw with
+            | true, n when n >= 0 -> Ok (VInt n)
+            | _ -> bad ()
         | KInts ->
             let parts = raw.Split(',') |> Array.map (fun s -> s.Trim()) |> Array.filter (fun s -> s <> "")
             let parsed = parts |> Array.map (fun s -> System.Int32.TryParse s)
@@ -98,6 +106,7 @@ module Config =
         | VText s -> s
         | VBool b -> if b then "true" else "false"
         | VList xs -> String.concat "," xs
+        | VInt n -> string n
         | VInts xs -> xs |> List.map string |> String.concat ","
 
     let private toJsonValue (value: Value) : JsonValue =
@@ -105,6 +114,7 @@ module Config =
         | VText s -> JsonValue.String s
         | VBool b -> JsonValue.Boolean b
         | VList xs -> xs |> List.map JsonValue.String |> List.toArray |> JsonValue.Array
+        | VInt n -> JsonValue.Integer (int64 n)
         | VInts xs -> xs |> List.map (fun i -> JsonValue.Integer (int64 i)) |> List.toArray |> JsonValue.Array
 
     let private ofJsonValue (info: KeyInfo) (json: JsonValue) : Result<Value, string> =
@@ -115,6 +125,8 @@ module Config =
         | KList, JsonValue.Array xs ->
             let strings = xs |> Array.choose (fun x -> match x with JsonValue.String s -> Some s | _ -> None)
             if strings.Length = xs.Length then Ok (VList (Array.toList strings)) else bad ()
+        | KInt, JsonValue.Integer i when i >= 0L && i <= 2147483647L -> Ok (VInt (int i))
+        | KInt, JsonValue.Float f when f = System.Math.Floor f && f >= 0.0 && f <= 2147483647.0 -> Ok (VInt (int f))
         | KInts, JsonValue.Array xs ->
             let nums =
                 xs |> Array.choose (fun x ->
@@ -284,6 +296,12 @@ module Config =
         match tryValue cfg key with
         | Some (VList xs) -> xs
         | _ -> []
+
+    /// A whole-number setting (`completion.max`).
+    let integer (cfg: Resolved) (key: string) =
+        match tryValue cfg key with
+        | Some (VInt n) -> Some n
+        | _ -> None
 
     let ints (cfg: Resolved) (key: string) =
         match tryValue cfg key with

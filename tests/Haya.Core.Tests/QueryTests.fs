@@ -334,5 +334,5 @@ let ``names holds what completion needs, one per line`` () =
     Assert.Equal<string list>([ "Billing team"; "Ordering team"; "Shipping team" ], n.Owners)
     let text = Query.namesText n
     Assert.Equal(text.Split('\n').Length, (text.Split('\n') |> Array.distinct).Length)
-    Assert.Contains("Billing/PaymentsApi", text.Split('\n'))
-    Assert.Contains("Billing team", text.Split('\n'))
+    Assert.Contains("app\tBilling/PaymentsApi", text.Split('\n'))
+    Assert.Contains("owner\tBilling team", text.Split('\n'))

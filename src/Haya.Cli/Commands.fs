@@ -90,6 +90,8 @@ module Ids =
     let ThroughEvents = "through_events"
     [<Literal>]
     let Full = "full"
+    [<Literal>]
+    let Shell = "shell"
 
 /// Parsers from the values on the command line to the `Haya.Core` types.
 module Parse =
@@ -99,6 +101,10 @@ module Parse =
     /// The levels `describe` takes: it always holds the apps, so there is no `systems`.
     let describeDetail : string -> Result<Detail, string> =
         Value.oneOf [ "apps", Detail.Apps; "components", Detail.Components; "members", Detail.Members ]
+    /// The shells `haya completions` writes a script for.
+    let shells : (string * Shell) list =
+        [ "bash", Bash; "zsh", Zsh; "fish", Fish; "powershell", PowerShell; "nushell", Nushell ]
+    let shell : string -> Result<Shell, string> = Value.oneOf shells
     let diagramFormat : string -> Result<DiagramFormat, string> =
         Value.oneOf [ "mermaid", DiagramFormat.Mermaid; "html", DiagramFormat.Html ]
 
@@ -263,10 +269,11 @@ module Commands =
             Arg.create Ids.ShowIds |> Arg.long "ids" |> Arg.flag
             |> Arg.help "Text format only: show ids next to names")
 
-    let private nameArg (noun: string) (complete: string -> string list) =
+    /// `complete` gives the names to offer for the typed text; a noun without one (type) completes nothing.
+    let private nameArg (noun: string) (complete: (string -> string list) option) =
         Arg.create Ids.Name |> Arg.positional 1 |> Arg.required |> Arg.valueName "name"
         |> Arg.help $"The {noun}: a name, or System/App to pick one of several with the same name. A name with spaces needs quotes"
-        |> Arg.completerValues complete
+        |> fun a -> match complete with Some c -> a |> Arg.completerValues c | None -> a
 
     let private repeatable (id: string) (flag: string) (help: string) =
         Arg.create id |> Arg.long flag |> Arg.append |> Arg.valueName flag |> Arg.help (help + ". Can be repeated (any of them matches)")
@@ -295,7 +302,7 @@ module Commands =
             Arg.create Ids.Offset |> Arg.long "offset" |> Arg.valueName "n" |> Arg.help "Skip this many first (with --limit, to page)")
         |> shared
 
-    let private showVerb (noun: string) (complete: string -> string list) (withFull: bool) =
+    let private showVerb (noun: string) (complete: (string -> string list) option) (withFull: bool) =
         Command.create "show"
         |> Command.about $"Show what is known about this {noun}"
         |> Command.arg (nameArg noun complete)
@@ -307,7 +314,7 @@ module Commands =
             else c
         |> shared
 
-    let private relationVerb (verb: string) (about: string) (noun: string) (complete: string -> string list) (withExpand: bool) =
+    let private relationVerb (verb: string) (about: string) (noun: string) (complete: (string -> string list) option) (withExpand: bool) =
         Command.create verb
         |> Command.about about
         |> Command.arg (nameArg noun complete)
@@ -325,7 +332,7 @@ module Commands =
             else c
         |> shared
 
-    let private impactVerb (noun: string) (complete: string -> string list) =
+    let private impactVerb (noun: string) (complete: (string -> string list) option) =
         Command.create "impact"
         |> Command.about $"Show what breaks, and which teams are affected, if the {noun} goes down"
         |> Command.arg (nameArg noun complete)
@@ -335,7 +342,7 @@ module Commands =
         |> shared
 
     /// A noun: `ls`, `show`, `uses`, `used-by`, and `impact` where it applies. `rolledUp` nouns (system, owner) take `--expand`.
-    let private noun (name: string) (about: string) (complete: string -> string list) (hasImpact: bool) (rolledUp: bool) =
+    let private noun (name: string) (about: string) (complete: (string -> string list) option) (hasImpact: bool) (rolledUp: bool) =
         Command.create name
         |> Command.about about
         |> Command.subcommandRequired
@@ -354,15 +361,24 @@ module Commands =
         |> filters
         |> shared
 
-    /// The explore nouns. `complete` gives the names to offer for a `<name>` argument (the tree itself does no I/O).
-    let nouns (complete: string -> string list) : Command list =
-        [ noun "system" "Explore systems" complete true true
-          noun "app" "Explore apps" complete true false
-          noun "owner" "Explore owners (the teams named on apps and systems)" complete false true
-          noun "type" "Explore types (the classes inside apps)" complete false false ]
+    /// The explore nouns. `complete noun typed` gives the names of that noun to offer for a `<name>` argument (the tree
+    /// itself does no I/O). Types are not completed: there are too many.
+    let nouns (complete: string -> string -> string list) : Command list =
+        [ noun "system" "Explore systems" (Some (complete "system")) true true
+          noun "app" "Explore apps" (Some (complete "app")) true false
+          noun "owner" "Explore owners (the teams named on apps and systems)" (Some (complete "owner")) false true
+          noun "type" "Explore types (the classes inside apps)" None false false ]
+
+    let completions =
+        Command.create "completions"
+        |> Command.about "Print the shell completion script for a shell (bash, zsh, fish, powershell or nushell)"
+        |> Command.arg (
+            Arg.create Ids.Shell |> Arg.positional 1 |> Arg.required |> Arg.valueName "shell"
+            |> Arg.possibleValues (List.map fst Parse.shells)
+            |> Arg.help "The shell to write the script for. Load it as described in docs/how-to/enable-shell-completion.md")
 
     /// Flap lists subcommands in one flat table, so the groups are hand-written below it.
-    let rootWith (complete: string -> string list) =
+    let rootWith (complete: string -> string -> string list) =
         Command.create "haya"
         |> Command.about CliText.aboutRoot
         |> Command.subcommands (nouns complete)
@@ -374,7 +390,8 @@ module Commands =
         |> Command.subcommand backstage
         |> Command.subcommand datadog
         |> Command.subcommand config
-        |> Command.afterHelp "Explore: system, app, owner, type, find\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config, cache"
+        |> Command.subcommand completions
+        |> Command.afterHelp "Explore: system, app, owner, type, find\nGenerate: crc, describe, diagram, backstage, datadog\nOther: config, cache, completions"
 
     /// The tree without name completion (for hosts and tests that do no I/O).
-    let root = rootWith (fun _ -> [])
+    let root = rootWith (fun _ _ -> [])

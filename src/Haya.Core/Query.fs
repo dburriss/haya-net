@@ -577,6 +577,27 @@ module Query =
           QualifiedApps = apps |> List.map (fun a -> (Resolve.refOfEntity a).Qualified) |> sorted
           Owners = Resolve.ownerNames index }
 
-    /// One name per line: the owners, systems, apps, then the `System/App` forms (each once).
+    /// The nouns whose names are completed, as written in `names.txt`. Types are not: there are too many.
+    let completableNouns = [ "app"; "system"; "owner" ]
+
+    /// `names.txt`: one `<noun><TAB><name>` per line. An app is listed by name and as `System/App`.
     let namesText (n: Names) : string =
-        n.Owners @ n.Systems @ n.Apps @ n.QualifiedApps |> List.distinct |> String.concat "\n"
+        let lines (noun: string) (xs: string list) = xs |> List.distinct |> List.map (fun x -> noun + "\t" + x)
+        lines "owner" n.Owners @ lines "system" n.Systems @ lines "app" (n.Apps @ n.QualifiedApps)
+        |> String.concat "\n"
+
+    /// The names of `noun` in a `names.txt` text.
+    let namesOf (noun: string) (text: string) : string list =
+        text.Split('\n')
+        |> Array.choose (fun line ->
+            let line = line.Trim()
+            let t = line.IndexOf '\t'
+            if t > 0 && t + 1 < line.Length && line.Substring(0, t) = noun then Some (line.Substring(t + 1)) else None)
+        |> List.ofArray
+
+    /// What shell completion offers for `typed`: the names of `noun` that start with it, ignoring case (a leading quote is
+    /// not part of the name), unless more than `cap` match (`cap` 0 is no cap), which is nothing.
+    let complete (noun: string) (cap: int) (typed: string) (text: string) : string list =
+        let prefix = (typed.TrimStart('"', '\'')).ToLowerInvariant()
+        let matches = namesOf noun text |> List.filter (fun n -> n.ToLowerInvariant().StartsWith(prefix, System.StringComparison.Ordinal))
+        if cap > 0 && matches.Length > cap then [] else matches

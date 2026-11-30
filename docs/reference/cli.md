@@ -20,6 +20,8 @@ Defaults for most flags can be set in [configuration](configuration.md) (`haya c
 
 Exit code is `0` on success and `1` on error. Warnings go to stderr.
 
+`haya completions <shell>` (`Haya.Tool` only) prints a shell completion script; see [Enable shell completion](../how-to/enable-shell-completion.md).
+
 ## Referenced assemblies (`Haya.Tool` only)
 
 All four commands accept these flags. By default only the C# source in the solution is analysed.

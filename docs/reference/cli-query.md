@@ -99,5 +99,13 @@ Keep `.haya/cache/` out of git.
 
 ## Completion
 
-Name arguments complete from `names.txt` when the shell script from Flap's completions calls back (`HAYA_COMPLETE=<shell> haya app show Pa`).
-With no cache it returns nothing. It offers owners, systems and apps whatever the noun, and uses `cache.path` or the default directory.
+`haya completions <shell>` prints the completion script (`bash`, `zsh`, `fish`, `powershell` or `nushell`; anything else is a usage
+error, exit 1). Load it as described in [Enable shell completion](../how-to/enable-shell-completion.md). The script calls back into
+`haya` for names (`HAYA_COMPLETE=<shell> haya app show Pa`).
+
+- Each noun completes only its own names: `app` completes app names and `System/App`, `system` systems, `owner` owners. `type` and the
+  terms of `find` and `ls` complete nothing.
+- The callback reads only `names.txt` beside `index.json`, one `<noun><TAB><name>` per line. A cache build writes it, and the next query
+  writes it for an older cache. With no cache it returns nothing and builds nothing. It uses `cache.path` or the default directory.
+- Names are filtered by prefix, ignoring case. If more than `completion.max` (default 20, `0` for no cap) match, it returns nothing.
+- It never prints an error: a broken configuration or an invalid `completion.max` falls back to the defaults.

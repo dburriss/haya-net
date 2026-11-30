@@ -19,7 +19,8 @@ module IndexStore =
     let private docsFile (dir: string) = IO.combine dir "docs.json"
     let private ferretDir (dir: string) = IO.combine dir "ferret"
 
-    /// The names shell completion offers, one per line, beside `index.json`: the completer reads only this file.
+    /// The names shell completion offers, one `<noun><TAB><name>` per line, beside `index.json`: the completer reads only
+    /// this file.
     let namesFile (dir: string) = IO.combine dir "names.txt"
 
     let private writeNames (dir: string) (index: Index.Index) =
@@ -139,10 +140,15 @@ module IndexStore =
                 let names = many |> List.map IO.Path.GetFileName |> String.concat ", "
                 Error $"No cache, and the current directory has several solutions ({names}). Run: haya cache build <solution or describe files...>"
 
-    /// Writes `names.txt` for an index built before it existed (quietly: completion is a convenience).
+    /// Writes `names.txt` for an index built before it existed, or before it had a noun on each line (quietly: completion
+    /// is a convenience).
     let private ensureNames (store: Store) =
         try
-            if not (IO.File.Exists(namesFile store.Dir)) then writeNames store.Dir store.Index
+            let file = namesFile store.Dir
+            let current =
+                IO.File.Exists file
+                && (IO.File.ReadLines file |> Seq.tryFind (fun l -> l.Trim() <> "") |> Option.forall (fun l -> l.Contains '\t'))
+            if not current then writeNames store.Dir store.Index
         with _ -> ()
 
     /// Uses the index when there is one (and no refresh was asked for); otherwise builds it from `--input` paths, the

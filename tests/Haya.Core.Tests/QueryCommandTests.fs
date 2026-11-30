@@ -191,8 +191,8 @@ let ``the first query builds the cache from --input, says so on stderr, writes n
         Assert.True(File.Exists(Path.Combine(idx, "index.json")))
         Assert.True(File.Exists(Path.Combine(idx, "names.txt")))
         // names.txt feeds completion without the index
-        Assert.Contains("PaymentsApi", Completions.namesIn idx "pay")
-        Assert.Empty(Completions.namesIn idx "zzz")
+        Assert.Contains("PaymentsApi", Completions.namesIn idx 0 "app" "pay")
+        Assert.Empty(Completions.namesIn idx 0 "app" "zzz")
         // a second query neither rebuilds nor repeats the building note
         notes.Clear()
         let second = go [ "app"; "show"; "Nope"; "--cache"; idx ]
@@ -265,33 +265,149 @@ let ``cache clear through the command maps --cache and reports Cleared or Nothin
 
 // ---------------------------------------------------------------- completion
 
+let private namesText = lazy (Query.namesText (Query.names index.Value))
+
 [<Fact>]
-let ``the completer filters names.txt by case-insensitive prefix, including System/App`` () =
-    withTempDir (fun dir ->
-        File.WriteAllText(IndexStore.namesFile dir, "Billing team\nBilling\nPaymentsApi\nBilling/PaymentsApi\nShipping\n")
-        Assert.Equal<string list>([ "PaymentsApi" ], Completions.namesIn dir "pay")
-        Assert.Equal<string list>([ "Billing team"; "Billing"; "Billing/PaymentsApi" ], Completions.namesIn dir "BILL")
-        Assert.Equal<string list>([ "Billing/PaymentsApi" ], Completions.namesIn dir "billing/p")
-        Assert.Equal<string list>([ "Billing team" ], Completions.namesIn dir "\"Billing t")
-        Assert.Equal(5, (Completions.namesIn dir "").Length)
-        Assert.Empty(Completions.namesIn dir "zzz"))
+let ``names.txt lists one noun and name per line, apps also as System/App`` () =
+    let lines = namesText.Value.Split('\n') |> List.ofArray
+    Assert.Contains("owner\tBilling team", lines)
+    Assert.Contains("system\tBilling", lines)
+    Assert.Contains("app\tPaymentsApi", lines)
+    Assert.Contains("app\tBilling/PaymentsApi", lines)
+    Assert.Contains("app\tOrdering/Gateway", lines)
+    Assert.All(lines, fun l -> Assert.Matches("^(owner|system|app)\t.+", l))
+
+[<Fact>]
+let ``each noun completes only its own names`` () =
+    let go noun typed = Query.complete noun 0 typed namesText.Value
+    // "Bill" is a system, an owner ("Billing team") and the start of System/App for apps
+    Assert.Equal<string list>([ "Billing" ], go "system" "Bill")
+    Assert.Equal<string list>([ "Billing team" ], go "owner" "Bill")
+    Assert.Equal<string list>([ "Billing/FraudCheck"; "Billing/Gateway"; "Billing/PaymentsApi" ], go "app" "Bill" |> List.sort)
+    for typed in [ ""; "B"; "Bill"; "Pay"; "Ship" ] do
+        Assert.DoesNotContain(go "app" typed, fun n -> n = "Billing" || n.EndsWith " team" || n = "Shipping")
+        Assert.DoesNotContain(go "system" typed, fun n -> n = "PaymentsApi" || n.EndsWith " team")
+        Assert.DoesNotContain(go "owner" typed, fun n -> n = "Billing" || n = "PaymentsApi")
+    // types are not completed, and an unknown noun is nothing
+    Assert.Empty(go "type" "")
+    Assert.Empty(go "find" "")
+
+[<Fact>]
+let ``the prefix filter ignores case and a leading quote, and serves System/App`` () =
+    let go typed = Query.complete "app" 0 typed namesText.Value
+    Assert.Equal<string list>([ "PaymentsApi" ], go "pay")
+    Assert.Equal<string list>([ "PaymentsApi" ], go "PAY")
+    Assert.Equal<string list>([ "Billing/PaymentsApi" ], go "billing/p")
+    Assert.Equal<string list>([ "PaymentsApi" ], go "\"Pay")
+    Assert.Equal<string list>([ "Billing team" ], Query.complete "owner" 0 "'billing t" namesText.Value)
+    Assert.Empty(go "zzz")
+
+[<Fact>]
+let ``more matches than the cap is nothing, at the cap is all, and 0 is no cap`` () =
+    let text = "app\tA1\napp\tA2\napp\tA3\napp\tB1\nowner\tA9\n"
+    Assert.Empty(Query.complete "app" 2 "A" text)                     // 3 match, cap 2
+    Assert.Equal<string list>([ "A1"; "A2"; "A3" ], Query.complete "app" 3 "A" text)  // at the cap
+    Assert.Equal<string list>([ "A1"; "A2"; "A3"; "B1" ], Query.complete "app" 0 "" text)  // no cap
+    // the cap counts after the prefix filter, and only the noun's own names
+    Assert.Equal<string list>([ "B1" ], Query.complete "app" 1 "B" text)
+    Assert.Equal<string list>([ "A9" ], Query.complete "owner" 1 "" text)
 
 [<Fact>]
 let ``with no index the completer offers nothing and creates nothing`` () =
     withTempDir (fun dir ->
         let idx = Path.Combine(dir, "nothing")
-        Assert.Empty(Completions.namesIn idx "")
-        Assert.False(Directory.Exists idx))
+        Assert.Empty(Completions.namesIn idx 0 "app" "")
+        Assert.False(Directory.Exists idx)
+        Assert.Empty(Completions.namesAt dir "app" "")
+        Assert.False(Directory.Exists(Path.Combine(dir, ".haya"))))
+
+/// A project directory whose config points the cache at `cache` and sets `completion.max` (a JSON value, or none).
+let private project (dir: string) (cache: string) (max: string option) =
+    let cfgDir = Path.Combine(dir, ".haya")
+    Directory.CreateDirectory cfgDir |> ignore
+    let cacheJson = cache.Replace("\\", "\\\\")
+    let completion = match max with Some m -> $", \"completion\": {{ \"max\": {m} }}" | None -> ""
+    File.WriteAllText(Path.Combine(cfgDir, "config.json"), $"{{ \"cache\": {{ \"path\": \"{cacheJson}\" }}{completion} }}")
 
 [<Fact>]
-let ``a completion request is answered by the tree with the names of names.txt`` () =
+let ``the completer reads completion.max from config: default 20, 0 no cap, an invalid value is 20`` () =
     withTempDir (fun dir ->
-        File.WriteAllText(IndexStore.namesFile dir, "PaymentsApi\nPayroll\nShipping\n")
-        let root = Commands.rootWith (Completions.namesIn dir)
+        let cache = Path.Combine(dir, "cache")
+        Directory.CreateDirectory cache |> ignore
+        let apps = [ for i in 1 .. 25 -> "app\tApp" + string i ]
+        File.WriteAllText(IndexStore.namesFile cache, String.Join("\n", apps) + "\n")
+        let at (max: string option) =
+            let p = Path.Combine(dir, "p" + (defaultArg max "none"))
+            Directory.CreateDirectory p |> ignore
+            project p cache max
+            Completions.namesAt p "app" "App"
+        Assert.Empty(at None)                       // 25 > the default 20
+        Assert.Equal(25, (at (Some "0")).Length)    // no cap
+        Assert.Equal(25, (at (Some "25")).Length)   // at the cap
+        Assert.Empty(at (Some "24"))
+        Assert.Empty(at (Some "\"abc\""))           // invalid: back to 20, no error
+        Assert.Empty(at (Some "-3")))
+
+[<Fact>]
+let ``under the default cap a short list is offered`` () =
+    withTempDir (fun dir ->
+        let cache = Path.Combine(dir, "cache")
+        Directory.CreateDirectory cache |> ignore
+        File.WriteAllText(IndexStore.namesFile cache, "app\tAlpha\napp\tAlso\nowner\tAlpha team\n")
+        project dir cache None
+        Assert.Equal<string list>([ "Alpha"; "Also" ], Completions.namesAt dir "app" "al")
+        Assert.Equal<string list>([ "Alpha team" ], Completions.namesAt dir "owner" "al"))
+
+[<Fact>]
+let ``completion.max is a whole number setting, 0 or more`` () =
+    let info = (Config.tryKey "completion.max").Value
+    Assert.Equal(Ok(Config.VInt 20), Config.parseValue info "20")
+    Assert.Equal(Ok(Config.VInt 0), Config.parseValue info " 0 ")
+    Assert.True(Result.isError (Config.parseValue info "-1"))
+    Assert.True(Result.isError (Config.parseValue info "many"))
+    Assert.Equal("HAYA_COMPLETION__MAX", Config.envName "completion.max")
+
+[<Fact>]
+let ``names.txt is written for every build and lazily for an older cache`` () =
+    withTempDir (fun dir ->
+        let idx = Path.Combine(dir, "idx")
+        let go (args: string list) =
+            QueryCommand.execute ignore true dir (request args) |> Async.AwaitTask |> Async.RunSynchronously
+        Assert.Equal(0, (go [ "app"; "show"; "PaymentsApi"; "--cache"; idx; "--input"; exampleSln ]).Code)
+        let names = IndexStore.namesFile idx
+        let text = File.ReadAllText names
+        Assert.Contains("app\tPaymentsApi", text)
+        Assert.Contains("owner\t", text)
+        Assert.Contains("system\t", text)
+        // an index built before names.txt existed (or before it had nouns) gets it on the next query
+        File.Delete names
+        Assert.Empty(Completions.namesIn idx 0 "app" "pay")
+        Assert.Equal(0, (go [ "app"; "show"; "PaymentsApi"; "--cache"; idx ]).Code)
+        Assert.Equal(text, File.ReadAllText names)
+        Assert.Contains("PaymentsApi", Completions.namesIn idx 0 "app" "pay")
+        // the old format (a bare name per line, no noun) is rewritten too
+        File.WriteAllText(names, "PaymentsApi\nBilling\n")
+        Assert.Equal(0, (go [ "app"; "show"; "PaymentsApi"; "--cache"; idx ]).Code)
+        Assert.Equal(text, File.ReadAllText names))
+
+[<Fact>]
+let ``a completion request is answered per noun from names.txt`` () =
+    withTempDir (fun dir ->
+        File.WriteAllText(IndexStore.namesFile dir, "app\tPaymentsApi\napp\tPayroll\nsystem\tPayments\nowner\tPay team\n")
+        let root = Commands.rootWith (fun noun typed -> Completions.namesIn dir 0 noun typed)
         let env (name: string) = if name = "HAYA_COMPLETE" then Some "bash" else None
-        match Complete.respond env [ "app"; "show"; "Pay" ] root with
-        | Some text ->
-            Assert.Contains("PaymentsApi", text)
-            Assert.Contains("Payroll", text)
-            Assert.DoesNotContain("Shipping", text)
-        | None -> failwith "expected a completion answer")
+        let ask (args: string list) = Complete.respond env args root |> Option.defaultWith (fun () -> failwith "expected a completion answer")
+        let apps = ask [ "app"; "show"; "Pay" ]
+        Assert.Contains("PaymentsApi", apps)
+        Assert.Contains("Payroll", apps)
+        Assert.DoesNotContain("Pay team", apps)
+        Assert.DoesNotContain("Payments\n", apps + "\n")
+        Assert.Contains("Pay team", ask [ "owner"; "uses"; "Pay" ])
+        Assert.DoesNotContain("PaymentsApi", ask [ "owner"; "uses"; "Pay" ])
+        Assert.Contains("Payments", ask [ "system"; "impact"; "Pay" ])
+        Assert.DoesNotContain("Payroll", ask [ "system"; "impact"; "Pay" ])
+        Assert.Contains("PaymentsApi", ask [ "app"; "used-by"; "Pay" ])
+        // types, find and ls terms offer no names
+        Assert.DoesNotContain("PaymentsApi", ask [ "type"; "show"; "Pay" ])
+        Assert.DoesNotContain("PaymentsApi", ask [ "find"; "Pay" ])
+        Assert.DoesNotContain("PaymentsApi", ask [ "app"; "ls"; "Pay" ]))

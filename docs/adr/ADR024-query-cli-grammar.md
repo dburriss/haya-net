@@ -36,7 +36,7 @@ People need a way to explore the architecture from a terminal. The design and it
 - **Cache lifecycle.** The first query with no cache builds one from `--input`, then `cache.inputs` in config, then the single `*.sln`
   in the current directory, and says so on stderr. Several or none fail with "run `haya cache build ...`". A stale cache (older than its
   newest input) prints one stderr line and still answers. Only the first build and `--refresh` ever build.
-- **Completion.** Name arguments use Flap's dynamic completion over a `names.txt` that `haya cache build` writes beside `index.json`. The
+- **Completion.** Name arguments use Flap's dynamic completion over a `names.txt` that `haya cache build` writes beside `index.json`, one `<noun><TAB><name>` per line so a noun completes only its own names, capped by `completion.max`; `haya completions <shell>` prints the script. The
   completer never decodes the index and never triggers a build, and is answered before any Roslyn or index work.
 - **Layers.** `Haya.Core`: `Index.fs` (model, persistence), `Resolve.fs`, `Query.fs` (records and queries), `QueryText.fs` (text,
   compact and JSON, no ANSI). `Haya.Cli`: the command tree. `Haya.Tool`: `Commands/Query.fs`, `IndexStore.fs`, `Completions.fs`.
@@ -46,8 +46,8 @@ People need a way to explore the architecture from a terminal. The design and it
   asks.
 - **Gap: Haya.Bun has no query verbs.** `Index`, `Resolve`, `Query` and `QueryText` compile under Fable, but the Bun CLI is on yargs
   and cannot share the Flap command tree (ADR021). Wiring the nouns into Bun is a follow-up.
-- Gaps in this version: `--no-color` is accepted and does nothing (output is plain text); there is no `haya completions <shell>`
-  command; completion offers every owner, system and app name for any noun, does not complete types or quote names with spaces, and
-  cannot see a `--cache` flag on the line being completed; `find --kind` is the app-kind filter, so there is no way to narrow `find`
+- Gaps in this version: `--no-color` is accepted and does nothing (output is plain text); completion does not complete types (too
+  many; names are capped by `completion.max`), does not quote a name with spaces typed by hand (the shell quotes what it inserts),
+  and cannot see a `--cache` flag on the line being completed; `find --kind` is the app-kind filter, so there is no way to narrow `find`
   to one kind of result yet (use the noun's `ls`).
 - The agent-facing surface (MCP or CLI) is decided by the evals, not here.

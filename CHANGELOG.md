@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--cache <dir>` picks another directory; `haya cache clear` deletes it (only if it holds an `index.json`);
   names complete from `names.txt`. New `cache.path` and `cache.inputs` settings. C# only: the TypeScript CLI does not have them
   yet. See ADR023, ADR024 and the [query reference](docs/reference/cli-query.md).
+- `haya completions <shell>` prints a completion script for bash, zsh, fish, powershell or nushell. Names complete per noun (`app` apps
+  and `System/App`, `system` systems, `owner` owners; not types), and nothing is offered when more than the new `completion.max` setting
+  (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Changed
 - **Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so

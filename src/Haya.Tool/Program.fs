@@ -49,6 +49,10 @@ module Program =
             | Some("build", b) -> run Commands.cacheBuild mapCacheBuild execCacheBuildAsync b
             | Some("clear", c) -> run Commands.cacheClear mapCacheClear execCacheClearAsync c
             | _ -> UsageError(Commands.cache, "cache needs build or clear")
+        | Some("completions", sub) ->
+            match Matches.getWith Parse.shell Ids.Shell sub with
+            | Ok shell -> Answer(Ok(0, (Completions.generate shell root).TrimEnd('\n')))
+            | Error msg -> UsageError(Commands.completions, msg)
         | Some("config", sub) ->
             match runConfig sub with
             | Ok answer -> Answer answer

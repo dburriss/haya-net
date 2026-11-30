@@ -37,7 +37,7 @@ that names the file.
 ```
 
 Environment variable names are `HAYA_`, then the key in upper case with `.` written as `__`: `viewer.complexity.systems` is
-`HAYA_VIEWER__COMPLEXITY__SYSTEMS`. Lists and the four numbers are comma-separated (`7,9,13,20`).
+`HAYA_VIEWER__COMPLEXITY__SYSTEMS`. Lists and the four numbers are comma-separated (`7,9,13,20`). A whole-number setting (`completion.max`) is one number.
 
 ## Settings
 
@@ -55,6 +55,7 @@ Environment variable names are `HAYA_`, then the key in upper case with `.` writ
 | `diagram.output`, `describe.output`, `backstage.output`, `datadog.output` | file | Output file of the command. Beats `output.path` |
 | `cache.path` | directory | Directory of the agent query cache built by `haya cache build` (default `.haya/cache`) |
 | `cache.inputs` | list | Solutions or describe files `haya cache build` reads when none are given |
+| `completion.max` | whole number, 0 or more | Shell completion offers names only when at most this many match what was typed (default `20`; `0` means no cap). An invalid value is read as `20`. See [Enable shell completion](../how-to/enable-shell-completion.md) |
 | `viewer.detail` | `systems`, `apps`, `components`, `members` | How deep the html explorer opens when its address has no view of its own: `systems` collapsed, `apps` every app shown, `components` and `members` also every app opened into its classes (there are classes only if `diagram.detail` includes them) |
 | `viewer.complexity.systems` | four ascending numbers | The stops of the colour ramp for a system's border: apps + relationships. See [Complexity colours](../explanation/complexity-colours.md) |
 | `viewer.complexity.links` | four ascending numbers | The stops of the colour ramp for a line between two systems: relationships |
