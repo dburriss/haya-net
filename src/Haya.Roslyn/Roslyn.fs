@@ -271,11 +271,12 @@ module Roslyn =
     /// are left out. A nested type belongs to its enclosing type, unless it is annotated itself (`isAnnotated`). Edges to
     /// types that are not nodes (the framework, packages, referenced assemblies) are dropped by `Dependencies.attach`.
     let typeGraph (isAnnotated: INamedTypeSymbol -> bool) (sourceOf: ISymbol -> string) (solution: Solution) =
+        // defined outside the `task` block: a `let rec` in resumable code makes the state machine non-static (FS3511)
+        let key (t: INamedTypeSymbol) = t.ContainingAssembly.Name + "::" + t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+        let rec owner (t: INamedTypeSymbol) =
+            let t = t.OriginalDefinition
+            if isNull t.ContainingType || isAnnotated t then t else owner t.ContainingType
         task {
-            let key (t: INamedTypeSymbol) = t.ContainingAssembly.Name + "::" + t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-            let rec owner (t: INamedTypeSymbol) =
-                let t = t.OriginalDefinition
-                if isNull t.ContainingType || isAnnotated t then t else owner t.ContainingType
             let nodes = ResizeArray<TypeNode>()
             let edges = ResizeArray<TypeEdge>()
             for project in csharpProjects solution do
