@@ -26,3 +26,4 @@ Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks
 | --- | --- | --- | --- | --- |
 | NTF-14 | Which app caps a sender at 120 messages a minute? | SmsGateway (EmailGateway has a same-named `SendRateCap` of 600) | SmsGateway/SendRate.cs:6 | SendRateCap.PerMinute |
 | NTF-15 | How many messages a minute may one sender address send? | 600 (decoy for NTF-14) | EmailGateway/SendRate.cs:6 | SendRateCap.PerMinute |
+| NTF-16 | Which step handles a text that failed 3 times with an unreachable carrier and is exactly 90 minutes old? | `SwitchSender`: `ExpireStale` needs more than 90 minutes, `SwitchSender` needs `>=` half of the failure budget (6 / 2 = 3) and comes before `RetryLater` in `FailureLadder.Order` | SmsGateway/FailureLadder.cs:49 | SwitchSender.Handles (chosen by FailureLadder.Next) |

@@ -77,6 +77,25 @@ function effective(app: string, path: string): unknown {
   return pick("appsettings.Production.json") ?? pick("appsettings.json");
 }
 
+
+/** `const int Name = expr;` of the file, with other consts of the file and `_` separators resolved (+ - * / and parentheses only). */
+function constInt(file: string, name: string): number {
+  const m = new RegExp(`const int ${name} = ([^;]+);`).exec(read(file));
+  if (!m) throw new Error(`${file}: no const int ${name}`);
+  const expr = m[1].replace(/\b[A-Za-z]\w*\.(?=[A-Za-z])/g, "").replace(/\b([A-Za-z]\w*)\b/g, (_, id) => String(constInt(file, id))).replace(/(\d)_(?=\d)/g, "$1");
+  if (!/^[\d\s*+\-\/()]+$/.test(expr)) throw new Error(`${file}: cannot evaluate ${m[1]}`);
+  return Math.trunc(Function(`return (${expr})`)());
+}
+/** Quoted strings of the array initialiser `Name = [ ... ];` in the file. */
+function strings(file: string, name: string): string[] {
+  const m = new RegExp(`\\b${name}\\s*=\\s*\\[([^\\]]*)\\]`).exec(read(file));
+  if (!m) throw new Error(`${file}: no array ${name}`);
+  return [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]);
+}
+/** Location answer for a lane class of InspectionRouting.cs. */
+const laneAnswer = (f: string, cls: string) => ({ file: f.split("/").slice(1).join("/"), class: cls, members: ["Name"] });
+const must = (file: string, re: RegExp, what: string) => { if (!re.test(read(file))) throw new Error(`${file}: ${what} changed (${re})`); };
+
 // ------------------------------------------------------------------ the answers, recomputed from the code
 // Each entry returns the answer: a number (count), a string/number (value), string[] (apps), {app,team}, or
 // { file, class, members } for location (the task's expect is then compared with it).
@@ -203,6 +222,159 @@ const ANSWERS: Record<string, () => Answer> = {
     const f = "Storefront/MobileBff/Paging.cs";
     if (!/UpstreamPaging\.Clamp\(requested\)/.test(read(f)) || !/PageRequestRules\.Check\(requested\)/.test(read(f))) throw new Error("pipeline changed");
     return Math.min(num(f, /MaxPageSize = (\d+)/), num(f, /MaxPerCall = (\d+)/));
+  },
+
+  // ---- HC13-HC22: each starts from an architecture fact, then evaluates the code of the app it names
+  HC13: () => {
+    const app = only(allMeta().filter((m) => m.owner === "Shipping team" && m.tier === "1" && m.kind === "Api"), "Shipping tier 1 API");
+    const f = `Shipping/${app.app}/CustomsCharges.cs`;
+    must(f, /if \(declaredCents <= upTo\) return basisPoints;/, "band edge rule");
+    must(f, /var declaredCents = \(int\)\(declaration\.DeclaredValue \* 100m\);/, "cents conversion");
+    must(f, /var duty = declaredCents \* DutyBands\.RateFor\(declaredCents\) \/ 10_000;/, "duty formula");
+    must(f, /duty \+= duty \* DestinationUplift\.Percent\(destination\.CountryCode\) \/ 100;/, "uplift formula");
+    must(f, /return Math\.Max\(total, BrokerFee\.MinimumTotalCents\);/, "minimum");
+    const bands = [...cap(f, /Bands =\s*\[([^\]]*)\]/).matchAll(/\((int\.MaxValue|[\d_]+), (\d+)\)/g)].map((m) => ({ upTo: m[1] === "int.MaxValue" ? Infinity : Number(m[1].replace(/_/g, "")), bp: Number(m[2]) }));
+    const gb = Number(cap(f, /"GB" => (\d+)/));
+    const declared = 50000;                                  // 500.00 EUR
+    const bp = bands.find((b) => declared <= b.upTo)!.bp;
+    let duty = Math.trunc((declared * bp) / 10000);
+    duty += Math.trunc((duty * gb) / 100);
+    return Math.max(duty + constInt(f, "FlatCents"), constInt(f, "MinimumTotalCents"));
+  },
+  HC14: () => {
+    const app = only(allMeta().filter((m) => m.system === "Billing" && m.lifecycle === "experimental" && m.kind === "Service"), "experimental Billing service");
+    const f = `Billing/${app.app}/FeatureVersions.cs`;
+    must(f, /schemaVersion >= IntroducedIn && \(RetiredIn is null \|\| schemaVersion < RetiredIn\)/, "IsUsedIn");
+    const entries = [...read(f).matchAll(/new\("(\w+)", (\d+)(?:, RetiredIn: (\d+))?\)/g)].map((m) => ({ name: m[1], from: Number(m[2]), until: m[3] ? Number(m[3]) : null }));
+    // decoy: the schema's own list of known names is much shorter
+    if (cap(`Billing/${app.app}/FeatureSchema.cs`, /Known \{ get; \} = new HashSet<string> \{([^}]*)\}/).split(",").length === entries.length) throw new Error("decoy equals answer");
+    return entries.filter((e) => 3 >= e.from && (e.until === null || 3 < e.until)).length;
+  },
+  HC15: () => {
+    const app = only(allMeta().filter((m) => m.system === "Ordering" && m.lifecycle === "experimental"), "experimental Ordering app");
+    const f = `Ordering/${app.app}/InspectionRouting.cs`;
+    const parcel: Record<string, number | boolean> = { WeightGrams: 15 * 1000, ValueCents: 600 * 100, Fragile: true };
+    const body = cap(f, /LaneFor\(ReturnParcel parcel\) => parcel switch\s*\{([\s\S]*?)\};/);
+    for (const arm of body.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      if (arm.startsWith("_ =>")) return laneAnswer(f, /new (\w+)\(\)/.exec(arm)![1]);
+      const m = /^\{ (\w+): (>=|>)?\s*([\w.]+) \} => new (\w+)\(\)/.exec(arm);
+      if (!m) throw new Error(`unreadable arm: ${arm}`);
+      const [, prop, op, rhs, lane] = m;
+      const v = parcel[prop];
+      const hit = rhs === "true" ? v === true : op === ">" ? (v as number) > constInt(f, rhs.split(".").pop()!) : (v as number) >= constInt(f, rhs.split(".").pop()!);
+      if (hit) return laneAnswer(f, lane);
+    }
+    throw new Error("no arm matched");
+  },
+  HC16: () => {
+    const services = allMeta().filter((m) => m.system === "Billing" && m.kind === "Service");
+    const totals: Record<string, number> = {};
+    for (const m of services) {
+      const f = `Billing/${m.app}/StoreReconnect.cs`;
+      const attempts = constInt(f, "Attempts");
+      let total = 0;
+      if (m.app === "LedgerService") {
+        must(f, /for \(var attempt = 1; attempt < Attempts; attempt\+\+\)\s*total \+= DelayAfter\(attempt\);/, "loop");
+        must(f, /Math\.Pow\(Factor, failedAttempt - 1\)/, "growth");
+        const [ini, fac, capS] = [constInt(f, "InitialMs"), constInt(f, "Factor"), num(f, /FromSeconds\((\d+)\)/)];
+        for (let a = 1; a < attempts; a++) total += Math.min(ini * fac ** (a - 1), capS * 1000) / 1000;
+      } else if (m.app === "PaymentGateway") {
+        must(f, /for \(var attempt = 1; attempt <= Attempts - 1; attempt\+\+\)/, "loop");
+        must(f, /FirstDelaySeconds \* \(1 << \(failedAttempt - 1\)\)/, "growth");
+        for (let a = 1; a <= attempts - 1; a++) total += Math.min(constInt(f, "FirstDelaySeconds") * 2 ** (a - 1), constInt(f, "MaxDelaySeconds"));
+      } else if (m.app === "RefundService") {
+        must(f, /if \(attempt == Attempts\) break;/, "loop");
+        must(f, /DelayAfter\(int failedAttempt\) => Step \* failedAttempt/, "growth");
+        for (let a = 1; a < attempts; a++) total += num(f, /Step = TimeSpan\.FromSeconds\((\d+)\)/) * a;
+      } else if (m.app === "FraudModel") {
+        must(f, /for \(var attempt = 1; attempt <= Attempts; attempt\+\+\)\s*total \+= DelayAfter\(attempt\);/, "loop");
+        must(f, /TimeSpan\.FromSeconds\(Math\.Pow\(2, failedAttempt - 1\)\)/, "growth");
+        for (let a = 1; a <= attempts; a++) total += 2 ** (a - 1);
+      } else throw new Error(`unexpected Billing service ${m.app}`);
+      totals[m.app] = total;
+    }
+    return Object.keys(totals).filter((a) => totals[a] > 120);
+  },
+  HC17: () => {
+    const app = only(allMeta().filter((m) => m.owner === "Warehouse team" && m.tier === "1" && m.kind === "Api"), "Warehouse tier 1 API");
+    const f = `Warehouse/${app.app}/ReorderPlan.cs`;
+    must(f, /var perDay = soldInWindow \/ DemandWindow\.Days;/, "per-day demand");
+    must(f, /var cover = perDay \* SupplierLead\.Days\(supplier\) \* \(100 \+ SafetyBuffer\.Percent\) \/ 100;/, "cover");
+    must(f, /Math\.Max\(PackRounding\.RoundUp\(need, packSize\), MinimumOrder\.Units\)/, "minimum order");
+    must(f, /\(units \+ packSize - 1\) \/ packSize \* packSize/, "pack rounding");
+    const overseas = Number(cap(f, /_ => (\d+) \* (\d+)/)) * Number(/_ => \d+ \* (\d+)/.exec(read(f))![1]);
+    const [sold, onHand, onOrder, pack] = [180, 40, 60, 24];
+    const perDay = Math.trunc(sold / constInt(f, "Days"));
+    const cover = Math.trunc((perDay * overseas * (100 + constInt(f, "Percent"))) / 100);
+    const need = cover - onHand - onOrder;
+    return need <= 0 ? 0 : Math.max(Math.trunc((need + pack - 1) / pack) * pack, constInt(f, "Units"));
+  },
+  HC18: () => {
+    const app = only(allMeta().filter((m) => m.owner === "Catalog team" && m.tier === "2" && m.kind === "Worker"), "Catalog tier 2 worker");
+    const f = `Catalog/${app.app}/FieldMap.cs`;
+    must(f, /EffectiveBoost => Boost \?\? RankingDefaults\.FieldBoost/, "default boost");
+    const def = constInt(f, "FieldBoost");
+    const fields = [...read(f).matchAll(/new\("(\w+)", Searchable: (true|false), Stored: (true|false), Facet: (true|false)(?:, Boost: (\d+))?\)/g)]
+      .map((m) => ({ s: m[2] === "true", st: m[3] === "true", fa: m[4] === "true", boost: m[5] ? Number(m[5]) : def }));
+    if (fields.length < 15) throw new Error("table shrank");
+    return fields.filter((x) => x.s && x.st && !x.fa && x.boost >= 2).length;
+  },
+  HC19: () => {
+    const app = only(allMeta().filter((m) => m.owner === "Identity team" && m.tier === "1" && m.kind === "Api"), "Identity tier 1 API");
+    const f = `Identity/${app.app}/ReauthWindow.cs`;
+    must(f, /if \(window > ReauthLimits\.Ceiling\) window = ReauthLimits\.Ceiling;\s*return window - TimeSpan\.FromMilliseconds\(ReauthLimits\.TransitAllowanceMs\);/, "clamp then subtract");
+    must(f, /FromMinutes\(ActionGrace\.Minutes\(action\) \* DeviceTrust\.Multiplier\(trustedDevice\)\)/, "window");
+    const minutes = num(f, /SensitiveAction\.ChangeEmail => (\d+)/);
+    const mult = num(f, /trustedDevice \? (\d+) : \d+/);
+    const ceiling = num(f, /Ceiling = TimeSpan\.FromMinutes\((\d+)\)/);
+    return Math.min(minutes * mult, ceiling) * 60 - constInt(f, "TransitAllowanceMs") / 1000;
+  },
+  HC20: () => {
+    const app = only(allMeta().filter((m) => m.system === "Storefront" && m.tier === "3" && m.kind === "Service"), "Storefront tier 3 service");
+    const [e, p] = [`Storefront/${app.app}/EdgeRules.cs`, `Storefront/${app.app}/PublishStaleness.cs`];
+    must(e, /LongestAge => MaxAge \+ MaxAge \* JitterPercent \/ 100;/, "edge longest age");
+    must(e, /Window => TimeSpan\.FromMilliseconds\(WindowMs\)/, "window unit");
+    must(p, /if \(!purged\.HasFlag\(PurgeTargets\.Edge\)\)\s*stale \+= EdgeCacheRule\.LongestAge \+ RevalidationRule\.Window;/, "edge branch");
+    must(p, /if \(!purged\.HasFlag\(PurgeTargets\.Origin\)\)\s*stale \+= OriginCacheRule\.LongestAge;/, "origin branch");
+    must(p, /AfterPublish => StaleWindow\.WorstCase\(PublishPurge\.Targets\)/, "entry point");
+    const purged = cap(p, /Targets = ([\w.| ]+);/).split("|").map((x) => x.trim().replace("PurgeTargets.", ""));
+    const maxAge = num(e, /MaxAge = TimeSpan\.FromSeconds\((\d+)\)/);
+    const edge = maxAge + (maxAge * constInt(e, "JitterPercent")) / 100 + constInt(e, "WindowMs") / 1000;
+    const origin = maxAge * constInt(e, "EdgeMultiples");
+    return (purged.includes("Edge") ? 0 : edge) + (purged.includes("Origin") ? 0 : origin);
+  },
+  HC21: () => {
+    const app = only(allMeta().filter((m) => m.system === "Analytics" && m.kind === "Worker"), "Analytics worker");
+    const f = `Analytics/${app.app}/FunnelEvents.cs`;
+    must(f, /new HashSet<string>\(StringComparer\.OrdinalIgnoreCase\)/, "case-insensitive set");
+    must(f, /UnionWith\(FunnelSets\.Cart\);[\s\S]*UnionWith\(FunnelSets\.Checkout\);[\s\S]*Browse\.Where\(e => e\.EndsWith\("_view", StringComparison\.Ordinal\)\)[\s\S]*ExceptWith\(FunnelSets\.Excluded\)/, "set algebra");
+    const set = new Map<string, string>();
+    const add = (xs: string[]) => xs.forEach((x) => set.set(x.toLowerCase(), x));
+    add(strings(f, "Cart")); add(strings(f, "Checkout")); add(strings(f, "Browse").filter((e) => e.endsWith("_view")));
+    for (const x of strings(f, "Excluded")) set.delete(x.toLowerCase());
+    return set.size;
+  },
+  HC22: () => {
+    const app = only(allMeta().filter((m) => m.owner === "Notifications team" && m.tier === "3"), "Notifications tier 3 app");
+    const f = `Notifications/${app.app}/FailureLadder.cs`;
+    const d = { reason: "CarrierUnreachable", failures: 3, age: 90 };
+    const max = constInt(f, "MaxFailures"), stale = constInt(f, "Minutes"), after = constInt(f, "AfterFailures");
+    const rules: Record<string, [RegExp, () => boolean]> = {
+      DropInvalidNumber: [/delivery\.Reason == DeliveryFailure\.NumberInvalid;/, () => d.reason === "NumberInvalid"],
+      ExpireStale: [/delivery\.AgeMinutes > StaleAfter\.Minutes;/, () => d.age > stale],
+      SwitchSender: [/Reason is DeliveryFailure\.CarrierUnreachable or DeliveryFailure\.Timeout\s*&& delivery\.Failures >= SenderSwitch\.AfterFailures;/, () => ["CarrierUnreachable", "Timeout"].includes(d.reason) && d.failures >= after],
+      RetryLater: [/delivery\.Failures < FailureBudget\.MaxFailures;/, () => d.failures < max],
+      GiveUp: [/Handles\(FailedDelivery delivery\) => true;/, () => true],
+    };
+    must(f, /AfterFailures = FailureBudget\.MaxFailures \/ 2;/, "switch threshold");
+    const order = [...cap(f, /Order =\s*\[([^\]]*)\]/).matchAll(/new (\w+)\(\)/g)].map((m) => m[1]);
+    for (const [name, [re]] of Object.entries(rules)) {
+      const body = cap(f, new RegExp(`class ${name} : IFailureStep\\s*\\{([\\s\\S]*?)\\n\\}`));
+      if (!re.test(body)) throw new Error(`${name} changed`);
+    }
+    const hit = order.find((n) => rules[n][1]());
+    if (!hit) throw new Error("nothing handles it");
+    return { file: "SmsGateway/FailureLadder.cs", class: hit, members: ["Handles"] };
   },
 };
 
@@ -340,7 +512,7 @@ if (argv.includes("--validate")) {
   let failures = 0;
   const fail = (m: string) => { failures++; console.log(`FAIL  ${m}`); };
   const ids = new Set<string>();
-  const expectedIds = [...Array(8)].map((_, i) => `MC0${i + 1}`).concat([...Array(12)].map((_, i) => `HC${String(i + 1).padStart(2, "0")}`));
+  const expectedIds = [...Array(8)].map((_, i) => `MC0${i + 1}`).concat([...Array(22)].map((_, i) => `HC${String(i + 1).padStart(2, "0")}`));
   for (const id of expectedIds) if (!tasks.some((t) => t.id === id)) fail(`task ${id} is missing`);
 
   for (const t of tasks) {

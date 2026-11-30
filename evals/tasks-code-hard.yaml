@@ -1,4 +1,4 @@
-# Hard-tier code questions (HC01-HC12). Cross-layer (architecture plus code) with traps planted in the sample data:
+# Hard-tier code questions (HC01-HC22). Cross-layer (architecture plus code) with traps planted in the sample data:
 # same-named types in two or three apps, a production override of a setting, dead `[Obsolete]` code that looks like the
 # answer, a rule enforced in two layers, a constant reached through several hops, a stale README (the code wins).
 # Formats: location | apps | count | value (see tasks.yaml and tasks-code-medium.yaml for the shapes).
@@ -142,3 +142,134 @@
     What is the largest number of products that one catalog page can contain in a response to a mobile app?
   format: value
   expect: { value: "40", alt: ["40 products"] }
+
+# HC13-HC22: second batch. Every task starts from what Haya's data gives (an app by owner, tier, kind or lifecycle; the
+# app's types with their files) and then needs precise multi-step reading inside that app: a chain of calls with
+# arithmetic on the way, a boundary (`>` against `>=`), a first-match order, a set or count over a list with near misses.
+# No answer is in config: each sits in a C# type or method that the type graph lists.
+
+- id: HC13
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: SHP-23
+  tags: [architecture, arithmetic, boundary]
+  prompt: >-
+    The Shipping team's tier 1 API works out what a customer is asked to pay at the door for a parcel that crosses the
+    customs border. For a parcel to Great Britain with a declared value of exactly 500.00 EUR, how many euro cents is
+    that charge?
+  format: value
+  expect: { value: "3057", alt: ["3057 cents", "3,057"] }
+
+- id: HC14
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-53
+  tags: [architecture, boundary, count]
+  prompt: >-
+    The Billing system's experimental fraud model service keeps a catalogue of its input features, each with the schema
+    version that introduced it and, for some, the one that retired it. How many input features does schema version 3
+    score with?
+  format: count
+  expect: { count: 15 }
+
+- id: HC15
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: ORD-50
+  tags: [architecture, switch, boundary]
+  prompt: >-
+    The only experimental app of the Ordering system sends each returned parcel to an inspection lane. Which lane class
+    receives a fragile parcel that weighs 15 kg and is valued at exactly 600 euros?
+  format: location
+  expect: { file: ReturnsApi/InspectionRouting.cs, class: BulkLane, members: [Name] }
+
+- id: HC16
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: BIL-54
+  tags: [architecture, arithmetic, same-name]
+  prompt: >-
+    When the database of a Billing service goes away, the service retries its connection and only then reports itself
+    unhealthy. Which of the Billing system's apps of kind Service would wait more than two minutes in total, at worst,
+    before reporting themselves unhealthy?
+  format: apps
+  expect: { apps: [FraudModel, RefundService] }
+
+- id: HC17
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: WHS-27
+  tags: [architecture, arithmetic, integer-division]
+  prompt: >-
+    The Warehouse team's tier 1 API proposes a reorder quantity. A product sold 180 units in the demand window, has 40
+    units on hand and 60 on order, comes from an overseas supplier and is packed in 24s. How many units does the
+    calculation propose to order?
+  format: value
+  expect: { value: "168", alt: ["168 units"] }
+
+- id: HC18
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: CAT-68
+  tags: [architecture, count, default-value]
+  prompt: >-
+    The Catalog team's tier 2 worker maps product fields into the search index. How many of those fields are
+    searchable, stored, not used as a facet, and ranked with a boost of at least 2 (counting a field that has no boost
+    of its own at the default weight)?
+  format: count
+  expect: { count: 7 }
+
+- id: HC19
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: IDN-18
+  tags: [architecture, units, clamp]
+  prompt: >-
+    The Identity team's tier 1 API lets a customer repeat a sensitive action for a while after signing in without
+    typing the password again. For how many seconds can a customer on a trusted device change their email address this
+    way? Give the number of seconds.
+  format: value
+  expect: { value: "675", alt: ["675 seconds", "675s"] }
+
+- id: HC20
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: STF-20
+  tags: [architecture, units, chain]
+  prompt: >-
+    The Storefront team's tier 3 service publishes landing pages. In the worst case, for how many seconds after a page
+    was published can a visitor still be shown its previous version? Give the number of seconds.
+  format: value
+  expect: { value: "177", alt: ["177 seconds", "177s"] }
+
+- id: HC21
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: ANL-17
+  tags: [architecture, set-algebra, count]
+  prompt: >-
+    The only worker app of the Analytics system tags the events that make up the checkout funnel for the conversion
+    dashboard. How many distinct event names does the dashboard count?
+  format: count
+  expect: { count: 10 }
+
+- id: HC22
+  kind: code
+  tier: hard
+  target: evals/sample-data
+  fact: NTF-16
+  tags: [architecture, first-match, boundary]
+  prompt: >-
+    The Notifications team's tier 3 app decides what happens next to a text that failed to deliver. A text that failed
+    3 times because the carrier was unreachable, and is exactly 90 minutes old, goes to which step class?
+  format: location
+  expect: { file: SmsGateway/FailureLadder.cs, class: SwitchSender, members: [Handles] }

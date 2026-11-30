@@ -78,3 +78,4 @@ Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks
 | CAT-65 | On what date does the supplier feed stop accepting files? | 2027-03-31 | SupplierFeed/Sunset.cs:6 | SunsetPlan.SwitchOffOn |
 | CAT-66 | On what date do scheduled imports stop? | 2027-06-30 | ProductImporter/Sunset.cs:6 | SunsetPlan.SwitchOffOn |
 | CAT-67 | When does the reviews pilot end? | 2027-01-31 (an experiment end date, not a switch-off of a deprecated app: decoy for CAT-65 and CAT-66) | ReviewsApi/Experiment.cs:6 | ExperimentWindow.EndsOn |
+| CAT-68 | How many product index fields are searchable, stored, not facets and boosted at 2 or more? | 7 (fields without a boost use `RankingDefaults.FieldBoost` = 2; `Ranked(2)` alone returns 11 because it ignores stored and facet) | SearchIndexer/FieldMap.cs:16 | ProductFieldMap.Fields, IndexedField.EffectiveBoost |

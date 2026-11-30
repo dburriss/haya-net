@@ -33,13 +33,13 @@ Each system's `FACTS.md` ends with a "Hard-tier facts" section for the code-leve
 
 | System | Added | Ids |
 | --- | --- | --- |
-| Billing | 8 | `BIL-45` to `BIL-52` |
-| Catalog | 5 | `CAT-63` to `CAT-67` |
-| Identity | 2 | `IDN-16` to `IDN-17` |
-| Notifications | 2 | `NTF-14` to `NTF-15` |
-| Ordering | 3 | `ORD-47` to `ORD-49` |
-| Shipping | 2 | `SHP-21` to `SHP-22` |
-| Storefront | 2 | `STF-18` to `STF-19` |
-| Warehouse | 7 | `WHS-20` to `WHS-26` |
-| Analytics | 1 | `ANL-16` to `ANL-16` |
-| **Added** | **32** | |
+| Billing | 13 | `BIL-45` to `BIL-57` |
+| Catalog | 6 | `CAT-63` to `CAT-68` |
+| Identity | 3 | `IDN-16` to `IDN-18` |
+| Notifications | 3 | `NTF-14` to `NTF-16` |
+| Ordering | 4 | `ORD-47` to `ORD-50` |
+| Shipping | 3 | `SHP-21` to `SHP-23` |
+| Storefront | 3 | `STF-18` to `STF-20` |
+| Warehouse | 8 | `WHS-20` to `WHS-27` |
+| Analytics | 2 | `ANL-16` to `ANL-17` |
+| **Added** | **45** | |

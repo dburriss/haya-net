@@ -28,3 +28,4 @@ Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks
 | --- | --- | --- | --- | --- |
 | IDN-16 | How many profile fields can a customer edit themselves? | 6 (staff can edit 11) | ProfileApi/SelfService.cs:6 | EditableFields.ByCustomer |
 | IDN-17 | A tagline breaks both length limits: which check rejects it? | `TaglinePolicy` (limit 120), because `ProfileTaglineEditor.Save` runs it before the form check (limit 80) | ProfileApi/Tagline.cs:8 (Save at :23) | TaglinePolicy.Enforce, TaglineFormCheck.Validate |
+| IDN-18 | For how many seconds after sign-in can a customer on a trusted device change their email without the password? | 675: 5 min x 3 = 15 min, capped at 12 min, minus the 45 s transit allowance | AuthApi/ReauthWindow.cs:34 | ReauthWindow.For (via ActionGrace.Minutes, DeviceTrust.Multiplier, ReauthLimits) |

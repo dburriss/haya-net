@@ -27,3 +27,4 @@ Added for the code-level medium and hard tasks (`tasks-code-medium.yaml`, `tasks
 | id | question | answer | file:line | class.member |
 | --- | --- | --- | --- | --- |
 | ANL-16 | How many rows does one page of a report hold? | 100 | ReportingUi/ReportPaging.cs:6 | ReportPaging.PageSize |
+| ANL-17 | How many distinct event names does the conversion dashboard count in the checkout funnel? | 10: cart, checkout and the `_view` browse names, compared without case, minus the four excluded names | EventCollector/FunnelEvents.cs:21 | CheckoutFunnel.Counted (via FunnelSets) |
