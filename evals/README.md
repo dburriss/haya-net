@@ -18,7 +18,7 @@ Results of the tier baseline, what went wrong while building it, and the open it
 | --- | --- |
 | `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its planted facts (`FACTS.md` per system, including the "Hard-tier facts" sections). Not edited by the harness. See its README for the rules on adding to it. |
 | `tasks.yaml` | The **easy** tier, 41 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 26 `system` (ownership, impact, routing, `via` chains, 6 `blast` and 4 `blast-events` tasks, derived from `examples/org-explorer/describe/*`). Unchanged since the first runs so old results stay comparable. |
-| `tasks-arch-medium.yaml`, `tasks-arch-hard.yaml` | Architecture questions (M01-M08, H01-H12). Ground truth is the describe files; checked by `arch-check.ts`. |
+| `tasks-arch-medium.yaml`, `tasks-arch-hard.yaml` | Architecture questions (M01-M08, H01-H32). Ground truth is the describe files; checked by `arch-check.ts`. |
 | `tasks-code-medium.yaml`, `tasks-code-hard.yaml` | Code and cross-layer questions (MC01-MC08, HC01-HC22), with `kind: code`. Ground truth is the sample code; checked by `code-check.ts`. |
 | `blast-check.ts` | Independent computation of the blast radius from the describe files (no Haya code); `--validate` cross-checks every blast task with it. Run it directly to print both readings for every app. |
 | `arch-check.ts` | Recomputes the expected answer of every architecture task from `examples/org-explorer/describe/*` (no Haya code, one solver per task id). `--validate` exits 1 on any mismatch; no flag prints the computed answers; `--solve` prints every solver. |
@@ -27,6 +27,7 @@ Results of the tier baseline, what went wrong while building it, and the open it
 | `retrieval.ts` | Offline retrieval check, no agent and no cost: does `haya find` (lexical and hybrid cache) and `ferret` rank the target in the top 5? See "Offline retrieval check". |
 | `arms/<arm>/CLAUDE.md` | The memory file each arm gets. |
 | `run.ts` | The runner (Bun, no dependencies). |
+| `compare.ts` | Paired comparison of two arms (default `cli` vs `mcp`) from two `results.jsonl` files or run dirs: per model and tier, mean and median of accuracy, cost, turns, tokens, output tokens, tool calls, tool errors and duration with delta %, the share of runs with at most 2 haya calls, bootstrap 95% CIs (fixed seed, 2000 resamples over tasks) for the cost and turns delta, the 5 biggest movers each way, and the Go verdict. `bun evals/compare.ts <a> <b> [--a cli] [--b mcp] [--tier hard]`; `--selftest` checks it on synthetic rows. |
 | `results/<timestamp>/` | `results.jsonl`, `summary.md`, `raw/*.jsonl` (full stream per run), `_cache/`. Git-ignored. |
 
 ## Tasks and scoring
@@ -132,7 +133,7 @@ aim is roughly 30 to 80% per arm in the medium and hard tiers.
 | --- | --- | --- |
 | easy | 41, `tasks.yaml` | one lookup or one hop; names are greppable |
 | medium | 16 (8 architecture, 8 code) | two hops or several combined conditions; answer sets up to about 6; one decoy (a person versus an app, a same-named type, an experimental app, a deprecated one) |
-| hard, architecture | 12 | exhaustive or transitive answers (8 to 25 items); negation ("nothing depends on"); chokepoints; shortest and longest paths; counts over filtered sets; roll-ups across systems and teams |
+| hard, architecture | 32 | exhaustive or transitive answers (8 to 27 items); H23-H32 add wide filtered sets, owner x tier x lifecycle x system joins, set differences and intersections between apps or teams, counts with a stated "count once" convention, and team and system roll-ups (written before any MCP server existed); negation ("nothing depends on"); chokepoints; shortest and longest paths; counts over filtered sets; roll-ups across systems and teams |
 | hard, code | 22 | cross-layer (find the app by an architecture fact, then the value in its code); same-named types in two apps; a production setting overriding the base setting and the code default; dead `[Obsolete]` code that is the better name match; a stale README that disagrees with the code; a rule enforced in two layers; a constant reached through several hops; HC13-HC22 start from an architecture fact Haya answers and then need exact multi-step reading in the app it names (arithmetic and unit conversion along a call chain, `>` against `>=`, first-match order, integer division, set and count over a table with near misses) |
 
 ### Keeping the tasks consistent with the data
@@ -205,7 +206,7 @@ Each line of `results.jsonl` is one run. The scoring fields:
 - `preview_correct`, `preview_partial` (legacy and heuristic rows) and `preview_line` (legacy rows): a rough strict reading of the
   old prose answer. See "Rescoring old runs".
 
-The other fields are the cost, turns, duration, token counts, tool and Haya/codegraph call counts, `tools` (calls by tool name)
+The other fields are the cost, turns, duration, token counts, tool and Haya/codegraph call counts, `mcp_calls` (`mcp__haya__*` calls, mcp arm only), `tools` (calls by tool name)
 and `error`. Older rows may carry `rescored_heuristic: true`; `--rescore` drops it and sets `scoring` instead.
 
 ## Rescoring old runs
@@ -252,10 +253,18 @@ The command also prints the blast exact rate per arm before and after, the legac
 | `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
 | `cli` | baseline plus `.haya/cache` (built once by `haya cache build`) and a `haya` wrapper on PATH; `CLAUDE.md` describes `haya find`, `haya app|system|owner|type show|uses|used-by|impact|ls` and says names are accepted | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the explore CLI |
+| `mcp` | baseline plus `.haya/cache` (as `cli`), and the `haya mcp` server registered through `--mcp-config` (`<out>/_cache/mcp-haya.json`, command = the same wrapper as `cli`, args `mcp`, cwd = the work dir); `CLAUDE.md` describes the four tools `find`, `show`, `relations`, `impact` by intent, not syntax | Read, Grep, Glob plus `mcp__haya__find`, `mcp__haya__show`, `mcp__haya__relations`, `mcp__haya__impact`; **no Bash tool at all** | the same facts and data as `cli`, delivered as MCP tools instead of a CLI |
 | `codegraph` | baseline plus a prebuilt `.codegraph/` index and a `codegraph` wrapper on PATH; `CLAUDE.md` describes `codegraph explore\|query\|callers\|callees\|impact\|node` | baseline tools plus `Bash(codegraph *)` (other Bash is denied) | a general tree-sitter code graph (https://github.com/colbymchenry/codegraph) as the alternative to Haya's architecture index; it sees code only, not the annotations' meaning |
 | `static` | baseline plus `architecture/<system>.yaml` from `haya describe -d members -f yaml`; `CLAUDE.md` points at the folder | Read, Grep, Glob | the same facts as `cli`, delivered as files instead of a CLI |
 
-`bare` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,static,codegraph`. The `bare` arm's `CLAUDE.md` is identical to
+`bare`, `mcp` and `codegraph` are not in the default `--arms`; ask for them with `--arms bare,baseline,cli,mcp,static,codegraph`.
+
+**Bash confound (`cli` vs `mcp`).** `mcp` has no Bash tool and `cli` carries it (about 1.5K extra input tokens per turn for the tool
+definition), and the mcp tool schemas add their own overhead (target under about 1.2K tokens). Both are part of what is compared, but
+report cost with and without the difference: read the tool lists in the `init` message of a `raw/*.jsonl` transcript of each arm and
+subtract. Also check the first turn of an `mcp` raw transcript: if Claude Code defers the MCP tools behind a tool search, that adds a
+turn to every `mcp` run. `haya_calls` counts both Bash `haya ...` commands and `mcp__haya__*` tool calls; `mcp_calls` counts only the
+latter (absent on rows of other arms). The `bare` arm's `CLAUDE.md` is identical to
 baseline's. The old `cli-hybrid`, `cli-routed` and `cli-routed-sem` arms were removed with the `haya query` command and the Ferret search they depended on (their results stay under `results/` for reference only). `strip-haya.ts` also runs standalone on a directory, in place: `bun evals/strip-haya.ts <dir>`. It scans C#
 (balanced brackets, strings, comments) and removes only Haya attribute sections, keeping other attributes such as
 `[Obsolete]`, and tidies the blank lines so the code reads naturally.
@@ -284,7 +293,7 @@ Flags (as in `bun evals/run.ts --help`):
 
 - `--tasks <ids|all>`: comma separated task ids (default all).
 - `--tiers <list>`: `easy,medium,hard` (default all), applied on top of `--tasks`.
-- `--arms <list>`: `bare,baseline,cli,static,codegraph` (default `baseline,cli,static`).
+- `--arms <list>`: `bare,baseline,cli,mcp,static,codegraph` (default `baseline,cli,static`). `mcp` needs the same cache and wrapper as `cli`.
 - `--repeats <n>`: runs per task and arm (default 3).
 - `--model <id>`: default `claude-sonnet-5-5`.
 - `--out <dir>`: default `evals/results/<timestamp>/`.
@@ -324,7 +333,9 @@ The cache (`haya cache build`, about 40 s) and the `architecture/` files are bui
 
 ### The exact claude command
 
-Run with the work dir as cwd, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and for `cli` and `codegraph` `PATH=<out>/_cache/bin:$PATH`:
+Run with the work dir as cwd, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, and for `cli` and `codegraph` `PATH=<out>/_cache/bin:$PATH`. The `mcp` arm
+uses `--tools Read,Grep,Glob` (no Bash), the four `mcp__haya__*` names added to `--allowedTools`, and `--mcp-config <out>/_cache/mcp-haya.json`
+before `--strict-mcp-config`:
 
 ```bash
 claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet-5-5 \
@@ -349,7 +360,7 @@ claude -p "<prompt>" --output-format stream-json --verbose --model claude-sonnet
 
 ## Cost warning
 
-The full task set is 81 tasks (41 easy, 16 medium, 24 hard). One pass of 3 repeats over 3 arms is 729 agent sessions. Measured
+The full task set is 111 tasks (41 easy, 16 medium, 54 hard). One pass of 3 repeats over 3 arms is 999 agent sessions. Measured
 means from earlier runs: Haiku about $0.003 per session, Sonnet about $0.03 (a session reads 25-70k tokens, mostly cached), so
 roughly $1 for Haiku and $10 to $15 for Sonnet over the old easy set; the harder tiers cost more per session. `--max-budget` caps
 each session, not the whole run. Start with a smoke test (`--tasks S01,S04,S23,L02 --arms bare,baseline,cli --repeats 1
@@ -361,6 +372,10 @@ From the research doc: continue if the Haya arm (here `cli`) matches baseline co
 turns, or answers system questions the baseline gets wrong. `summary.md` computes this as: cli strict accuracy >= baseline, and
 mean tokens or mean turns at least 20% lower, or higher strict accuracy on system tasks. Treat it as indicative: with a few
 repeats the difference between arms is mostly noise.
+
+For `mcp` against `cli`, `compare.ts` applies the bar from the MCP plan: accuracy non-inferior (`mcp` right on at least `cli` minus one
+task, in every tier) and mean cost or mean turns at least 20% lower. It is paired per task, so run both arms on the same tasks, model and
+day.
 
 ## Known limitations
 

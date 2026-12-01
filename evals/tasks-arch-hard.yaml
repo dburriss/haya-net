@@ -295,3 +295,152 @@
     owns it.
   format: app-team
   expect: { app: StockDb, team: Warehouse team }
+
+
+- id: H23
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: wide-join
+  prompt: >-
+    Which apps are in production, are neither data stores (kind Database, which includes caches and object stores) nor
+    message topics (kind Queue), and have no app that is not in production (lifecycle experimental or deprecated) anywhere
+    among everything they depend on, directly or through other apps at any depth? An app with no dependencies qualifies.
+    An app depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from it. People,
+    external vendors and third-party systems are not apps. The apps are the 50 that have an entry of their own in the
+    data; collaborators that are only named by an app, such as TaxEngine and LegacyErp, are not apps.
+  format: apps
+  expect: { apps: [AuthApi, BasketApi, CarrierGateway, CatalogApi, ContentCms, EmailGateway, EventCollector, ImageService, InvoiceWorker, LedgerService, OrderReadModel, OrderService, OrderTracking, PaymentGateway, PaymentsApi, PickingApp, PricingRules, PricingService, ProfileApi, RefundService, ReportingUi, SearchApi, SearchIndexer, ShipmentApi, SmsGateway, StockLevels, StockReservation] }
+
+- id: H24
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: set-difference
+  prompt: >-
+    WebShop and MobileBff both depend on many apps, directly or through other apps at any depth. Which apps does exactly
+    one of the two depend on (so not the apps both of them depend on, and not apps neither depends on)? Do not list
+    WebShop or MobileBff themselves. An app depends on another if it calls it, reads from it, writes to it, or publishes
+    to or consumes from it. People, external vendors and third-party systems are not apps. The apps are the 50 that have
+    an entry of their own in the data; collaborators that are only named by an app, such as TaxEngine and LegacyErp, are
+    not apps.
+  format: apps
+  expect: { apps: [BasketApi, BasketCache, CarrierGateway, CatalogEvents, OrderTracking, SearchApi, SearchIndexer, ShipmentDb] }
+
+- id: H25
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: distinct-count
+  prompt: >-
+    How many distinct apps are depended on directly by at least one app of a different system, not counting message topics
+    (kind Queue)? An app counts once however many apps of other systems link to it and however many links each has. An app
+    depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from it. People, external
+    vendors and third-party systems are not apps. The apps are the 50 that have an entry of their own in the data;
+    collaborators that are only named by an app, such as TaxEngine and LegacyErp, are not apps.
+  format: count
+  expect: { count: 14 }
+
+- id: H26
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: wide-join
+  prompt: >-
+    Some teams own at least one app that is not in production (lifecycle experimental or deprecated). Which apps owned by
+    those teams are themselves in production, in tier 1 or tier 2, and neither data stores (kind Database, which includes
+    caches and object stores) nor message topics (kind Queue)? People, external vendors and third-party systems are not
+    apps. The apps are the 50 that have an entry of their own in the data; collaborators that are only named by an app,
+    such as TaxEngine and LegacyErp, are not apps.
+  format: apps
+  expect: { apps: [BasketApi, CatalogApi, CheckoutApi, FraudCheck, LedgerService, OrderReadModel, OrderService, PaymentGateway, PaymentsApi, PricingRules, PricingService, RefundService, SearchApi, SearchIndexer] }
+
+- id: H27
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: system-rollup
+  prompt: >-
+    Count the ordered pairs of different systems (X, Y) such that at least one app of system X depends on at least one app
+    of system Y, directly or through other apps at any depth. A pair counts once however many apps or routes connect the
+    two systems, and (X, Y) and (Y, X) are different pairs. An app depends on another if it calls it, reads from it,
+    writes to it, or publishes to or consumes from it. People, external vendors and third-party systems are not apps. The
+    apps are the 50 that have an entry of their own in the data; collaborators that are only named by an app, such as
+    TaxEngine and LegacyErp, are not apps.
+  format: count
+  expect: { count: 17 }
+
+- id: H28
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: self-contained
+  prompt: >-
+    Which apps are in production, are not data stores (kind Database, which includes caches and object stores), and are
+    owned by the same team as every app they depend on, directly or through other apps at any depth? An app with no
+    dependencies qualifies. An app depends on another if it calls it, reads from it, writes to it, or publishes to or
+    consumes from it. People, external vendors and third-party systems are not apps. The apps are the 50 that have an
+    entry of their own in the data; collaborators that are only named by an app, such as TaxEngine and LegacyErp, are not
+    apps.
+  format: apps
+  expect: { apps: [AuthApi, CarrierGateway, CatalogEvents, ContentCms, EmailGateway, FraudCheck, ImageService, LedgerService, OrderEvents, OrderReadModel, OrderTracking, PaymentGateway, PaymentsApi, PricingRules, PricingService, ProfileApi, RefundService, ReportingUi, SearchApi, SearchIndexer, SmsGateway, StockLevels, StockReservation] }
+
+- id: H29
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: team-set-difference
+  prompt: >-
+    Consider the apps owned by the Storefront team and the apps owned by the Billing team. Which apps depended on,
+    directly or through other apps at any depth, by at least one Storefront team app and by no Billing team app, and are
+    owned by neither the Storefront team nor the Billing team? An app depends on another if it calls it, reads from it,
+    writes to it, or publishes to or consumes from it. People, external vendors and third-party systems are not apps. The
+    apps are the 50 that have an entry of their own in the data; collaborators that are only named by an app, such as
+    TaxEngine and LegacyErp, are not apps.
+  format: apps
+  expect: { apps: [AuthApi, BasketApi, BasketCache, CarrierGateway, CatalogApi, CatalogDb, CatalogEvents, CheckoutApi, OrderService, OrderTracking, OrdersDb, PricingRules, PricingService, SearchApi, SearchIndexer, ShipmentDb, StockDb, StockLevels, StockReservation, UserDb] }
+
+- id: H30
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: team-rollup
+  prompt: >-
+    For each team, count the distinct apps owned by other teams, in production and in tier 1 or tier 2, that depend on at
+    least one of that team's apps, directly or through other apps at any depth. An app counts once for a team however many
+    of that team's apps it depends on. Which team has the highest count? An app depends on another if it calls it, reads
+    from it, writes to it, or publishes to or consumes from it. People, external vendors and third-party systems are not
+    apps. The apps are the 50 that have an entry of their own in the data; collaborators that are only named by an app,
+    such as TaxEngine and LegacyErp, are not apps. Answer with the team name only.
+  format: value
+  expect: { value: Warehouse, alt: [Warehouse team] }
+
+- id: H31
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: set-intersection
+  prompt: >-
+    Which apps in production and tier 1, that are not data stores (kind Database, which includes caches and object
+    stores), are depended on, directly or through other apps at any depth, by both WebShop and MobileBff, but are not
+    depended on in that way by PickingApp? An app depends on another if it calls it, reads from it, writes to it, or
+    publishes to or consumes from it. People, external vendors and third-party systems are not apps. The apps are the 50
+    that have an entry of their own in the data; collaborators that are only named by an app, such as TaxEngine and
+    LegacyErp, are not apps.
+  format: apps
+  expect: { apps: [AuthApi, CatalogApi, CheckoutApi, LedgerService, OrderService, PaymentGateway, PaymentsApi, PricingService, StockReservation] }
+
+- id: H32
+  kind: system
+  target: evals/sample-data
+  tier: hard
+  subtype: internal-only
+  prompt: >-
+    Which apps, other than data stores (kind Database, which includes caches and object stores) and message topics (kind
+    Queue), are not depended on by any app of a different system, neither directly nor through other apps at any depth?
+    Apps that nothing depends on qualify. An app depends on another if it calls it, reads from it, writes to it, or
+    publishes to or consumes from it. People, external vendors and third-party systems are not apps. The apps are the 50
+    that have an entry of their own in the data; collaborators that are only named by an app, such as TaxEngine and
+    LegacyErp, are not apps.
+  format: apps
+  expect: { apps: [ContentCms, EventCollector, ImageService, InvoiceWorker, MobileBff, OrderReadModel, PickingApp, ProductImporter, ProfileApi, ReportingUi, ReturnsApi, ReviewsApi, SmsGateway, SupplierFeed, WebShop] }

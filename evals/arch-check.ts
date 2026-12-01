@@ -167,6 +167,36 @@ const solvers: Record<string, () => Answer> = {
     if (r[0][1] === r[1][1]) throw new Error("tie");
     return { app: r[0][0], team: A(r[0][0]).owner };
   },
+  // ---- hard, wide answers, joins, set differences and conventions (H23-H32)
+  // production apps that are neither Database nor Queue and have no non-production app anywhere in their transitive dependencies
+  H23: () => ({ apps: names.filter((n) => A(n).lifecycle === "production" && !["Database", "Queue"].includes(A(n).kind) && ![...closure(n, out)].some((d) => A(d).lifecycle !== "production")) }),
+  // apps (not WebShop or MobileBff) that exactly one of WebShop and MobileBff depends on, directly or transitively
+  H24: () => { const w = closure("WebShop", out), m = closure("MobileBff", out); return { apps: sorted([...w, ...m].filter((x) => w.has(x) !== m.has(x) && x !== "WebShop" && x !== "MobileBff")) }; },
+  // number of distinct apps, not of kind Queue, that at least one app of another system depends on directly
+  H25: () => ({ count: names.filter((n) => A(n).kind !== "Queue" && inn(n).some((x) => A(x).system !== A(n).system)).length }),
+  // tier 1 or 2 production apps, not Database or Queue, owned by a team that owns at least one non-production app
+  H26: () => { const t = new Set(names.filter((n) => A(n).lifecycle !== "production").map((n) => A(n).owner)); return { apps: names.filter((n) => t.has(A(n).owner) && A(n).lifecycle === "production" && ["1", "2"].includes(A(n).tier) && !["Database", "Queue"].includes(A(n).kind)) }; },
+  // number of ordered pairs of different systems (X, Y) where some app of X depends on some app of Y, directly or transitively
+  H27: () => ({ count: new Set(names.flatMap((n) => [...closure(n, out)].filter((d) => A(d).system !== A(n).system).map((d) => `${A(n).system}>${A(d).system}`))).size }),
+  // production apps, not Database, whose whole transitive dependency set is owned by their own team (apps with no dependencies qualify)
+  H28: () => ({ apps: names.filter((n) => A(n).lifecycle === "production" && A(n).kind !== "Database" && [...closure(n, out)].every((d) => A(d).owner === A(n).owner)) }),
+  // apps owned by neither Storefront nor Billing team that apps of the Storefront team depend on (directly or transitively) and no app of the Billing team does
+  H29: () => {
+    const reach = (t: string) => new Set(names.filter((n) => A(n).owner === t).flatMap((n) => [...closure(n, out)]));
+    const s = reach("Storefront team"), b = reach("Billing team");
+    return { apps: sorted([...s].filter((x) => !b.has(x) && A(x).owner !== "Storefront team" && A(x).owner !== "Billing team")) };
+  },
+  // team with most distinct production tier 1 or 2 apps of other teams that depend on its apps, directly or transitively (unique)
+  H30: () => {
+    const teams = [...new Set(names.map((n) => A(n).owner))];
+    const r = teams.map((t) => [t, new Set(names.filter((n) => A(n).owner === t).flatMap((n) => [...closure(n, inn)].filter((x) => A(x).owner !== t && A(x).lifecycle === "production" && ["1", "2"].includes(A(x).tier)))).size] as const).sort((x, y) => y[1] - x[1]);
+    if (r[0][1] === r[1][1]) throw new Error("tie");
+    return { value: r[0][0] };
+  },
+  // production tier 1 apps, not Database, that both WebShop and MobileBff depend on (directly or transitively) and PickingApp does not
+  H31: () => { const w = closure("WebShop", out), m = closure("MobileBff", out), p = closure("PickingApp", out); return { apps: names.filter((n) => w.has(n) && m.has(n) && !p.has(n) && A(n).lifecycle === "production" && A(n).tier === "1" && A(n).kind !== "Database") }; },
+  // apps, not Database or Queue, that no app of another system depends on, directly or through other apps
+  H32: () => ({ apps: names.filter((n) => !["Database", "Queue"].includes(A(n).kind) && ![...closure(n, inn)].some((x) => A(x).system !== A(n).system)) }),
 };
 
 function chokepoints(a: string, b: string): string[] {

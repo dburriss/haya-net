@@ -30,7 +30,7 @@ if (args.help) {
   console.log(`bun evals/run.ts [flags]
   --tasks <ids|all>        comma separated task ids (default all)
   --tiers <list>           easy,medium,hard (default all): keep only tasks of these tiers (applies on top of --tasks)
-  --arms <list>            bare,baseline,cli,static,codegraph (default baseline,cli,static)
+  --arms <list>            bare,baseline,cli,mcp,static,codegraph (default baseline,cli,static)
   --repeats <n>            runs per task and arm (default 3)
   --model <id>             default claude-sonnet-5-5
   --out <dir>              default evals/results/<timestamp>/
@@ -51,7 +51,7 @@ if (args.help) {
   process.exit(0);
 }
 const ARMS = String(args.arms ?? "baseline,cli,static").split(",").map((s) => s.trim()).filter(Boolean);
-for (const a of ARMS) if (!["bare", "baseline", "cli", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
+for (const a of ARMS) if (!["bare", "baseline", "cli", "mcp", "static", "codegraph"].includes(a)) throw new Error(`Unknown arm ${a}`);
 const REPEATS = Number(args.repeats ?? 3);
 const MODEL = String(args.model ?? "claude-sonnet-5-5");
 const MAX_BUDGET = args["max-budget"] === undefined ? "1" : String(args["max-budget"]);
@@ -466,6 +466,14 @@ function ensureWrapper() {
   writeFileSync(p, `#!/bin/sh\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
   chmodSync(p, 0o755);
 }
+// The mcp arm: one server config per session, in the cache dir. The server runs with the work dir as cwd (claude's cwd), so
+// `haya mcp` finds .haya/cache there, exactly like the cli arm. It reuses the cli wrapper (so ensureWrapper runs first).
+const MCP_CONFIG = join(CACHE, "mcp-haya.json");
+const MCP_TOOLS = ["find", "show", "relations", "impact"].map((t) => `mcp__haya__${t}`);
+function ensureMcpConfig() {
+  mkdirSync(CACHE, { recursive: true });
+  writeFileSync(MCP_CONFIG, JSON.stringify({ mcpServers: { haya: { command: join(BIN, "haya"), args: ["mcp"] } } }, null, 2) + "\n");
+}
 // The semantic model is downloaded once while the hybrid index is built (default per-user cache, outside the repo); runs
 // are offline so they can never hit the network.
 function ensureHybridWrapper() {
@@ -536,7 +544,7 @@ function prepareWorkDir(arm: string): string {
   cpSync(SAMPLE, dir, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
-  if (arm === "cli" || arm === "cli-routed" || arm === "cli-routed-sem") cpSync(INDEX_DIR, join(dir, ".haya", "cache"), { recursive: true });
+  if (arm === "cli" || arm === "mcp" || arm === "cli-routed" || arm === "cli-routed-sem") cpSync(INDEX_DIR, join(dir, ".haya", "cache"), { recursive: true });
     if (arm === "codegraph") cpSync(CG_INDEX, join(dir, ".codegraph"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
   if (arm === "cli-routed-sem") {
@@ -559,6 +567,7 @@ function claudeArgv(task: Task, arm: string): string[] {
   const allowed = ["Read", "Grep", "Glob"];
   if (arm === "cli" || arm === "cli-hybrid" || arm === "cli-routed" || arm === "cli-routed-sem") { tools.push("Bash"); allowed.push("Bash(haya *)"); }
   if (arm === "cli-routed-sem") allowed.push("Bash(ferret *)");
+  if (arm === "mcp") allowed.push(...MCP_TOOLS); // no Bash tool: the server is the only way to Haya's data
   if (arm === "codegraph") { tools.push("Bash"); allowed.push("Bash(codegraph *)"); }
   // dontAsk still auto-approves read-only shell commands (cat, sed, ls, ...), which would give the Bash arms extra file
   // access. Deny them in every arm so the only file access is Read/Grep/Glob plus the arm's own CLI.
@@ -572,6 +581,7 @@ function claudeArgv(task: Task, arm: string): string[] {
     "--disallowedTools", denied.join(","),
     "--permission-mode", "dontAsk",
     "--setting-sources", "project",
+    ...(arm === "mcp" ? ["--mcp-config", MCP_CONFIG] : []),
     "--strict-mcp-config",
     "--disable-slash-commands",
     "--no-session-persistence",
@@ -592,10 +602,23 @@ type Row = {
   task: string; kind: string; tier?: string; arm: string; repeat: number; model: string; correct: boolean; partial: number | null; format_ok: boolean; correct_containment: boolean | null; scoring: "strict" | "legacy" | "heuristic"; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
-  tool_calls: number; tool_errors: number; haya_calls: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
+  tool_calls: number; tool_errors: number; haya_calls: number; mcp_calls?: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
   jaccard?: number | null; // rows from before `partial`
   preview_correct?: boolean; preview_partial?: number; preview_line?: string | null; // legacy and heuristic rows: rough strict reading of the old prose answer
 };
+
+// Counts one tool_use block: totals, per-tool, and the Haya calls (a Bash `haya ...` command, or an mcp__haya__* tool, which
+// also counts as an mcp call). Takes only Row's counters so --selftest can drive it.
+type Counters = Pick<Row, "tool_calls" | "tools" | "haya_calls" | "mcp_calls" | "ferret_calls" | "codegraph_calls">;
+function countToolUse(c: Counters, b: { name: string; input?: any }) {
+  c.tool_calls++;
+  c.tools[b.name] = (c.tools[b.name] ?? 0) + 1;
+  const cmd = String(b.input?.command ?? "");
+  if (b.name === "Bash" && /(^|[\s;&|(])haya\s/.test(cmd)) c.haya_calls++;
+  if (b.name.startsWith("mcp__haya__")) { c.haya_calls++; c.mcp_calls = (c.mcp_calls ?? 0) + 1; }
+  if (b.name === "Bash" && /(^|[\s;&|(])ferret\s/.test(cmd)) c.ferret_calls = (c.ferret_calls ?? 0) + 1;
+  if (b.name === "Bash" && /(^|[\s;&|(])codegraph\s/.test(cmd)) c.codegraph_calls = (c.codegraph_calls ?? 0) + 1;
+}
 
 async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const work = prepareWorkDir(arm);
@@ -603,7 +626,7 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
   const base: Row = {
     task: task.id, kind: task.kind, tier: task.tier, arm, repeat, model: MODEL, correct: false, partial: null, format_ok: false, correct_containment: null, scoring: "strict", answer: "", is_error: true,
     cost_usd: null, turns: null, duration_ms: null, input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0,
-    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, codegraph_calls: 0, ferret_calls: 0, tools: {},
+    cache_read_tokens: 0, total_tokens: 0, tool_calls: 0, tool_errors: 0, haya_calls: 0, mcp_calls: 0, codegraph_calls: 0, ferret_calls: 0, tools: {},
   };
   try {
     const proc = Bun.spawn(argv, { cwd: work, env: claudeEnv(arm, FERRET_CACHES.get(work)), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
@@ -622,12 +645,8 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
       if (m.type === "assistant") {
         for (const b of m.message?.content ?? []) {
           if (b.type !== "tool_use") continue;
-          base.tool_calls++;
-          base.tools[b.name] = (base.tools[b.name] ?? 0) + 1;
           toolNames.set(b.id, b.name);
-          if (b.name === "Bash" && /(^|[\s;&|(])haya\s/.test(String(b.input?.command ?? ""))) base.haya_calls++;
-          if (b.name === "Bash" && /(^|[\s;&|(])ferret\s/.test(String(b.input?.command ?? ""))) base.ferret_calls = (base.ferret_calls ?? 0) + 1;
-          if (b.name === "Bash" && /(^|[\s;&|(])codegraph\s/.test(String(b.input?.command ?? ""))) base.codegraph_calls = (base.codegraph_calls ?? 0) + 1;
+          countToolUse(base, b);
         }
       } else if (m.type === "user") {
         for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
@@ -727,14 +746,15 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
     tools: mean(rs.map((r) => r.tool_calls)),
     errs: mean(rs.map((r) => r.tool_errors)),
     haya: mean(rs.map((r) => r.haya_calls)),
+    mcp: mean(rs.map((r) => r.mcp_calls ?? 0)),
     cg: mean(rs.map((r) => r.codegraph_calls ?? 0)),
     fe: mean(rs.map((r) => r.ferret_calls ?? 0)),
     secs: mean(rs.filter((r) => r.duration_ms != null).map((r) => r.duration_ms! / 1000)),
   });
   const showFerret = rows.some((r) => r.arm === "cli-routed-sem" || (r.ferret_calls ?? 0) > 0);
   lines.push("## Per arm and task kind", "",
-    "| arm | kind | runs | accuracy (strict) | containment | format failures | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean codegraph calls |" + (showFerret ? " mean ferret calls |" : "") + " mean secs |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |" + (showFerret ? " ---: |" : "") + " ---: |");
+    "| arm | kind | runs | accuracy (strict) | containment | format failures | mean cost (USD) | mean tokens (all) | mean output tokens | mean turns | mean tool calls | mean tool errors | mean haya calls | mean mcp calls | mean codegraph calls |" + (showFerret ? " mean ferret calls |" : "") + " mean secs |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |" + (showFerret ? " ---: |" : "") + " ---: |");
   const table: Record<string, ReturnType<typeof stats>> = {};
   const kindsHere = [...["localization", "system"], ...new Set(rows.map((r) => r.kind).filter((k) => k !== "localization" && k !== "system"))];
   for (const arm of arms) for (const kind of [...kindsHere, "all"]) {
@@ -742,7 +762,7 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
     if (!rs.length) continue;
     const s = stats(rs);
     table[`${arm}/${kind}`] = s;
-    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${pct(s.cont)} | ${s.formatFail} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.cg, 1)} |${showFerret ? ` ${f(s.fe, 1)} |` : ""} ${f(s.secs, 1)} |`);
+    lines.push(`| ${arm} | ${kind} | ${s.n} | ${pct(s.acc)} | ${pct(s.cont)} | ${s.formatFail} | ${f(s.cost, 4)} | ${f(s.tokens, 0)} | ${f(s.out, 0)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.errs, 1)} | ${f(s.haya, 1)} | ${f(s.mcp, 1)} | ${f(s.cg, 1)} |${showFerret ? ` ${f(s.fe, 1)} |` : ""} ${f(s.secs, 1)} |`);
   }
   if (tiers.length) {
     lines.push("", "## Per arm and tier", "",
@@ -1165,6 +1185,26 @@ function selftest(): number {
   pv("S13", "start omitted", "Chain: CheckoutHandler > IPaymentPort > PaymentsApiClient", true);
   pv("S13", "wrong order", "CheckoutApi -> IPaymentPort -> CheckoutHandler -> PaymentsApiClient", false);
   pv("S11", "app-external", "SmsGateway sends the messages and hands them to Twilio.", true);
+  // tool-call counting: a hand-written stream-json fragment through the same counter runOne uses
+  {
+    const stream = [
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "mcp__haya__find", input: { terms: "billing" } }, { type: "text", text: "x" }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "2", name: "mcp__haya__impact", input: { name: "OrderService" } }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "3", name: "Read", input: { file_path: "a.cs" } }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "4", name: "Bash", input: { command: "haya app show X" } }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "5", name: "mcp__other__find", input: {} }] } },
+    ].map((m) => JSON.stringify(m)).join("\n");
+    const c: Counters = { tool_calls: 0, tools: {}, haya_calls: 0 };
+    for (const line of stream.split("\n")) for (const b of JSON.parse(line).message.content) if (b.type === "tool_use") countToolUse(c, b);
+    const ck = (name: string, ok: boolean) => { n++; if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} counters ${name}: ${JSON.stringify(c)}`); };
+    ck("tool_calls", c.tool_calls === 5);
+    ck("mcp_calls counts only mcp__haya__*", c.mcp_calls === 2);
+    ck("haya_calls = mcp + Bash haya", c.haya_calls === 3);
+    ck("per-tool names", c.tools["mcp__haya__find"] === 1 && c.tools["Read"] === 1);
+    const d: Counters = { tool_calls: 0, tools: {}, haya_calls: 0 };
+    countToolUse(d, { name: "Read", input: {} });
+    ck("cli-style row has no mcp_calls", d.mcp_calls === undefined && d.haya_calls === 0);
+  }
   console.log(failed ? `${failed} of ${n} case(s) FAILED` : `all ${n} cases ok`);
   return failed ? 1 : 0;
 }
@@ -1323,7 +1363,7 @@ function rescore(dir: string): number {
   const esc = (s: string) => s.replaceAll("\\", "\\\\").replaceAll("\t", "\\t").replaceAll("\r", "").replaceAll("\n", "\\n");
   writeFileSync(join(out, "flips.tsv"), ["task\tformat\tarm\trepeat\told_correct\tpreview_correct\tpreview_partial\tanswer_tail",
     ...flips.map(({ r, oldCorrect }) => [r.task, byId.get(r.task)!.format, r.arm, r.repeat, oldCorrect, r.preview_correct, (r.preview_partial ?? 0).toFixed(2), esc(r.answer.slice(-300))].join("\t"))].join("\n") + "\n");
-  const arms = ["bare", "baseline", "cli", "cli-hybrid", "cli-routed", "cli-routed-sem", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
+  const arms = ["bare", "baseline", "cli", "mcp", "cli-hybrid", "cli-routed", "cli-routed-sem", "static", "codegraph"].filter((a) => rows.some((r) => r.arm === a));
   const kinds = { strict: 0, heuristic: 0, legacy: 0 } as Record<string, number>;
   for (const r of rows) kinds[r.scoring]++;
   const ctx: Ctx = {
@@ -1356,6 +1396,11 @@ async function main() {
   console.log(`# ${TASKS.length} task(s) x ${ARMS.length} arm(s) x ${REPEATS} repeat(s) = ${TASKS.length * ARMS.length * REPEATS} runs, model ${MODEL}`);
   console.log(`# out ${OUT}`);
   if (DRY) {
+    if (ARMS.includes("mcp") && !ARMS.includes("cli")) {
+      console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
+      console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "cache", "build", "--cache", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
+    }
+    if (ARMS.includes("mcp")) console.log(`# once: ${MCP_CONFIG} = ${JSON.stringify({ mcpServers: { haya: { command: join(BIN, "haya"), args: ["mcp"] } } })}`);
     if (ARMS.includes("cli")) {
       console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "cache", "build", "--cache", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
@@ -1382,13 +1427,14 @@ async function main() {
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" || arm === "cli-routed" ? "; .haya/cache from the cached build; PATH has the haya wrapper" : arm === "cli-routed-sem" ? "; .haya/cache from the cached build; PATH has the haya wrapper; ferret index prebuilt in a per-run FERRET_CACHE_DIR (FERRET_MODEL_DIR, FERRET_OFFLINE=1)" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" || arm === "cli-routed" ? "; .haya/cache from the cached build; PATH has the haya wrapper" : arm === "mcp" ? "; .haya/cache from the cached build; no Bash tool; `haya mcp` server (cwd = work dir) from --mcp-config" : arm === "cli-routed-sem" ? "; .haya/cache from the cached build; PATH has the haya wrapper; ferret index prebuilt in a per-run FERRET_CACHE_DIR (FERRET_MODEL_DIR, FERRET_OFFLINE=1)" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
       console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" || arm === "cli-routed" ? ` PATH=${BIN}:$PATH` : arm === "cli-routed-sem" ? ` PATH=${BIN}:$PATH FERRET_CACHE_DIR=<ferret cache> FERRET_MODEL_DIR=${FERRET_MODEL_DIR} FERRET_OFFLINE=1` : arm === "cli-hybrid" ? ` PATH=${BIN_HYBRID}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;
   }
   mkdirSync(OUT, { recursive: true });
-  if (ARMS.includes("cli") || ARMS.includes("cli-routed") || ARMS.includes("cli-routed-sem")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("cli") || ARMS.includes("mcp") || ARMS.includes("cli-routed") || ARMS.includes("cli-routed-sem")) { ensureWrapper(); ensureIndex(); }
+  if (ARMS.includes("mcp")) ensureMcpConfig();
   if (ARMS.includes("cli-routed-sem")) ensureFerret();
   if (ARMS.includes("cli-hybrid")) { ensureHybridWrapper(); ensureIndex(true); }
   if (ARMS.includes("codegraph")) { ensureCodegraphWrapper(); ensureCodegraph(); }
