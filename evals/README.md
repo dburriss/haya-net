@@ -8,6 +8,10 @@ optional comparison arms. The point of the tiers is to see *where* each arm brea
 server, new search) can be shown to help or hurt. Background: `research/agent-code-context.md` (Evaluation),
 `research/agent-tool-use-and-cli-vs-mcp.md`, ADR023 and ADR024.
 
+Results of the tier baseline, what went wrong while building it, and the open items are in
+[`research/eval-tiers-results.md`](../research/eval-tiers-results.md). The corrected result files are archived in
+`results-archive/` (`results.jsonl` per run; `results/` itself is git-ignored).
+
 ## Layout
 
 | Path | What |
