@@ -259,8 +259,11 @@ module Resolve =
                 | Ambiguous xs -> Some (n, xs)
                 | NotFound _ -> None)
         let hits =
+            // an exact name beats prefix matches in other kinds; when several kinds match exactly (an app and its main
+            // type often share a name) the first kind in `nouns` order wins, and `entity` reaches the others
             match hits |> List.filter (fun (_, refs) -> refs |> List.exists (hasExactName input)) with
-            | [ one ] when hits.Length > 1 -> [ one ]
+            | [] -> hits
+            | exact when hits.Length > 1 -> [ List.head exact ]
             | _ -> hits
         match hits with
         | [] ->

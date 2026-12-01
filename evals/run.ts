@@ -541,7 +541,7 @@ function ensureFerret() {
 
 function prepareWorkDir(arm: string): string {
   const dir = mkdtempSync(join(tmpdir(), `haya-eval-${arm}-`));
-  cpSync(SAMPLE, dir, { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
+  cpSync(SAMPLE, dir, { recursive: true, preserveTimestamps: true, filter: (src) => !EXCLUDE.has(basename(src)) });
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
   if (arm === "cli" || arm === "mcp" || arm === "cli-routed" || arm === "cli-routed-sem") cpSync(INDEX_DIR, join(dir, ".haya", "cache"), { recursive: true });

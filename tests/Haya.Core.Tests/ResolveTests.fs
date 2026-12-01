@@ -189,6 +189,17 @@ let ``resolveAny reads an exact name in one kind over a prefix match in another`
     Assert.Equal("Billing", r.Name)
 
 [<Fact>]
+let ``resolveAny takes the app when an app and its main type share an exact name`` () =
+    let node : Index.TypeGraph =
+        { App = "Dispatch"
+          Nodes = [ { Key = "Dispatch::global::Shop.Dispatch"; Name = "Dispatch"; Source = "Dispatch.cs"; Abstract = false; Line = 1 } ]
+          Edges = [] }
+    let both = Index.ofGraph (Graph.ofApps Detail.Members apps) (node :: typeGraphs)
+    Assert.Equal("app", (found (Resolve.resolveAny both "Dispatch")).Kind)
+    // the type is still reachable by naming the kind
+    Assert.Equal("type", (found (Resolve.resolve both Resolve.Noun.Type "Dispatch")).Kind)
+
+[<Fact>]
 let ``resolveAny lists a name found in several kinds`` () =
     match any "payments" with
     | Resolve.Ambiguous refs ->
