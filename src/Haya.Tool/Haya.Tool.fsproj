@@ -39,6 +39,7 @@
         <Compile Include="Completions.fs" />
         <Compile Include="Cli.fs" />
         <Compile Include="Commands/Query.fs" />
+        <Compile Include="Commands/Mcp.fs" />
         <Compile Include="Program.fs"/>
     </ItemGroup>
 
@@ -50,6 +51,8 @@
 
     <ItemGroup>
       <PackageReference Include="Ferret" Version="0.4.0" />
+      <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+      <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
     </ItemGroup>
 
 </Project>

@@ -27,28 +27,28 @@ let private request (args: string list) : QueryCommand.Request =
         | Some ("find", sub) -> QueryCommand.mapRequest None "find" sub |> Result.defaultWith failwith
         | _ -> failwith "not an explore command"
 
-let private run (format: QueryCommand.Format) (args: string list) =
+let private run (format: QueryAnswer.Format) (args: string list) =
     let req = request args
-    QueryCommand.answer index.Value "HEADER" (fun _ -> None) format req
+    QueryAnswer.answer index.Value "HEADER" (fun _ -> None) format req.Ask
 
 // ---------------------------------------------------------------- exit codes
 
 [<Fact>]
 let ``a found name answers with exit 0 and only the answer on stdout`` () =
-    let a = run QueryCommand.Text [ "app"; "show"; "PaymentsApi" ]
+    let a = run QueryAnswer.Text [ "app"; "show"; "PaymentsApi" ]
     Assert.Equal(0, a.Code)
     Assert.Contains("PaymentsApi", a.Out)
     Assert.Equal("", a.Err)
 
 [<Fact>]
 let ``find with no results is still exit 0`` () =
-    let a = run QueryCommand.Text [ "find"; "zzzzqqq" ]
+    let a = run QueryAnswer.Text [ "find"; "zzzzqqq" ]
     Assert.Equal(0, a.Code)
     Assert.Equal("", a.Err)
 
 [<Fact>]
 let ``a name that does not resolve is exit 2 with suggestions on stderr`` () =
-    let a = run QueryCommand.Text [ "app"; "show"; "Paymnts" ]
+    let a = run QueryAnswer.Text [ "app"; "show"; "Paymnts" ]
     Assert.Equal(2, a.Code)
     Assert.Equal("", a.Out)
     Assert.Contains("No app 'Paymnts'", a.Err)
@@ -56,7 +56,7 @@ let ``a name that does not resolve is exit 2 with suggestions on stderr`` () =
 
 [<Fact>]
 let ``an ambiguous name is exit 2 listing the qualified forms`` () =
-    let a = run QueryCommand.Text [ "app"; "uses"; "Gateway" ]
+    let a = run QueryAnswer.Text [ "app"; "uses"; "Gateway" ]
     Assert.Equal(2, a.Code)
     Assert.Contains("Ambiguous", a.Err)
     Assert.Contains("Billing/Gateway", a.Err)
@@ -66,26 +66,26 @@ let ``an ambiguous name is exit 2 listing the qualified forms`` () =
 let ``every verb that takes a name exits 2 on a miss`` () =
     for args in [ [ "app"; "show"; "Nope" ]; [ "app"; "uses"; "Nope" ]; [ "app"; "used-by"; "Nope" ]; [ "app"; "impact"; "Nope" ]
                   [ "system"; "show"; "Nope" ]; [ "owner"; "show"; "Nope" ]; [ "type"; "show"; "Nope" ] ] do
-        Assert.Equal(2, (run QueryCommand.Text args).Code)
+        Assert.Equal(2, (run QueryAnswer.Text args).Code)
 
 [<Fact>]
 let ``with json a miss prints the resolution object to stdout and still exits 2`` () =
-    let a = run QueryCommand.Json [ "app"; "show"; "Paymnts"; "--json" ]
+    let a = run QueryAnswer.Json [ "app"; "show"; "Paymnts"; "--json" ]
     Assert.Equal(2, a.Code)
     Assert.Equal("", a.Err)
     Assert.Contains("\"error\": \"not_found\"", a.Out)
 
 [<Fact>]
 let ``a filter the noun lacks is exit 1`` () =
-    let a = run QueryCommand.Text [ "owner"; "ls"; "--tier"; "1" ]
+    let a = run QueryAnswer.Text [ "owner"; "ls"; "--tier"; "1" ]
     Assert.Equal(1, a.Code)
     Assert.Equal("", a.Out)
     Assert.Contains("--tier", a.Err)
 
 [<Fact>]
 let ``type ls without --app or --system is exit 1`` () =
-    Assert.Equal(1, (run QueryCommand.Text [ "type"; "ls" ]).Code)
-    Assert.Equal(0, (run QueryCommand.Text [ "type"; "ls"; "--app"; "FraudCheck" ]).Code)
+    Assert.Equal(1, (run QueryAnswer.Text [ "type"; "ls" ]).Code)
+    Assert.Equal(0, (run QueryAnswer.Text [ "type"; "ls"; "--app"; "FraudCheck" ]).Code)
 
 [<Fact>]
 let ``a bad number is a usage error when mapping`` () =
@@ -98,47 +98,47 @@ let ``a bad number is a usage error when mapping`` () =
 
 [<Fact>]
 let ``impact answers for apps and systems`` () =
-    let a = run QueryCommand.Text [ "app"; "impact"; "FraudCheck" ]
+    let a = run QueryAnswer.Text [ "app"; "impact"; "FraudCheck" ]
     Assert.Equal(0, a.Code)
     Assert.Contains("FraudCheck", a.Out)
-    Assert.Equal(0, (run QueryCommand.Text [ "system"; "impact"; "Billing" ]).Code)
+    Assert.Equal(0, (run QueryAnswer.Text [ "system"; "impact"; "Billing" ]).Code)
 
 // ---------------------------------------------------------------- formats
 
 [<Fact>]
 let ``auto is compact when stdout is redirected and text on a terminal`` () =
-    Assert.Equal(QueryCommand.Compact, QueryCommand.formatOf None false true)
-    Assert.Equal(QueryCommand.Compact, QueryCommand.formatOf (Some "auto") false true)
-    Assert.Equal(QueryCommand.Text, QueryCommand.formatOf None false false)
-    Assert.Equal(QueryCommand.Text, QueryCommand.formatOf (Some "auto") false false)
+    Assert.Equal(QueryAnswer.Compact, QueryAnswer.formatOf None false true)
+    Assert.Equal(QueryAnswer.Compact, QueryAnswer.formatOf (Some "auto") false true)
+    Assert.Equal(QueryAnswer.Text, QueryAnswer.formatOf None false false)
+    Assert.Equal(QueryAnswer.Text, QueryAnswer.formatOf (Some "auto") false false)
 
 [<Fact>]
 let ``explicit text or compact override auto, and json wins`` () =
-    Assert.Equal(QueryCommand.Text, QueryCommand.formatOf (Some "text") false true)
-    Assert.Equal(QueryCommand.Compact, QueryCommand.formatOf (Some "compact") false false)
-    Assert.Equal(QueryCommand.Json, QueryCommand.formatOf (Some "json") false false)
-    Assert.Equal(QueryCommand.Json, QueryCommand.formatOf None true true)
-    Assert.Equal(QueryCommand.Json, QueryCommand.formatOf (Some "text") true false)
+    Assert.Equal(QueryAnswer.Text, QueryAnswer.formatOf (Some "text") false true)
+    Assert.Equal(QueryAnswer.Compact, QueryAnswer.formatOf (Some "compact") false false)
+    Assert.Equal(QueryAnswer.Json, QueryAnswer.formatOf (Some "json") false false)
+    Assert.Equal(QueryAnswer.Json, QueryAnswer.formatOf None true true)
+    Assert.Equal(QueryAnswer.Json, QueryAnswer.formatOf (Some "text") true false)
 
 [<Fact>]
 let ``only compact output starts with the index header`` () =
-    let compact = run QueryCommand.Compact [ "app"; "ls" ]
+    let compact = run QueryAnswer.Compact [ "app"; "ls" ]
     Assert.StartsWith("HEADER\n", compact.Out)
-    Assert.False((run QueryCommand.Text [ "app"; "ls" ]).Out.Contains "HEADER")
-    let json = run QueryCommand.Json [ "app"; "ls"; "--json" ]
+    Assert.False((run QueryAnswer.Text [ "app"; "ls" ]).Out.Contains "HEADER")
+    let json = run QueryAnswer.Json [ "app"; "ls"; "--json" ]
     Assert.False(json.Out.Contains "HEADER")
     Assert.StartsWith("{", json.Out)
 
 [<Fact>]
 let ``text hides ids unless --ids is given`` () =
-    Assert.False((run QueryCommand.Text [ "app"; "ls" ]).Out.Contains "app:")
-    Assert.True((run QueryCommand.Text [ "app"; "ls"; "--ids" ]).Out.Contains "app:")
+    Assert.False((run QueryAnswer.Text [ "app"; "ls" ]).Out.Contains "app:")
+    Assert.True((run QueryAnswer.Text [ "app"; "ls"; "--ids" ]).Out.Contains "app:")
 
 [<Fact>]
 let ``ls filters and limits`` () =
-    let a = run QueryCommand.Text [ "app"; "ls"; "--system"; "Billing"; "--limit"; "1" ]
+    let a = run QueryAnswer.Text [ "app"; "ls"; "--system"; "Billing"; "--limit"; "1" ]
     Assert.Equal(0, a.Code)
-    let deprecated = run QueryCommand.Text [ "app"; "ls"; "--lifecycle"; "deprecated"; "--lifecycle"; "experimental" ]
+    let deprecated = run QueryAnswer.Text [ "app"; "ls"; "--lifecycle"; "deprecated"; "--lifecycle"; "experimental" ]
     Assert.Contains("Gateway", deprecated.Out)
     Assert.Contains("Dispatch", deprecated.Out)
     Assert.DoesNotContain("BasketApi", deprecated.Out)

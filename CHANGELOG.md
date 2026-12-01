@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `haya mcp` serves four tools to coding agents over stdio (Model Context Protocol): `find`, `show`, `relations` and `impact`, with
+  names rather than ids, in-band resolution and completeness lines, and errors as answers. It reads the cache (`--cache`, `--input`,
+  `--refresh`) and builds it on the first question when there is none. C# only: `Haya.Bun` has no server yet. See
+  [ADR026](docs/adr/ADR026-mcp-server.md), the [MCP tools reference](docs/reference/mcp-tools.md) and
+  [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md).
 - Query commands for exploring an analysed solution from the terminal: `haya system|app|owner|type ls|show|uses|used-by`, `impact` on
   `system` and `app`, `haya find <terms>` and `haya cache build|clear`. Names, not ids, with `System/App` to disambiguate; filters
   (`--system --owner --lifecycle --tier --kind --tech --app`); `--format auto|text|compact|json` (`auto` is compact when piped);
@@ -22,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Changed
+- `haya find` behaves as before. Its answer code moved into `Haya.Core` (`QueryAnswer`), so `haya mcp` shares it with the CLI.
 - `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
 - **Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so
   the explorer, the graph JSON and the coming query commands share one vocabulary. Describe `0.7` changes no key (describe `0.0`

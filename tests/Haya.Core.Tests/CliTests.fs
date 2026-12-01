@@ -161,7 +161,7 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "cache"; "config"; "completions" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "mcp"; "cache"; "config"; "completions" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]

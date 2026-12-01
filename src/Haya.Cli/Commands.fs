@@ -374,6 +374,17 @@ module Commands =
             |> Arg.possibleValues (List.map fst Parse.shells)
             |> Arg.help "The shell to write the script for. Load it as described in docs/how-to/enable-shell-completion.md")
 
+    let mcp =
+        Command.create "mcp"
+        |> Command.about "Serve find, show, relations and impact to coding agents as an MCP server over stdio (reads the cache; see claude mcp add)"
+        |> Command.arg cacheDirArg
+        |> Command.arg (
+            Arg.create Ids.InputFlag |> Arg.long "input" |> Arg.append |> Arg.valueName "path"
+            |> Arg.help "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single *.sln in the current directory)")
+        |> Command.arg (
+            Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
+            |> Arg.help "Rebuild the cache from its inputs when the first question arrives")
+
     let private explore (c: Command) = c |> Command.helpHeading "Explore"
     let private generate (c: Command) = c |> Command.helpHeading "Generate"
     let private other (c: Command) = c |> Command.helpHeading "Other"
@@ -392,6 +403,7 @@ module Commands =
         |> Command.subcommand (generate diagram)
         |> Command.subcommand (generate backstage)
         |> Command.subcommand (generate datadog)
+        |> Command.subcommand (other mcp)
         |> Command.subcommand (other cache)
         |> Command.subcommand (other config)
         |> Command.subcommand (other completions)

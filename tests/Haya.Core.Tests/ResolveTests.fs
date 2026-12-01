@@ -168,3 +168,65 @@ let ``similarity ranks a typo above an unrelated name`` () =
     Assert.True(Resolve.similarity "paymnts" "PaymentsApi" > Resolve.similarity "paymnts" "PaymentGateway")
     Assert.True(Resolve.similarity "paymnts" "PaymentGateway" > Resolve.similarity "paymnts" "Dispatch")
     Assert.Equal(1.0, Resolve.similarity "payments_api" "PaymentsApi")
+
+// ---------------------------------------------------------------- no noun given (resolveAny)
+
+let private any name = Resolve.resolveAny ix.Value name
+
+[<Fact>]
+let ``resolveAny finds the one kind that matches`` () =
+    let r = found (any "Dispatch")
+    Assert.Equal("app", r.Kind)
+    Assert.Equal("Shipping/Dispatch", r.Qualified)
+    Assert.Equal("type", (found (any "FraudSettings")).Kind)
+    Assert.Equal("owner", (found (any "Shipping team")).Kind)
+
+[<Fact>]
+let ``resolveAny reads an exact name in one kind over a prefix match in another`` () =
+    // Billing is a system; Billing team is an owner that merely starts with it
+    let r = found (any "Billing")
+    Assert.Equal("system", r.Kind)
+    Assert.Equal("Billing", r.Name)
+
+[<Fact>]
+let ``resolveAny lists a name found in several kinds`` () =
+    match any "payments" with
+    | Resolve.Ambiguous refs ->
+        Assert.Equal<string list>([ "app"; "type" ], refs |> List.map (_.Kind))
+        Assert.Equal("Billing/PaymentsApi", refs.Head.Qualified)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``resolveAny lists a name ambiguous inside one kind`` () =
+    match any "Gateway" with
+    | Resolve.Ambiguous refs ->
+        Assert.Equal<string list>([ "Billing/Gateway"; "Ordering/Gateway" ], refs |> List.map (_.Qualified))
+        Assert.All(refs, fun r -> Assert.Equal("app", r.Kind))
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``resolveAny suggests across kinds when nothing matches`` () =
+    match any "Paymnts" with
+    | Resolve.NotFound m ->
+        Assert.Equal("Paymnts", m.Input)
+        Assert.NotEmpty(m.Suggestions)
+        Assert.True(m.Suggestions.Length <= Resolve.MaxSuggestions)
+        Assert.Contains(m.Suggestions, fun r -> r.Kind = "app" && r.Name = "PaymentsApi")
+    | other -> failwith $"{other}"
+    match any "zzzzqqq" with
+    | Resolve.NotFound m -> Assert.Empty(m.Suggestions)
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``resolveAny accepts an id and ignores blank input`` () =
+    let id = appId ix.Value "Billing" "PaymentsApi"
+    Assert.Equal(id, (found (any id)).Id)
+    match any "   " with
+    | Resolve.NotFound _ -> ()
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``resolveAmong tries only the kinds given`` () =
+    match Resolve.resolveAmong [ Resolve.Noun.App; Resolve.Noun.System ] ix.Value "payments" with
+    | Resolve.Found r -> Assert.Equal("app", r.Kind)
+    | other -> failwith $"{other}"

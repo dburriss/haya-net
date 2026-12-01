@@ -47,6 +47,8 @@
         <Compile Include="Resolve.fs" />
         <Compile Include="Query.fs" />
         <Compile Include="QueryText.fs" />
+        <Compile Include="QueryAnswer.fs" />
+        <Compile Include="McpTools.fs" />
         <Compile Include="ViewerAssets.fs" />
         <Compile Include="Explore.fs" />
         <Compile Include="Diagram.fs" />

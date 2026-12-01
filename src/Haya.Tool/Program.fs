@@ -44,6 +44,10 @@ module Program =
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
         | Some("backstage", sub) -> run Commands.backstage mapBackstage execBackstageAsync sub
         | Some("datadog", sub) -> run Commands.datadog mapDatadog execDatadogAsync sub
+        | Some("mcp", sub) ->
+            Printed(
+                McpCommand.run Environment.CurrentDirectory
+                    (Matches.tryString Ids.CacheDir sub) (Matches.getMany Ids.InputFlag sub) (Matches.flag Ids.Refresh sub))
         | Some("cache", sub) ->
             match Matches.subcommand sub with
             | Some("build", b) -> run Commands.cacheBuild mapCacheBuild execCacheBuildAsync b

@@ -237,3 +237,47 @@ module Resolve =
                 match tiered |> List.filter (fun (t, _) -> t = best) |> List.map (fun (_, c) -> c.Ref) with
                 | [ one ] -> Found one
                 | many -> Ambiguous (disambiguate many)
+
+    // ------------------------------------------------------------------------------------------ no noun given
+
+    let private hasExactName (input: string) (r: Ref) = lower r.Name = lower input || lower r.Id = lower input
+
+    /// Like `resolve`, but the kind is not told: tries each of `nouns` (in the order given). Exactly one kind with a `Found`
+    /// and no other kind with any candidate wins. A name that is also the exact name of something in only one kind is
+    /// read as that kind (a system `Billing` beats an app `BillingApi` that merely starts with it). A name found in
+    /// several kinds, or ambiguous within one, is `Ambiguous` with every candidate (each `Ref` carries its `Kind` and the
+    /// `Qualified` form to type with it). Nothing found is `NotFound` with the closest names across all the kinds
+    /// (best first, at most `MaxSuggestions`; `Missing.Noun` is the first of `nouns`).
+    let resolveAmong (nouns: Noun list) (index: Index.Index) (name: string) : Resolution =
+        let input = name.Trim()
+        let results = nouns |> List.map (fun n -> n, resolve index n input)
+        let hits =
+            results
+            |> List.choose (fun (n, r) ->
+                match r with
+                | Found x -> Some (n, [ x ])
+                | Ambiguous xs -> Some (n, xs)
+                | NotFound _ -> None)
+        let hits =
+            match hits |> List.filter (fun (_, refs) -> refs |> List.exists (hasExactName input)) with
+            | [ one ] when hits.Length > 1 -> [ one ]
+            | _ -> hits
+        match hits with
+        | [] ->
+            let typed = (match input.LastIndexOf '/' with -1 -> input | i -> input.Substring(i + 1))
+            let suggestions =
+                nouns
+                |> List.collect (fun n -> suggest index n input)
+                |> List.sortBy (fun r -> -(similarity typed r.Name), lower r.Name, r.Id)
+                |> List.truncate MaxSuggestions
+            NotFound { Input = input; Noun = (match nouns with n :: _ -> n | [] -> Noun.App); Suggestions = suggestions; Elsewhere = [] }
+        | [ (_, [ one ]) ] -> Found one
+        | many ->
+            many
+            |> List.collect snd
+            |> List.sortBy (fun r -> nouns |> List.findIndex (fun n -> Noun.name n = r.Kind), lower r.Qualified, r.Id)
+            |> Ambiguous
+
+    /// `resolveAmong` over every kind: app, system, owner, type.
+    let resolveAny (index: Index.Index) (name: string) : Resolution =
+        resolveAmong [ Noun.App; Noun.System; Noun.Owner; Noun.Type ] index name
