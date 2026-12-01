@@ -463,11 +463,13 @@ function systemDirs(): string[] {
 function ensureWrapper() {
   mkdirSync(BIN, { recursive: true });
   const p = join(BIN, "haya");
-  writeFileSync(p, `#!/bin/sh\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
+  // The cache is read from the harness dir through HAYA_CACHE__PATH, not copied into the work dir, so the agent's Grep and Glob
+  // cannot see Haya's data (the cli and mcp arms are symmetric either way). Reads only; parallel runs can share it.
+  writeFileSync(p, `#!/bin/sh\nexport HAYA_CACHE__PATH=${q(INDEX_DIR)}\nexec dotnet ${q(TOOL_DLL)} "$@"\n`);
   chmodSync(p, 0o755);
 }
 // The mcp arm: one server config per session, in the cache dir. The server runs with the work dir as cwd (claude's cwd), so
-// `haya mcp` finds .haya/cache there, exactly like the cli arm. It reuses the cli wrapper (so ensureWrapper runs first).
+// `haya mcp` reads the cache through HAYA_CACHE__PATH (set by the wrapper), exactly like the cli arm. It reuses the cli wrapper (so ensureWrapper runs first).
 const MCP_CONFIG = join(CACHE, "mcp-haya.json");
 const MCP_TOOLS = ["find", "show", "relations", "impact"].map((t) => `mcp__haya__${t}`);
 function ensureMcpConfig() {
@@ -544,7 +546,7 @@ function prepareWorkDir(arm: string): string {
   cpSync(SAMPLE, dir, { recursive: true, preserveTimestamps: true, filter: (src) => !EXCLUDE.has(basename(src)) });
   if (arm === "bare") stripHayaDir(dir); // no Haya annotations anywhere in the code
   cpSync(join(EVALS, "arms", arm, "CLAUDE.md"), join(dir, "CLAUDE.md"));
-  if (arm === "cli" || arm === "mcp" || arm === "cli-routed" || arm === "cli-routed-sem") cpSync(INDEX_DIR, join(dir, ".haya", "cache"), { recursive: true });
+  // cli, mcp and the routed arms read INDEX_DIR through the wrapper's HAYA_CACHE__PATH; nothing Haya-owned is copied in
     if (arm === "codegraph") cpSync(CG_INDEX, join(dir, ".codegraph"), { recursive: true });
   if (arm === "static") cpSync(ARCH_DIR, join(dir, "architecture"), { recursive: true });
   if (arm === "cli-routed-sem") {
@@ -1427,7 +1429,7 @@ async function main() {
     for (const t of TASKS) for (const arm of ARMS) for (let r = 1; r <= REPEATS; r++) {
       console.log(`\n# ${t.id} ${t.kind} arm=${arm} repeat=${r}`);
       console.log(`#   work dir: copy of evals/sample-data without ${[...EXCLUDE].join(", ")}; CLAUDE.md from evals/arms/${arm}` +
-        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" || arm === "cli-routed" ? "; .haya/cache from the cached build; PATH has the haya wrapper" : arm === "mcp" ? "; .haya/cache from the cached build; no Bash tool; `haya mcp` server (cwd = work dir) from --mcp-config" : arm === "cli-routed-sem" ? "; .haya/cache from the cached build; PATH has the haya wrapper; ferret index prebuilt in a per-run FERRET_CACHE_DIR (FERRET_MODEL_DIR, FERRET_OFFLINE=1)" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
+        (arm === "bare" ? "; every Haya attribute and using stripped from the .cs files" : arm === "cli" || arm === "cli-routed" ? "; cache read from outside the work dir (wrapper sets HAYA_CACHE__PATH); PATH has the haya wrapper" : arm === "mcp" ? "; cache read from outside the work dir (HAYA_CACHE__PATH); no Bash tool; `haya mcp` server (cwd = work dir) from --mcp-config" : arm === "cli-routed-sem" ? "; cache read from outside the work dir (wrapper sets HAYA_CACHE__PATH); PATH has the haya wrapper; ferret index prebuilt in a per-run FERRET_CACHE_DIR (FERRET_MODEL_DIR, FERRET_OFFLINE=1)" : arm === "cli-hybrid" ? "; .haya/index from the cached hybrid index; PATH has the offline haya wrapper" : arm === "static" ? "; architecture/ from the cached describe files" : arm === "codegraph" ? "; .codegraph/ from the cached index; PATH has the codegraph wrapper" : ""));
       console.log(`(cd <workdir> && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1${arm === "cli" || arm === "codegraph" || arm === "cli-routed" ? ` PATH=${BIN}:$PATH` : arm === "cli-routed-sem" ? ` PATH=${BIN}:$PATH FERRET_CACHE_DIR=<ferret cache> FERRET_MODEL_DIR=${FERRET_MODEL_DIR} FERRET_OFFLINE=1` : arm === "cli-hybrid" ? ` PATH=${BIN_HYBRID}:$PATH` : ""} ${show(claudeArgv(t, arm))})`);
     }
     return;
