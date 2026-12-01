@@ -43,6 +43,12 @@ const persons = new Map<string, Set<string>>(); // app -> persons that use it
     const m = a.meta;
     apps.set(m.appName, { name: m.appName, system: m.system, owner: m.owner, kind: m.kind, tier: String(m.tier), lifecycle: m.lifecycle, tech: m.tech });
   }
+  // DANGLING_AS_APPS=1: also treat collaborators that have no entry of their own (TaxEngine, LegacyErp) as apps, with no owner,
+  // tier, kind or lifecycle. Used only to find the tasks whose answer changes, i.e. whose prompt must say they are not apps.
+  if (process.env.DANGLING_AS_APPS)
+    for (const a of docs) for (const c of a.collaborators ?? [])
+      if (c.kind !== "Person" && c.appName && !apps.has(c.appName))
+        apps.set(c.appName, { name: c.appName, system: c.system ?? "", owner: "", kind: "", tier: "", lifecycle: "", tech: "" });
   const put = (m: Map<string, Set<string>>, k: string, v: string) => { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(v); };
   for (const a of docs) {
     const n = a.meta.appName;
@@ -204,6 +210,26 @@ for (const f of files) {
 }
 if (validate) {
   for (const id of Object.keys(solvers)) if (!seen.has(id)) { console.log(`FAIL ${id}: solver has no task in the yaml files`); bad++; }
+  // Guard: collaborators with no entry of their own (TaxEngine, LegacyErp) show up in Haya as nodes. If counting them as apps
+  // would change a task's answer, the prompt must say they are not apps; otherwise a careful reader may reasonably count them.
+  if (!process.env.DANGLING_AS_APPS) {
+    const solve = (env: Record<string, string>) => {
+      const r = Bun.spawnSync(["bun", import.meta.path, "--solve", ...process.argv.includes("--from-cache") ? ["--from-cache", process.argv[process.argv.indexOf("--from-cache") + 1]] : []], { env: { ...(process.env as Record<string, string>), ...env }, stdout: "pipe", stderr: "pipe" });
+      const m = new Map<string, string>();
+      for (const l of r.stdout.toString().trim().split("\n")) { const i = l.indexOf(" "); if (i > 0) m.set(l.slice(0, i), l.slice(i + 1)); }
+      return m;
+    };
+    const base = solve({}), dang = solve({ DANGLING_AS_APPS: "1" });
+    for (const f of files) {
+      let tasks: any[] = [];
+      try { tasks = (Bun as any).YAML.parse(readFileSync(f, "utf8")) ?? []; } catch { continue; }
+      for (const t of tasks) {
+        if (base.get(t.id) === dang.get(t.id)) continue;
+        if (!/TaxEngine|LegacyErp|legacy ERP/.test(String(t.prompt))) { console.log(`FAIL ${t.id}: the answer changes if TaxEngine and LegacyErp count as apps, but the prompt does not say they are not`); bad++; }
+        else console.log(`ok   ${t.id}: prompt excludes TaxEngine and LegacyErp (answer would otherwise change)`);
+      }
+    }
+  }
   console.log(bad === 0 ? `all ${seen.size} architecture tasks match the describe files` : `${bad} problem(s)`);
   process.exit(bad === 0 ? 0 : 1);
 }

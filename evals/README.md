@@ -168,6 +168,11 @@ sample data. Rules that keep it true:
   in HC12 (the real page limit is 48, not the planted 40), HC01, HC05 and HC11 (the original code makes one call, or builds the list
   per country), and ambiguous wording in HC10, HC04, HC09, HC14, HC20 and MC03; all were fixed by correcting the answer or by
   rewording. HC19 and MC04 have only weak competitors and were left as they are.
+- **Say what an app is.** Haya shows two collaborators that have no entry of their own, `TaxEngine` and `LegacyErp`
+  (`relationship: Internal`, system Ordering, no owner), as nodes next to real apps. A prompt whose answer changes when they are
+  counted as apps must say they are not (H02, H11, H15, H17 do). `arch-check.ts --validate` enforces this: it recomputes every
+  task with `DANGLING_AS_APPS=1` and fails if the answer changes and the prompt does not name them. The first Opus run found this
+  the hard way: H17 was "wrong" in every arm with 128 (both nodes counted) or 123 (`LegacyErp` only) against an expected 122.
 - **Technology is the exception.** For 16 apps the sample code says `.NET 10` where the describe files say Node.js, Next.js
   or React, because they describe the TypeScript twin (see `sample-data/README.md`). The code is the source of truth for
   technology, so `arch-check.ts` (describe only) must not be used for a technology question and no current task uses `tech`.

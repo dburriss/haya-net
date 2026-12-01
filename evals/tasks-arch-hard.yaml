@@ -25,8 +25,9 @@
   prompt: >-
     Which apps depend on no other app of the organisation (they use only external vendors, or nothing), and are
     neither data stores (kind Database, which includes caches and object stores) nor message topics (kind Queue)? An
-    app depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from it. People and
-    external vendors are not apps.
+    app depends on another if it calls it, reads from it, writes to it, or publishes to or consumes from it. People
+    and external vendors are not apps. The apps are the 50 that have an entry of their own in the data; collaborators
+    that are only named by an app, such as TaxEngine and LegacyErp, are not apps.
   format: apps
   expect: { apps: [CarrierGateway, EmailGateway, FraudModel, PricingRules, SmsGateway, SupplierFeed] }
 
@@ -191,7 +192,9 @@
   prompt: >-
     Which apps are depended on, directly or through other apps at any depth, by apps owned by at least two different
     other teams (teams other than the team that owns the app itself)? An app depends on another if it calls it, reads
-    from it, writes to it, or publishes to or consumes from it. People and external vendors are not apps.
+    from it, writes to it, or publishes to or consumes from it. People and external vendors are not apps. The apps
+    are the 50 that have an entry of their own in the data; collaborators that are only named by an app, such as
+    TaxEngine and LegacyErp, are not apps.
   format: apps
   expect: { apps: [CarrierGateway, CatalogEvents, FraudCheck, FraudModel, LedgerDb, LedgerService, OrderEvents, PaymentGateway, PaymentsApi, PricingRules, PricingService, ShipmentDb, StockDb, StockLevels, StockReservation]}
 
@@ -218,7 +221,8 @@
     Count the pairs (A, B) of different apps such that A depends on B, directly or through other apps at any depth.
     Each ordered pair counts once, however many routes connect them. An app depends on another if it calls it, reads
     from it, writes to it, or publishes to or consumes from it. People, external vendors and third-party systems are
-    not apps.
+    not apps. The apps are the 50 that have an entry of their own in the data; collaborators that are only named by
+    an app, such as TaxEngine and LegacyErp, are not apps.
   format: count
   expect: { count: 122 }
 
