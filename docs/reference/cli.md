@@ -78,6 +78,18 @@ A [describe file](describe-format.md) of the analysed code.
 Datadog only discovers a file named `entity.datadog.yaml` (or `service.datadog.yaml`) in your repository. The JSON
 output, an array of entities, is for the Datadog Catalog API.
 
+## `mcp` (`Haya.Tool` only)
+
+Serves the query tools (`find`, `show`, `relations`, `impact`) to coding agents over stdio, using the Model Context Protocol. It
+reads the cache, builds it on the first question when there is none, and takes no positional inputs. The tools are in the
+[MCP tools reference](mcp-tools.md); registering it is in [Use Haya with an AI coding agent](../how-to/use-haya-with-an-ai-agent.md).
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `--cache <dir>` | Cache directory | `.haya/cache`, or `cache.path` in config |
+| `--input <path>` | Solution or describe file to build the cache from when there is none. Repeatable | `cache.inputs` in config, then the single `*.sln` in the current directory |
+| `--refresh` | Rebuild the cache from its inputs at the first question | off |
+
 How-to guides: [diagrams](../how-to/generate-diagrams.md), [Backstage](../how-to/publish-to-backstage.md),
 [Datadog](../how-to/publish-to-datadog.md),
 [several systems](../how-to/document-multiple-systems.md), [CI](../how-to/run-in-ci.md).

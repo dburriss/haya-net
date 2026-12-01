@@ -56,6 +56,7 @@ See the annotated [C# example](examples/dotnet/Example/HayaEcomm.cs) and its [ge
 - **Interactive explorer.** `diagram -f html` writes one self-contained page that starts with every system collapsed and lets you open systems, follow relationships, search and filter, for systems too big for a static diagram. See [Explore the system graph](docs/how-to/explore-the-system-graph.md), or try the [live example](https://dburriss.github.io/haya-net/) (built in CI from [examples/org-explorer](examples/org-explorer)).
 - **Backstage catalog.** One component per application with dependencies. See [Publish to Backstage](docs/how-to/publish-to-backstage.md).
 - **Datadog Software Catalog.** `entity.datadog.yaml` with services, datastores, queues, systems and their dependencies. See [Publish to Datadog](docs/how-to/publish-to-datadog.md).
+- **Coding agents.** `haya mcp` serves the architecture queries (`find`, `show`, `relations`, `impact`) to an AI coding agent such as Claude Code, over MCP, from a cache of the solution. C# only. See [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md).
 - **Describe files.** A JSON/YAML description of an application that every other command accepts as input. See the [describe format](docs/reference/describe-format.md).
 - **Many systems at once.** Merge several codebases, C# and TypeScript mixed, into one picture. See [Document several systems together](docs/how-to/document-multiple-systems.md).
 - **Same output on both stacks.** The C# tool (`Haya.Tool`) and the TypeScript tool (`Haya.Bun`) share one rendering core. See [Architecture](docs/explanation/architecture.md).
@@ -72,6 +73,7 @@ Organised by [Diataxis](https://diataxis.fr/), starting at the [docs index](docs
 | Learn Haya by doing | [Tutorials](docs/tutorials/getting-started-csharp.md) |
 | Get a specific job done | [How-to guides](docs/index.md#how-to-guides-get-a-specific-job-done) |
 | Look up a flag or attribute | [CLI](docs/reference/cli.md), [Attributes](docs/reference/attributes.md) |
+| Give a coding agent the architecture | [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md), [MCP tools](docs/reference/mcp-tools.md) |
 | Understand why it works this way | [Concepts](docs/explanation/concepts.md), [ADRs](docs/adr/README.md) |
 
 More: [examples](examples/README.md) · [changelog](CHANGELOG.md) · [contributing](docs/contributing.md)
