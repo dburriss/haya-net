@@ -1440,7 +1440,7 @@ async function main() {
       console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "cache", "build", "--cache", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
     }
-    if (ARMS.includes("mcp")) console.log(`# once: ${MCP_CONFIG} = ${JSON.stringify({ mcpServers: { haya: { command: join(BIN, "haya"), args: ["mcp"] } } })}`);
+    if (ARMS.includes("mcp")) console.log(`# once: ${MCP_CONFIG} = ${JSON.stringify({ mcpServers: { haya: { command: join(BIN, "haya-mcp"), args: [] } } })}  # haya-mcp: logs start + stderr to ${MCP_LOG}, then exec haya mcp`);
     if (ARMS.includes("cli")) {
       console.log(`\n# once: haya wrapper ${join(BIN, "haya")} -> dotnet ${TOOL_DLL} "$@"`);
       console.log(`# once: (cd ${SAMPLE} && ${show(["dotnet", TOOL_DLL, "cache", "build", "--cache", INDEX_DIR, "<50 app .sln files>"])})  # then strip the absolute path from index.json`);
