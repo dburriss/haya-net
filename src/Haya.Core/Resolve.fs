@@ -206,6 +206,24 @@ module Resolve =
         |> List.truncate MaxSuggestions
         |> List.map fst
 
+    /// The id prefix the index gives entities of the noun (`app:`, `sys:`, `type:`); owners have no ids.
+    let private idPrefixOf (noun: Noun) =
+        match noun with
+        | Noun.App -> Some "app:"
+        | Noun.System -> Some "sys:"
+        | Noun.Type -> Some "type:"
+        | Noun.Owner -> None
+
+    /// An id typed without its kind prefix (`ordering_orders_db` for `app:ordering_orders_db`): the whole slug, never a
+    /// prefix of it, and only an entity of the noun's kind.
+    let private byBareId (index: Index.Index) (noun: Noun) (input: string) : Ref option =
+        match idPrefixOf noun with
+        | Some p when input <> "" && not (input.Contains "/") ->
+            Map.tryFind (p + input) index.ById
+            |> Option.filter (fun e -> Some e.Kind = entityKindOf noun)
+            |> Option.map refOfEntity
+        | _ -> None
+
     let private elsewhere (index: Index.Index) (noun: Noun) (input: string) : Ref list =
         let q = lower input
         Noun.all
@@ -213,7 +231,9 @@ module Resolve =
         |> List.collect (fun n -> cands index n |> List.filter (fun c -> lower c.Ref.Name = q) |> List.map (fun c -> c.Ref))
         |> List.truncate MaxSuggestions
 
-    /// Resolve `name` to one thing of the noun's kind. A full id matches exactly; otherwise the name is compared ignoring
+    /// Resolve `name` to one thing of the noun's kind. A full id matches exactly (the kind prefix may be left off, but a
+    /// name that matches exactly, or for types by the end of its full name, takes priority over a bare id, and a bare id
+    /// over a mere prefix match); otherwise the name is compared ignoring
     /// case at the first tier with a match (exact name, then for types a suffix of the full name, then a prefix), after
     /// an optional `System/App` qualification. One match wins; several at the same tier are `Ambiguous`.
     let resolve (index: Index.Index) (noun: Noun) (name: string) : Resolution =
@@ -231,16 +251,27 @@ module Resolve =
             let q = lower typed
             let tiered = if q = "" then [] else scoped |> List.choose (fun c -> tierOf noun q c |> Option.map (fun t -> t, c))
             match tiered with
-            | [] -> NotFound { Input = input; Noun = noun; Suggestions = suggest index noun input; Elsewhere = elsewhere index noun input }
+            | [] ->
+                match byBareId index noun input with
+                | Some r -> Found r
+                | None -> NotFound { Input = input; Noun = noun; Suggestions = suggest index noun input; Elsewhere = elsewhere index noun input }
             | _ ->
                 let best = tiered |> List.map fst |> List.min
-                match tiered |> List.filter (fun (t, _) -> t = best) |> List.map (fun (_, c) -> c.Ref) with
-                | [ one ] -> Found one
-                | many -> Ambiguous (disambiguate many)
+                let viaId = if best >= 2 then byBareId index noun input else None
+                match viaId, tiered |> List.filter (fun (t, _) -> t = best) |> List.map (fun (_, c) -> c.Ref) with
+                | Some r, _ -> Found r
+                | None, [ one ] -> Found one
+                | None, many -> Ambiguous (disambiguate many)
 
     // ------------------------------------------------------------------------------------------ no noun given
 
     let private hasExactName (input: string) (r: Ref) = lower r.Name = lower input || lower r.Id = lower input || lower r.Qualified = lower input
+
+    /// `input` is the id of `r` without its kind prefix.
+    let private isBareId (input: string) (r: Ref) =
+        match r.Id.IndexOf ':' with
+        | -1 -> false
+        | i -> r.Id.Substring(i + 1) = input
 
     /// Like `resolve`, but the kind is not told: tries each of `nouns` (in the order given). Exactly one kind with a `Found`
     /// and no other kind with any candidate wins. A name that is also the exact name of something in only one kind is
@@ -261,8 +292,14 @@ module Resolve =
         let hits =
             // an exact name beats prefix matches in other kinds; when several kinds match exactly (an app and its main
             // type often share a name) the first kind in `nouns` order wins, and `entity` reaches the others
-            match hits |> List.filter (fun (_, refs) -> refs |> List.exists (hasExactName input)) with
-            | [] -> hits
+            // an exact name beats a bare id, which beats prefix matches
+            let exactBy test = hits |> List.filter (fun (_, refs) -> refs |> List.exists test)
+            match exactBy (hasExactName input) with
+            | [] ->
+                match exactBy (isBareId input) with
+                | [] -> hits
+                | bare when hits.Length > 1 -> [ List.head bare ]
+                | _ -> hits
             | exact when hits.Length > 1 -> [ List.head exact ]
             | _ -> hits
         match hits with

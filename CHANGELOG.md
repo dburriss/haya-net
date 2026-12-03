@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Fixed
+- Query commands and `haya mcp` resolve an id without its kind prefix: `ordering_orders_db` works like `app:ordering_orders_db` (also `sys:` and `type:`). The whole slug must match, an exact name still wins over a bare id, and printed ids keep their prefix.
 - `haya mcp`: `find` lists without terms: `entity=app` (or any kind) or a filter alone lists everything that matches, `*` counts as no terms, and a truncated list says how to see the rest. Before, `terms` was required and agents got "No matches." when they tried `*`.
 
 ### Changed

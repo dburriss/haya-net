@@ -25,7 +25,7 @@ cases show their shape rather than real rows).
 
 Resolution is the same as the CLI's ([query commands](cli-query.md#names)), with the kind chosen by `entity` or left open:
 
-1. A full id matches exactly. A name matches its exact name, its qualified form (`System/App`, `App/Type`) or its id, ignoring case.
+1. A full id matches exactly, with or without its kind prefix (`app:billing_gateway` or `billing_gateway`). An exact name beats a bare id, which beats a prefix match. A name matches its exact name, its qualified form (`System/App`, `App/Type`) or its id, ignoring case.
 2. Otherwise a prefix or (for types) a suffix of the full name matches, at the first tier that has any match.
 3. One match wins. Several at the same tier is an ambiguity answer (see [Errors](#errors)).
 4. With `entity` omitted, an exact name that belongs to exactly one kind wins over prefix matches in other kinds. A name that is the exact name of things in several kinds is ambiguous.

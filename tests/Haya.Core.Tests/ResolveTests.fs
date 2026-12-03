@@ -243,3 +243,58 @@ let ``resolveAmong tries only the kinds given`` () =
     match Resolve.resolveAmong [ Resolve.Noun.App; Resolve.Noun.System ] ix.Value "payments" with
     | Resolve.Found r -> Assert.Equal("app", r.Kind)
     | other -> failwith $"{other}"
+
+// ---- ids without their kind prefix
+
+let private bare (id: string) = id.Substring(id.IndexOf ':' + 1)
+
+[<Fact>]
+let ``A bare app id resolves to the app`` () =
+    let id = appId ix.Value "Billing" "PaymentsApi"
+    Assert.Equal(id, (found (resolve Resolve.Noun.App (bare id))).Id)
+
+[<Fact>]
+let ``A bare system id and a bare type id resolve`` () =
+    let s = (systemRef ix.Value "Billing").Id
+    Assert.Equal(s, (found (resolve Resolve.Noun.System (bare s))).Id)
+    let t = (typeRef ix.Value "PaymentService").Id
+    Assert.Equal(t, (found (resolve Resolve.Noun.Type (bare t))).Id)
+
+[<Fact>]
+let ``A bare id is the whole slug, not a prefix of it`` () =
+    let id = bare (appId ix.Value "Billing" "PaymentsApi")
+    match resolve Resolve.Noun.App (id.Substring(0, id.Length - 2)) with
+    | Resolve.Found r -> Assert.NotEqual<string>(id, bare r.Id) // a name prefix at most, never the id route
+    | _ -> ()
+
+[<Fact>]
+let ``A bare id of another kind is NotFound for the noun, with the elsewhere hint`` () =
+    let id = bare (appId ix.Value "Billing" "PaymentsApi")
+    match resolve Resolve.Noun.System id with
+    | Resolve.NotFound _ -> ()
+    | other -> failwith $"{other}"
+    // an app whose bare id equals its name elsewhere: the system 'Billing' is named, the bare id of a system is not an app
+    let s = bare (systemRef ix.Value "Billing").Id
+    match resolve Resolve.Noun.App s with
+    | Resolve.NotFound m -> Assert.Contains(m.Elsewhere, fun r -> r.Kind = "system" && r.Name = "Billing")
+    | other -> failwith $"{other}"
+
+[<Fact>]
+let ``resolveAny resolves a bare id to the one kind that has it`` () =
+    let id = appId ix.Value "Billing" "PaymentsApi"
+    let r = found (Resolve.resolveAny ix.Value (bare id))
+    Assert.Equal(id, r.Id)
+    Assert.Equal("app", r.Kind)
+
+[<Fact>]
+let ``A bare id that is also an exact name keeps the name rule`` () =
+    // rename Dispatch to the bare id of PaymentsApi: the exact name wins over the bare id, for the noun and for resolveAny
+    let payments = appId ix.Value "Billing" "PaymentsApi"
+    let dispatch = appId ix.Value "Shipping" "Dispatch"
+    let renamed = { ix.Value.ById[dispatch] with Name = bare payments }
+    let idx =
+        { ix.Value with
+            Entities = ix.Value.Entities |> List.map (fun e -> if e.Id = dispatch then renamed else e)
+            ById = ix.Value.ById |> Map.add dispatch renamed }
+    Assert.Equal(dispatch, (found (Resolve.resolve idx Resolve.Noun.App (bare payments))).Id)
+    Assert.Equal(dispatch, (found (Resolve.resolveAny idx (bare payments))).Id)

@@ -65,8 +65,7 @@ model what to ask for. The cost is a second way in, which must stay the same que
   (accuracy non-inferior and 20% fewer turns or lower cost) was missed. The comparison has a known confound (the `mcp` arm has no
   Bash tool; `evals/README.md`) and was not run on Sonnet or Opus. The decision to ship the server stands on what it removes (a
   Bash tool, shell quoting and id lookups for the agent), not on a cost saving.
-- **Known gaps found by the evals:** ~~`find` cannot list everything~~ (closed: `find` lists by `entity` or a filter without terms, and `*` means no terms; 26% of `mcp` runs had tried `terms: "*"`). Still open: ids
-  printed as `app:name` are not accepted without the prefix, and filtered listings carry no completeness line. See the results note.
+- **Known gaps found by the evals:** ~~`find` cannot list everything~~ (closed: `find` lists by `entity` or a filter without terms, and `*` means no terms; 26% of `mcp` runs had tried `terms: "*"`). ~~ids printed as `app:name` are not accepted without the prefix~~ (closed: `Resolve` also tries the kind prefix, so `name=ordering_orders_db` works; an exact name still wins over a bare id). Still open: filtered listings carry no completeness line. See the results note.
 - **Staleness is visible, not fixed.** An agent that edits code and then asks gets the old answer with a note. Refreshing is up to
   the person or the agent (`haya cache build`).
 - **Answers are compact text only.** Agents that want the structure need the CLI's `--json`. A JSON form for MCP is not built.

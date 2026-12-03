@@ -369,3 +369,14 @@ let ``a long list of candidates is capped`` () =
     Assert.Contains("matches 20.", r.Text)
     Assert.Contains("... 8 more", r.Text)
     Assert.Equal(14, lines r.Text |> List.length)
+
+[<Fact>]
+let ``show accepts an id without its kind prefix`` () =
+    let id = QueryFixture.appId ix.Value "Billing" "PaymentsApi"
+    let bareId = id.Substring(id.IndexOf ':' + 1)
+    let withPrefix = ok "show" $"""{{"name":"{id}","entity":"app"}}"""
+    let without = ok "show" $"""{{"name":"{bareId}","entity":"app"}}"""
+    Assert.Contains("PaymentsApi", without)
+    Assert.DoesNotContain("No app", without)
+    Assert.StartsWith($"Resolved '{bareId}' to app", without)
+    Assert.EndsWith(withPrefix, without.Replace("\r", ""))

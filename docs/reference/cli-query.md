@@ -29,7 +29,7 @@ count, and `--expand` lists the app edges. Edges inside the system or owner are 
 
 A `<name>` is what you see in the docs and diagrams, not an id. The noun fixes the kind, so `haya app show Gateway` only looks at apps.
 
-1. A full id (`app:billing_payments_api`) matches exactly.
+1. A full id (`app:billing_payments_api`) matches exactly, with or without its kind prefix (`billing_payments_api`). An exact name takes priority over a bare id.
 2. Otherwise, case-insensitively: the exact name, then (types) the end of the full name, then a prefix.
 3. `System/App` picks between two apps with the same name (`Billing/Gateway`). `App/Type` and `System/App/Type` do the same for types.
 4. One match wins. Several at the same level is an error that lists the names to copy. It never guesses.
