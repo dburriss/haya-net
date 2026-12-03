@@ -59,9 +59,14 @@ model what to ask for. The cost is a second way in, which must stay the same que
   The size has not been measured.
 - **The tool list costs context on every session.** About 800 tokens for `tools/list` in the spike. The schemas are kept short
   and the descriptions say what to ask first.
-- **Whether it is a good surface is decided by the evals, not here.** The comparison between the `cli` and `mcp` arms (`evals/README.md`,
-  `evals/compare.ts`) is the test of this decision. The `mcp` arm has no Bash tool and the `cli` arm has one, so the comparison
-  has a known confound, written up in `evals/README.md`. This record does not claim a result.
+- **No measured benefit over the CLI yet.** The `cli` and `mcp` arms were compared on Haiku 5.5 over 70 tasks
+  ([research/mcp-vs-cli-results.md](../../research/mcp-vs-cli-results.md)): cost per run 8-20% higher, turns -4% to +4%, accuracy level
+  on the medium tier and about 1.6 of 44 tasks lower on the hard tier, with every cost and turn interval including zero. The go bar
+  (accuracy non-inferior and 20% fewer turns or lower cost) was missed. The comparison has a known confound (the `mcp` arm has no
+  Bash tool; `evals/README.md`) and was not run on Sonnet or Opus. The decision to ship the server stands on what it removes (a
+  Bash tool, shell quoting and id lookups for the agent), not on a cost saving.
+- **Known gaps found by the evals:** `find` cannot list everything (26% of `mcp` runs tried `terms: "*"` and got "No matches"), ids
+  printed as `app:name` are not accepted without the prefix, and filtered listings carry no completeness line. See the results note.
 - **Staleness is visible, not fixed.** An agent that edits code and then asks gets the old answer with a note. Refreshing is up to
   the person or the agent (`haya cache build`).
 - **Answers are compact text only.** Agents that want the structure need the CLI's `--json`. A JSON form for MCP is not built.

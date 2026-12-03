@@ -11,6 +11,8 @@ server, new search) can be shown to help or hurt. Background: `research/agent-co
 Results of the tier baseline, what went wrong while building it, and the open items are in
 [`research/eval-tiers-results.md`](../research/eval-tiers-results.md). The corrected result files are archived in
 `results-archive/` (`results.jsonl` per run; `results/` itself is git-ignored).
+The `mcp` arm against `cli` (Haiku, 70 tasks, no clear benefit) is in
+[`research/mcp-vs-cli-results.md`](../research/mcp-vs-cli-results.md).
 
 ## Layout
 
