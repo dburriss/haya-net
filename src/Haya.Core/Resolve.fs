@@ -240,7 +240,7 @@ module Resolve =
 
     // ------------------------------------------------------------------------------------------ no noun given
 
-    let private hasExactName (input: string) (r: Ref) = lower r.Name = lower input || lower r.Id = lower input
+    let private hasExactName (input: string) (r: Ref) = lower r.Name = lower input || lower r.Id = lower input || lower r.Qualified = lower input
 
     /// Like `resolve`, but the kind is not told: tries each of `nouns` (in the order given). Exactly one kind with a `Found`
     /// and no other kind with any candidate wins. A name that is also the exact name of something in only one kind is

@@ -146,7 +146,7 @@ function report(rowsA: R[], rowsB: R[], armA: string, armB: string, tier?: strin
     const v = verdict(tasks, st);
     L.push(`### Go / no-go (${model})`, "",
       ...v.perTier.map((t) => `- accuracy tier ${t.tier}: ${armA} ${f(t.a, 1)} vs ${armB} ${f(t.b, 1)} tasks right: ${t.ok ? "non-inferior" : "WORSE by more than one task"}`),
-      `- cost ${f(v.costDrop * 100, 1)}% lower, turns ${f(v.turnsDrop * 100, 1)}% lower (bar: >= 20% on one)`,
+      `- ${armB} vs ${armA}: cost ${f(Math.abs(v.costDrop) * 100, 1)}% ${v.costDrop >= 0 ? "lower" : "higher"}, turns ${f(Math.abs(v.turnsDrop) * 100, 1)}% ${v.turnsDrop >= 0 ? "lower" : "higher"} (bar: >= 20% lower on one)`,
       `- verdict: **${v.go ? "GO" : "NO-GO"}**`, "");
   }
   return L.join("\n");

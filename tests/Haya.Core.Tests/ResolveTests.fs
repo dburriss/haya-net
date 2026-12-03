@@ -198,6 +198,8 @@ let ``resolveAny takes the app when an app and its main type share an exact name
     Assert.Equal("app", (found (Resolve.resolveAny both "Dispatch")).Kind)
     // the type is still reachable by naming the kind
     Assert.Equal("type", (found (Resolve.resolve both Resolve.Noun.Type "Dispatch")).Kind)
+    // the qualified form the tools print (System/App) is exact for the app, not a prefix of the type's qualified name
+    Assert.Equal("app", (found (Resolve.resolveAny both "Shipping/Dispatch")).Kind)
 
 [<Fact>]
 let ``resolveAny lists a name found in several kinds`` () =
