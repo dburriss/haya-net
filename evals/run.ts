@@ -610,10 +610,24 @@ type Row = {
   task: string; kind: string; tier?: string; arm: string; repeat: number; model: string; correct: boolean; partial: number | null; format_ok: boolean; correct_containment: boolean | null; scoring: "strict" | "legacy" | "heuristic"; answer: string;
   is_error: boolean; cost_usd: number | null; turns: number | null; duration_ms: number | null;
   input_tokens: number; output_tokens: number; cache_creation_tokens: number; cache_read_tokens: number; total_tokens: number;
-  tool_calls: number; tool_errors: number; haya_calls: number; mcp_calls?: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
+  tool_calls: number; tool_errors: number; error_kinds?: Record<string, number>; haya_calls: number; mcp_calls?: number; codegraph_calls?: number; ferret_calls?: number; tools: Record<string, number>; stop_reason?: string; error?: string; rescored_heuristic?: boolean;
   jaccard?: number | null; // rows from before `partial`
   preview_correct?: boolean; preview_partial?: number; preview_line?: string | null; // legacy and heuristic rows: rough strict reading of the old prose answer
 };
+
+// Buckets a failed tool result by its text, so a high tool_errors count says what went wrong (ambiguous names, unknown names, a
+// dead server, a denied command) without reading transcripts. Wording follows `haya` and `haya mcp`; anything else is "other".
+function errorKind(text: string): string {
+  const t = text.trimStart();
+  if (/^Ambiguous\b/i.test(t)) return "ambiguous";
+  if (/^No (app|system|owner|type|match)\b|^Nothing found|^Not found/i.test(t)) return "not-found";
+  if (/Connection closed|MCP error|server .*(exited|disconnected)/i.test(t)) return "server-down";
+  if (/denied|not allowed|permission/i.test(t)) return "denied";
+  if (/^Cache is building|no cache|haya cache build/i.test(t)) return "cache";
+  if (/Unknown|invalid|must be|required/i.test(t)) return "bad-args";
+  return "other";
+}
+const resultText = (c: any) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: any) => x?.text ?? "").join(" ") : "");
 
 // Counts one tool_use block: totals, per-tool, and the Haya calls (a Bash `haya ...` command, or an mcp__haya__* tool, which
 // also counts as an mcp call). Takes only Row's counters so --selftest can drive it.
@@ -658,7 +672,11 @@ async function runOne(task: Task, arm: string, repeat: number): Promise<Row> {
         }
       } else if (m.type === "user") {
         for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
-          if (b.type === "tool_result" && b.is_error) base.tool_errors++;
+          if (b.type === "tool_result" && b.is_error) {
+            base.tool_errors++;
+            const k = errorKind(resultText(b.content));
+            (base.error_kinds ??= {})[k] = (base.error_kinds[k] ?? 0) + 1;
+          }
         }
       } else if (m.type === "result") {
         const u = m.usage ?? {};
@@ -780,6 +798,16 @@ function summarise(allRows: Row[], ctx: Ctx = RUN_CTX()): string {
       if (!rs.length) continue;
       const s = stats(rs);
       lines.push(`| ${arm} | ${tier} | ${s.n} | ${pct(s.acc)} | ${f(mean(rs.filter((r) => r.partial != null).map((r) => r.partial!)), 2)} | ${f(s.cost, 4)} | ${f(s.turns, 1)} | ${f(s.tools, 1)} | ${f(s.haya, 1)} |`);
+    }
+  }
+  if (rows.some((r) => (r.tool_errors ?? 0) > 0)) {
+    lines.push("", "## Tool errors by kind (total over all runs)", "", "| arm | errors | breakdown |", "| --- | ---: | --- |");
+    for (const arm of arms) {
+      const rs = rows.filter((r) => r.arm === arm);
+      const kinds: Record<string, number> = {};
+      for (const r of rs) for (const [k, v] of Object.entries(r.error_kinds ?? {})) kinds[k] = (kinds[k] ?? 0) + v;
+      const total = rs.reduce((a, r) => a + (r.tool_errors ?? 0), 0);
+      if (rs.length) lines.push(`| ${arm} | ${total} | ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") || (total ? "not classified (older rows)" : "none")} |`);
     }
   }
   const subtypes = ["ownership", "impact", "routing", "via", "blast", "blast-events"].filter((st) => TASKS.some((t) => t.subtype === st));
@@ -1207,6 +1235,10 @@ function selftest(): number {
     const ck = (name: string, ok: boolean) => { n++; if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} counters ${name}: ${JSON.stringify(c)}`); };
     ck("tool_calls", c.tool_calls === 5);
     ck("mcp_calls counts only mcp__haya__*", c.mcp_calls === 2);
+    ck("errorKind ambiguous", errorKind("Ambiguous: 'A/B' matches 2. Repeat with name and entity") === "ambiguous");
+    ck("errorKind not-found", errorKind("No app 'x'.\nDid you mean:") === "not-found");
+    ck("errorKind server-down", errorKind("Connection closed") === "server-down");
+    ck("errorKind other", errorKind("boom") === "other" && resultText([{ type: "text", text: "Ambiguous" }]) === "Ambiguous");
     ck("haya_calls = mcp + Bash haya", c.haya_calls === 3);
     ck("per-tool names", c.tools["mcp__haya__find"] === 1 && c.tools["Read"] === 1);
     const d: Counters = { tool_calls: 0, tools: {}, haya_calls: 0 };
