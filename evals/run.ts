@@ -471,10 +471,16 @@ function ensureWrapper() {
 // The mcp arm: one server config per session, in the cache dir. The server runs with the work dir as cwd (claude's cwd), so
 // `haya mcp` reads the cache through HAYA_CACHE__PATH (set by the wrapper), exactly like the cli arm. It reuses the cli wrapper (so ensureWrapper runs first).
 const MCP_CONFIG = join(CACHE, "mcp-haya.json");
+const MCP_LOG = join(CACHE, "mcp-server.log");
 const MCP_TOOLS = ["find", "show", "relations", "impact"].map((t) => `mcp__haya__${t}`);
 function ensureMcpConfig() {
   mkdirSync(CACHE, { recursive: true });
-  writeFileSync(MCP_CONFIG, JSON.stringify({ mcpServers: { haya: { command: join(BIN, "haya"), args: ["mcp"] } } }, null, 2) + "\n");
+  // The server's stderr is invisible to the agent and to claude, so a crash leaves no trace. This wrapper appends it, with a start
+  // line (time, pid, cwd = the work dir of the run), to <out>/_cache/mcp-server.log. It still `exec`s, so claude's kill reaches dotnet.
+  const p = join(BIN, "haya-mcp");
+  writeFileSync(p, `#!/bin/sh\necho "--- $(date +%H:%M:%S) pid $$ cwd $PWD" >> ${q(MCP_LOG)}\nexec ${q(join(BIN, "haya"))} mcp "$@" 2>> ${q(MCP_LOG)}\n`);
+  chmodSync(p, 0o755);
+  writeFileSync(MCP_CONFIG, JSON.stringify({ mcpServers: { haya: { command: p, args: [] } } }, null, 2) + "\n");
 }
 // The semantic model is downloaded once while the hybrid index is built (default per-user cache, outside the repo); runs
 // are offline so they can never hit the network.
