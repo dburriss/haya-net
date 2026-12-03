@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `System/App`, `system` systems, `owner` owners; not types), and nothing is offered when more than the new `completion.max` setting
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
+### Fixed
+- `haya mcp`: `find` lists without terms: `entity=app` (or any kind) or a filter alone lists everything that matches, `*` counts as no terms, and a truncated list says how to see the rest. Before, `terms` was required and agents got "No matches." when they tried `*`.
+
 ### Changed
 - `haya find` behaves as before. Its answer code moved into `Haya.Core` (`QueryAnswer`), so `haya mcp` shares it with the CLI.
 - `haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.

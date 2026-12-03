@@ -39,13 +39,13 @@ module McpTools =
     let private find : Tool =
         { Name = "find"
           Description =
-            "Search systems, apps, owners (teams) and types by name or topic. Ranked rows: id, kind, name, summary, location. "
+            "Search systems, apps, owners (teams) and types by name or topic, or list a kind or filter without terms. Ranked rows: id, kind, name, summary, location. "
             + "Filters narrow; entity searches one kind only (type needs app or system)."
           InputSchema =
-            "{\"type\":\"object\",\"properties\":{\"terms\":{\"type\":\"string\",\"description\":\"Words to search for\"},"
+            "{\"type\":\"object\",\"properties\":{\"terms\":{\"type\":\"string\",\"description\":\"Words to search for; omit to list by entity or filter\"},"
             + entityProp allEntities + "," + filterProps
-            + ",\"limit\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Most rows per kind (default 20)\"}},"
-            + "\"required\":[\"terms\"],\"additionalProperties\":false}" }
+            + ",\"limit\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Most rows per kind (default 20; 100 when listing without terms)\"}},"
+            + "\"required\":[],\"additionalProperties\":false}" }
 
     let private show : Tool =
         { Name = "show"
@@ -248,13 +248,28 @@ module McpTools =
 
     let private runFind (rank: string list -> string list option) (index: Index.Index) (args: Args) : Result<ToolResult, string> =
         result {
-            let! terms = reqString "terms" args
+            let! terms = optString "terms" args
             let! entity = optEntity allNouns args
             let! filters = filtersOf args
             let! limit = optInt "limit" args
-            let words = terms.Split([| ' '; '\t'; '\n' |]) |> Array.toList |> List.filter (fun w -> w <> "")
-            let ranking = rank words
-            let limit = max 1 (defaultArg limit 20)
+            // `*` and blanks mean no terms: the call lists instead of searching
+            let words =
+                (defaultArg terms "").Split([| ' '; '\t'; '\n' |])
+                |> Array.toList
+                |> List.filter (fun w -> w <> "" && w.Trim('*') <> "")
+            let listing = words.IsEmpty
+            let ranking = if listing then None else rank words
+            let limit = max 1 (defaultArg limit (if listing then 100 else 20))
+            let entity =
+                if listing && entity.IsNone && not (Query.Filters.set filters).IsEmpty then
+                    // a filter without a kind: the first of apps, systems, owners that has every filter set
+                    [ Resolve.Noun.App; Resolve.Noun.System; Resolve.Noun.Owner ]
+                    |> List.tryFind (fun n -> Query.Filters.set filters |> List.forall (fun f -> List.contains f (Query.filtersOf n)))
+                else entity
+            if listing && entity.IsNone then
+                return
+                    fail "find needs terms, or a kind or filter to list. Valid: find entity=app (or system, owner); find appKind=Service; find system=<System>; find terms=<words>."
+            else
             match entity with
             | None ->
                 let options = { Query.FindOptions.defaults with Filters = filters; Ranking = ranking; Limit = limit }
@@ -293,9 +308,12 @@ module McpTools =
                         | Ok page ->
                             // the paging hint of the CLI does not apply: the count line below says what is left
                             let body = QueryText.Compact.ls { page with Total = page.Offset + page.Rows.Length }
+                            let hidden = page.Total - page.Rows.Length
+                            let more =
+                                if hidden > 0 then [ $"... {hidden} more not shown: raise limit or narrow with a filter" ] else []
                             let text =
                                 if page.Rows.IsEmpty then body
-                                else lines [ [ body ]; [ $"{page.Rows.Length} shown of {page.Total}" ] ]
+                                else lines [ [ body ]; more; [ $"{page.Rows.Length} shown of {page.Total}" ] ]
                             return { Text = text; IsError = false }
         }
 

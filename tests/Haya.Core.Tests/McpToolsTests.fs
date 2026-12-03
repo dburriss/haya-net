@@ -45,7 +45,7 @@ let ``every schema is a JSON object schema listing its required arguments`` () =
     for t in McpTools.tools do
         Assert.Equal("object", Index.Json.getStr "type" (schema t))
         Assert.NotEmpty(t.Description)
-    Assert.Equal<string list>([ "terms" ], required McpTools.tools[0])
+    Assert.Equal<string list>([], required McpTools.tools[0])
     for t in McpTools.tools |> List.skip 1 do
         Assert.Equal<string list>([ "name" ], required t)
     // required arguments are declared properties
@@ -74,7 +74,7 @@ let ``a bad call is an error answer, never an exception`` () =
     Assert.Contains("Unknown tool 'nope'", err "nope" "{}")
     Assert.Contains("not valid JSON", err "find" "{not json")
     Assert.Contains("must be a JSON object", err "find" "[1]")
-    Assert.Contains("Argument 'terms' is required", err "find" "{}")
+    Assert.Contains("find entity=app", err "find" "{}")
     Assert.Contains("Argument 'name' is required", err "show" "")
     Assert.Contains("Unknown argument 'bogus' for show. Valid: name, entity, full.", err "show" """{"name":"Dispatch","bogus":1}""")
     Assert.Contains("Argument 'full' must be true or false", err "show" """{"name":"Dispatch","full":"yes"}""")
@@ -97,6 +97,42 @@ let ``find searches every kind and says how many are shown`` () =
     Assert.DoesNotContain("haya index", text)
     let last = (lines text) |> List.last
     Assert.Matches(@"^\d+ shown of \d+$", last)
+
+[<Fact>]
+let ``find with entity only lists every app`` () =
+    let text = ok "find" """{"entity":"app"}"""
+    let apps = lines text |> List.filter (fun l -> l.Contains "  app  ")
+    Assert.True(apps.Length > 1)
+    Assert.Equal($"{apps.Length} shown of {apps.Length}", lines text |> List.last)
+
+[<Fact>]
+let ``find star behaves like no terms`` () =
+    Assert.Equal(ok "find" """{"entity":"app"}""", ok "find" """{"terms":"*","entity":"app"}""")
+    Assert.Equal(ok "find" """{"entity":"app"}""", ok "find" """{"terms":" * ** ","entity":"app"}""")
+
+[<Fact>]
+let ``find with a filter and no terms or entity lists apps`` () =
+    let text = ok "find" """{"appKind":"Api"}"""
+    Assert.Matches(@"^\d+ shown of \d+$", lines text |> List.last)
+    Assert.DoesNotContain("  owner  ", text)
+
+[<Fact>]
+let ``find with terms and filters still ranks`` () =
+    let text = ok "find" """{"terms":"gateway","entity":"app"}"""
+    Assert.Equal(2, lines text |> List.filter (fun l -> l.Contains "  app  Gateway") |> List.length)
+
+[<Fact>]
+let ``find with nothing names the valid ways to list`` () =
+    for args in [ "{}"; """{"terms":"*"}"""; """{"terms":"  "}""" ] do
+        let e = err "find" args
+        Assert.Contains("find entity=app", e)
+        Assert.Contains("find appKind=Service", e)
+
+[<Fact>]
+let ``find listing says how to see the rest when the limit cut it`` () =
+    let text = ok "find" """{"entity":"app","limit":1}"""
+    Assert.Contains("raise limit or narrow with a filter", text)
+    Assert.Matches(@"^1 shown of \d+$", lines text |> List.last)
 
 [<Fact>]
 let ``find with no match says so`` () =

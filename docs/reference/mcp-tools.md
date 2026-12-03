@@ -34,11 +34,11 @@ When the name is not an exact match, the answer starts with `Resolved '<input>' 
 
 ## `find`
 
-Search systems, apps, owners (teams) and types by name or topic.
+Search systems, apps, owners (teams) and types by name or topic, or list a kind or filter without terms.
 
 | Argument | Type | Required | Default | Allowed values and meaning |
 | --- | --- | --- | --- | --- |
-| `terms` | string | yes | none | Words to search for, split on spaces. Blank counts as missing. |
+| `terms` | string | no | none | Words to search for, split on spaces. Omit it, or give only blanks or `*`, to list instead (see below). |
 | `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. With `entity`, only that kind is listed. |
 | `system` | string | no | none | A system name. Narrows apps, owners and types. A JSON array of names is also taken, and matches any of them. |
 | `owner` | string | no | none | An owner name. Narrows systems, apps and types. Array as for `system`. |
@@ -47,7 +47,12 @@ Search systems, apps, owners (teams) and types by name or topic.
 | `appKind` | string | no | none | `Api`, `Worker`, `Service`, `WebApp`, `Database` or `Queue`. Narrows apps only. Array as for `system`. |
 | `tech` | string | no | none | A technology name. Narrows apps only. Array as for `system`. |
 | `app` | string | no | none | `App` or `System/App`. Narrows types only. Array as for `system`. |
-| `limit` | integer | no | `20` | Most rows per kind. Values below 1 count as 1. |
+| `limit` | integer | no | `20`, or `100` without terms | Most rows per kind. Values below 1 count as 1. |
+
+**Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is
+`find entity=app`. A filter without `entity` lists apps if they have every filter set (`appKind=Api`), else systems, else owners.
+With no terms, no `entity` and no filter the answer is an error naming these forms. A truncated listing says
+`... N more not shown: raise limit or narrow with a filter` before the `N shown of M` line.
 
 Different filters combine with AND. A filter that a kind does not have leaves that kind out of the answer (for example
 `appKind` lists apps only). With `entity=type`, a type search needs `app` or `system`, otherwise the answer is an error
