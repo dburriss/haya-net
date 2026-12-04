@@ -1,18 +1,22 @@
 # `haya mcp` against the CLI: eval results
 
-Status: results record, 2026-12-01 to 2026-12-04, main. Companion to [eval-tiers-results.md](eval-tiers-results.md) (the tier
+Status: results record, 2026-12-01 to 2026-12-04, main; follow-up at the end. Companion to [eval-tiers-results.md](eval-tiers-results.md) (the tier
 baseline this builds on), [agent-tool-use-and-cli-vs-mcp.md](agent-tool-use-and-cli-vs-mcp.md) (the hypothesis) and
 [ADR026](../docs/adr/ADR026-mcp-server.md) (the server). Raw transcripts stay in the git-ignored `evals/results/` on the machine
 that ran them (`smoke-mcp*`, `calibrate-h23-32`, `mcp-h23-32`, `mcp-h23-32b`, `pilot-b`).
 
 ## Result in one paragraph
 
-On Haiku 5.5, over 70 tasks, the `mcp` arm (four tools, names as input, no Bash) was **not better than the `cli` arm**. Cost per
-run was 8-20% higher, turns were -4% to +4% (not different), and accuracy was level on the medium tier and about 1.6 tasks lower on
-the 44 hard tasks of the pilot. Every confidence interval for cost and turns includes zero, so the honest reading is "no clear
-benefit", not "worse". The go bar (accuracy non-inferior and cost or turns at least 20% lower) was missed on every comparison.
-The hypothesis that names-as-input and in-band completeness lines remove calls was **not supported on Haiku**. It was not tested on
-Sonnet or Opus.
+Two results, in time order. **First pass (Haiku 5.5, 70 tasks, before the tool fixes):** the `mcp` arm (four tools, names as input, no
+Bash) was not better than `cli`: cost per run 8-20% higher, turns level, hard accuracy about 1.6 tasks lower, every confidence
+interval including zero. **After the fixes (list-all `find`, ids without the kind prefix, ambiguity fixes), re-run on Haiku and
+Sonnet 5.5:** accuracy is level or better, tool errors fell from about 0.5 to 0-0.1 per run, and `mcp` needs fewer turns: -12.5%
+(H23-H32, Haiku), -23.9% (40-task pilot slice, Haiku, CI excludes zero) and -31.0% (30 tasks, Sonnet, 1 repeat, CI excludes
+zero). Cost per run is 10-17% lower on Haiku and level on Sonnet (CI includes zero). The go bar (accuracy non-inferior and cost or
+turns at least 20% lower) is met on the pilot slice and, on turns, on Sonnet. It is not met on H23-H32. The samples are small and the
+Sonnet and pilot task sets are partly chosen from earlier movers, so read it as "a real turn saving on long walks, no cost saving
+yet on Sonnet", not as a settled benefit. The first-pass numbers are kept below as the record of what the fixes changed. Opus was
+not run.
 
 ## What was compared
 
@@ -99,8 +103,7 @@ design targets. One task, one run: an anecdote, not a result.
 
 ## Limits of this result
 
-- Haiku only. Sonnet and Opus were not run, and a stronger model may use the tools differently. The budget allowed it; the cost
-  to date did not justify it before seeing a signal.
+- First pass: Haiku only. The follow-up adds Sonnet (30 tasks, 1 repeat); Opus was not run.
 - Small samples: 10 and 60 tasks, 3 repeats, and the CIs include zero for cost and turns.
 - The H23-H32 `cli` runs and the `mcp` re-run are a day apart but use the same task text; the pilot's two arms ran in one session.
 - The hard tasks were written to be hard for `cli` before the server existed. That keeps them honest, but it favours questions
@@ -110,14 +113,13 @@ design targets. One task, one run: an anecdote, not a result.
 
 ## Recommendations
 
-1. **Do not claim a cost or turn benefit for `haya mcp` yet.** Say what is true: it works, it gives the same answers at about the
-   same price on Haiku, and it removes the need for a Bash tool.
-2. **Add a list-everything path** to `find` (terms optional when `entity` or a filter is set, or `*` as match-all), accept ids with
-   or without the kind prefix, and consider a completeness line for filtered listings. These come from observed failures, not from
-   the task answers.
-3. **Re-run H23-H32 and a slice of the pilot on both arms after those changes**, about $0.8 and $1.5. Then run a Sonnet subset
-   (about 30 discriminating tasks, `mcp` and `cli`, 1 repeat, about $4.5) to see whether a stronger model benefits. Opus needs a
-   separate approval.
+1. **Claim what the follow-up supports:** `haya mcp` gives the same or better accuracy, removes the need for a Bash tool, and
+   needs about 12-31% fewer turns (long whole-graph walks drop from 50-68 turns to 10-14). Cost per run is 10-17% lower on Haiku
+   and level on Sonnet. Do not claim a cost saving across models yet.
+2. **Done:** a list-everything path in `find` (terms optional when `entity` or a filter is set, `*` as match-all) and ids accepted
+   with or without the kind prefix (commits `512fe47`, `d767b23`). Every `find` listing now also ends with `N shown of M` (ADR026).
+3. **Done:** H23-H32 and a 40-task pilot slice re-run on both arms (Haiku), then a 30-task Sonnet subset (1 repeat). Next, if wanted:
+   more Sonnet repeats or the full 60-task pilot to remove the selection bias, and Opus, which needs a separate approval.
 4. **A bulk query** (dependencies of every app in one answer) would address the whole-graph class that dominates the hard tier.
    That is a product decision, not a fix, and should be taken with the owner.
 5. **Harness:** keep the cache outside the work dir, the server stderr log and the error classifier; extend the classifier to the
@@ -134,3 +136,24 @@ bun evals/run.ts --tasks <60 medium and hard task ids without H23-H32> --arms mc
 bun evals/compare.ts evals/results/calibrate-h23-32 evals/results/mcp-h23-32b
 bun evals/compare.ts evals/results/pilot-b evals/results/pilot-b --a cli --b mcp
 ```
+
+## Follow-up, 2026-12-04: re-run after the tool fixes, and Sonnet
+
+Run after the list-all `find`, the bare-id and the ambiguity fixes (commits `512fe47`, `d767b23`). Same harness, strict scoring,
+`compare.ts`. Raw runs are in the git-ignored `evals/results/` (`rerun-h23-32`, `pilot-c1`, `pilot-c2`, `sonnet-1`, `sonnet-2`).
+
+| Run | Model | Tasks x repeats | Right, `cli` / `mcp` | Cost per run, `mcp` vs `cli` | Turns per run, `mcp` vs `cli` | Verdict |
+| --- | --- | --- | ---: | --- | --- | --- |
+| H23-H32 | Haiku 5.5 | 10 x 3 | 8.7 / 8.7 of 10 | -10.4% | -12.5% | NO-GO (bar 20%) |
+| Pilot slice | Haiku 5.5 | 40 x 3 | 36.0 / 37.7 of 40 | -16.8%, CI [-0.002, -0.000] | -23.9%, CI [-11.5, -2.3] | GO |
+| Sonnet subset | Sonnet 5.5 | 30 x 1 | 29 / 30 | -3.1%, CI [-0.014, 0.008] | -31.0%, CI [-17.3, -3.7] | GO on turns |
+
+- Tool errors per run fell from about 0.5 to 0.0-0.1 on `mcp`; the earlier Haiku result (no clear benefit) is superseded by these.
+- On Sonnet the saving is turns, not cost: cost per run is level (the CI includes zero) because `mcp` runs cost more on some tasks
+  (H10, H09, H19, H15, H28). Wins are the long walks: H11, H12, H20, H25 and H30 go from 52-68 turns to 10-14.
+- Caveats: Sonnet is 1 repeat on 30 tasks chosen from the Haiku movers and H23-H32 (selection bias, no medium tasks to speak of).
+  The pilot slice is 40 of 60 tasks, 16 of them picked as earlier movers. The first H23-H32 re-run lost 19 of 60 runs to killed
+  `claude` processes (no result message, probably the machine sleeping); those 19 cells were re-run and merged, and later runs
+  used `caffeinate`. The `mcp` arm still has no Bash tool, which gives it a head start of about 1.5K tokens per turn.
+- Spend: $5.2 before, $0.62 for the H23-H32 re-run, $1.27 for the pilot slice, $4.54 for Sonnet; about $11.7 of the $15 cap.
+  No Opus run.

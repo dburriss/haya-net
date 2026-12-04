@@ -59,12 +59,15 @@ model what to ask for. The cost is a second way in, which must stay the same que
   The size has not been measured.
 - **The tool list costs context on every session.** About 800 tokens for `tools/list` in the spike. The schemas are kept short
   and the descriptions say what to ask first.
-- **No measured benefit over the CLI yet.** The `cli` and `mcp` arms were compared on Haiku 5.5 over 70 tasks
-  ([research/mcp-vs-cli-results.md](../../research/mcp-vs-cli-results.md)): cost per run 8-20% higher, turns -4% to +4%, accuracy level
-  on the medium tier and about 1.6 of 44 tasks lower on the hard tier, with every cost and turn interval including zero. The go bar
-  (accuracy non-inferior and 20% fewer turns or lower cost) was missed. The comparison has a known confound (the `mcp` arm has no
-  Bash tool; `evals/README.md`) and was not run on Sonnet or Opus. The decision to ship the server stands on what it removes (a
-  Bash tool, shell quoting and id lookups for the agent), not on a cost saving.
+- **Benefit over the CLI: fewer turns, no clear cost saving.** The first comparison (Haiku 5.5, 70 tasks, before the gaps below were
+  closed) showed no benefit: cost per run 8-20% higher, turns -4% to +4%, hard accuracy about 1.6 of 44 tasks lower, every interval
+  including zero. After the fixes, `mcp` against `cli` on the same harness
+  ([research/mcp-vs-cli-results.md](../../research/mcp-vs-cli-results.md), follow-up): accuracy level or better; turns -12.5%
+  (H23-H32, Haiku), -23.9% (40-task slice, Haiku) and -31.0% (30 tasks, Sonnet 5.5, 1 repeat); cost -10% and -17% on Haiku and
+  -3% (interval includes zero) on Sonnet. The long whole-graph walks gain most (50-68 turns down to 10-14). The samples are small and
+  partly chosen from earlier movers, the `mcp` arm has no Bash tool (a confound of about 1.5K tokens per turn), and Opus was not run.
+  Claim fewer turns, not a cost saving across models; the decision to ship stands on what the server removes (a Bash tool, shell
+  quoting and id lookups for the agent).
 - **Known gaps found by the evals:** ~~`find` cannot list everything~~ (closed: `find` lists by `entity` or a filter without terms, and `*` means no terms; 26% of `mcp` runs had tried `terms: "*"`). ~~ids printed as `app:name` are not accepted without the prefix~~ (closed: `Resolve` also tries the kind prefix, so `name=ordering_orders_db` works; an exact name still wins over a bare id). ~~filtered listings carry no completeness line~~ (closed: every `find` listing ends with `N shown of M`, and a truncated one says how to see the rest). No gaps from the evals are still open. See the results note.
 - **Staleness is visible, not fixed.** An agent that edits code and then asks gets the old answer with a note. Refreshing is up to
   the person or the agent (`haya cache build`).
