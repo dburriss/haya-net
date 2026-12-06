@@ -198,9 +198,19 @@ module Descriptors =
                 match s with
                 | :? IAssemblySymbol as a -> a.Name
                 | _ -> s.ContainingAssembly.Name
+            // Roslyn hands back the classes of a project in the order the file system listed its files, which differs between
+            // machines. Within a project they are put in the order of the source: file path, then position in the file. This is
+            // the order the TypeScript analyser reads a package in, so both list an app's classes alike. The projects keep the
+            // order they were first found in.
+            let inSourceOrder (symbols: ISymbol list) =
+                let key (s: ISymbol) =
+                    let start = s.Locations |> Seq.tryFind (fun l -> l.IsInSource) |> Option.map (fun l -> l.SourceSpan.Start) |> Option.defaultValue 0
+                    componentSource rootPath s, start
+                symbols |> List.groupBy projectOf |> List.collect (fun (_, group) -> group |> List.sortBy key)
             let toDescriptors (symbols: ISymbol list seq) =
                 // the same symbol is found once per attribute name searched: map each only once
                 symbols |> Seq.concat |> Seq.distinctBy (fun s -> s.ToDisplayString(), s.Kind) |> Seq.toList
+                |> inSourceOrder
                 |> List.collect (fun s -> mapDescriptors rootPath s |> List.map (fun d -> projectOf s, d))
             let referencedTypes =
                 referenced |> Seq.concat |> Seq.distinctBy (fun (a, t) -> a.Name, t.ToDisplayString()) |> Seq.toList
