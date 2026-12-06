@@ -2,8 +2,8 @@ using Confluent.Kafka;
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "OrderReadModel",
+[assembly: App(
+    Name = "OrderReadModel",
     Description = "Query-friendly view of orders",
     System = "Ordering",
     Repository = "shop/orderreadmodel",
@@ -50,7 +50,7 @@ public class OrderReadModel(OrderEventsClient orderEvents, OrdersViewDbClient or
     Protocol = "Kafka",
     DataDescription = "Consume orders",
     Description = "Stream of order lifecycle events",
-    AppName = "OrderEvents",
+    Name = "OrderEvents",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
@@ -78,7 +78,7 @@ public class OrderEventsClient(IConsumer<string, string> consumer)
     Protocol = "PostgreSQL",
     DataDescription = "Project orders",
     Description = "Store for the order read model",
-    AppName = "OrdersViewDb",
+    Name = "OrdersViewDb",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/ordersviewdb",

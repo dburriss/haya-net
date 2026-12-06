@@ -2,8 +2,8 @@ using Confluent.Kafka;
 using Google.Cloud.BigQuery.V2;
 using Haya;
 
-[assembly: Meta(
-    AppName = "EventCollector",
+[assembly: App(
+    Name = "EventCollector",
     Description = "Collects business events for analysis",
     System = "Analytics",
     Repository = "shop/eventcollector",
@@ -72,7 +72,7 @@ public class EventCollector(OrderEventsClient orderEvents, CatalogEventsClient c
     Protocol = "Kafka",
     DataDescription = "Consume orders",
     Description = "Stream of order lifecycle events",
-    AppName = "OrderEvents",
+    Name = "OrderEvents",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
@@ -105,7 +105,7 @@ public class OrderEventsClient(IConsumer<string, string> consumer)
     Protocol = "Kafka",
     DataDescription = "Consume changes",
     Description = "Stream of product changes",
-    AppName = "CatalogEvents",
+    Name = "CatalogEvents",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogevents",
@@ -138,7 +138,7 @@ public class CatalogEventsClient(IConsumer<string, string> consumer)
     Protocol = "Parquet",
     DataDescription = "Write events",
     Description = "Store for analytics data",
-    AppName = "DataWarehouse",
+    Name = "DataWarehouse",
     System = "Analytics",
     Relationship = Relationship.Internal,
     Repository = "shop/datawarehouse",

@@ -92,14 +92,14 @@ for (const file of TASK_FILES) {
 
 const norm = (s: string) => s.toLowerCase().replaceAll("\\", "/");
 
-// Every app name of the sample org, from the describe files (`meta.appName`): what `exact` checks the answer against.
+// Every app name of the sample org, from the describe files (`app.name`): what `exact` checks the answer against.
 function allAppNames(): string[] {
   const dir = join(ROOT, "examples/org-explorer/describe");
   const names = new Set<string>();
   for (const f of readdirSync(dir)) {
     const text = readFileSync(join(dir, f), "utf8");
     const doc = f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text);
-    for (const a of doc.apps ?? []) if (a.meta?.appName) names.add(a.meta.appName);
+    for (const a of doc.apps ?? []) if (a.app?.name) names.add(a.app.name);
   }
   return [...names].sort();
 }

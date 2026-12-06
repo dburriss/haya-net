@@ -14,7 +14,7 @@ Why Haya is built as several projects, and how the C# and TypeScript tools stay 
   `Explore.fs` embeds that graph in a page whose viewer (a Cytoscape.js app in **Haya.Viewer**) is bundled into the committed,
   generated `ViewerAssets.fs`, so both stacks emit the same page ([ADR011](../adr/ADR011-interactive-html-explorer.md)).
 - **Haya.Roslyn** analyses C# with Roslyn and turns attributes into Core descriptors. **Haya.Tool** is its Flap CLI (the command tree is in **Haya.Cli**).
-- **Haya.Bun** is the TypeScript CLI. Its analyser reads decorators and `meta()` with the TypeScript compiler API without
+- **Haya.Bun** is the TypeScript CLI. Its analyser reads decorators and `app()` with the TypeScript compiler API without
   running your code ([ADR005](../adr/ADR005-typescript-annotations-and-analyser.md)). Core is compiled to TypeScript with
   Fable, so rendering is the same code on both stacks ([ADR004](../adr/ADR004-fable-compatible-core-libraries.md),
   [ADR002](../adr/ADR002-bun-typescript-runtime.md)).

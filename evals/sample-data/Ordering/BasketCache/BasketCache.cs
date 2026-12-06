@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "BasketCache",
+[assembly: App(
+    Name = "BasketCache",
     Description = "Fast storage for active baskets",
     System = "Ordering",
     Repository = "shop/basketcache",

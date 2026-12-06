@@ -4,8 +4,8 @@
 import { existsSync } from "node:fs";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import { analyse, analyseWithMembers, AnalysisError } from "./analyser/analyser.ts";
-import { toFableApp } from "./analyser/bridge.ts";
+import { analyseAll, AnalysisError } from "./analyser/analyser.ts";
+import { toFableApps } from "./analyser/bridge.ts";
 import type { App } from "./fable_output/Haya.Core/Model.ts";
 import { ofArray } from "./fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import {
@@ -39,7 +39,7 @@ const detailUsage =
   "Level of detail. systems (systems and how they connect), apps (the apps inside their systems), components (the classes inside the apps) or members (also each class's constructors, public members and dependencies). With -f html, components adds the classes to the explorer and members their constructors, members and dependencies; in the Mermaid diagram, members also draws the dependencies between classes (default: systems)";
 // Same text as CliText.describeDetailUsage in src/Haya.Tool/Cli.fs
 const describeDetailUsage =
-  "Level of detail. apps (responsibilities, collaborators and meta), components (the same as apps today: classes are already named on each responsibility and collaborator) or members (adds each annotated class's constructors, public members and dependencies) (default: apps)";
+  "Level of detail. apps (responsibilities, collaborators and the app), components (the same as apps today: classes are already named on each responsibility and collaborator) or members (adds each annotated class's constructors, public members and dependencies) (default: apps)";
 /** The configuration for commands run here; a broken file or variable stops the command with its message. */
 const loadConfig = (): Resolved => {
   const loaded = Config.load(process.cwd());
@@ -58,7 +58,7 @@ const dataFormat = (f: Format) => (f === "yaml" ? DataFormat_Yaml() : DataFormat
 const defaultFile = (format: Format, name: string) => `./${name}.${format}`;
 
 /**
- * The apps of one input: a haya describe file (json/yaml) or an analysed tsconfig.json / directory (one app). With
+ * The apps of one input: a haya describe file (json/yaml) or an analysed tsconfig.json / directory (one app or several, ADR027). With
  * `members`, the analyser also collects each annotated class's constructors and public members.
  */
 const loadOne = (inputPath: string, members: boolean): App[] => {
@@ -68,9 +68,11 @@ const loadOne = (inputPath: string, members: boolean): App[] => {
     if (decoded.tag === 1) throw new Error(decoded.fields[0]);
     return Array.from(decoded.fields[0]);
   }
-  if (!members) return [toFableApp(analyse(inputPath, process.cwd()))];
-  const analysis = analyseWithMembers(inputPath, process.cwd());
-  return [toFableApp(analysis.descriptors, analysis.components, analysis.typeGraph)];
+  const { apps, diagnostics } = toFableApps(analyseAll(inputPath, process.cwd(), members));
+  for (const d of diagnostics) console.error(`${d.isError ? "Error" : "Warning"}: ${d.message}`);
+  const errors = diagnostics.filter((d) => d.isError);
+  if (errors.length > 0) throw new Error(errors.map((d) => d.message).join("\n"));
+  return apps;
 };
 
 /** Loads every input and merges them into one system; conflicts between inputs are warned about on stderr. */

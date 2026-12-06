@@ -21,6 +21,16 @@ let allDescriptors = task {
                         return! sln |> Descriptors.getDescriptors "" Descriptors.attributeNames
                         } |> Async.AwaitTask |> Async.RunSynchronously
 
+/// The whole analysis of the example solution, and the apps worked out from it (the solution has two, ADR027).
+let allAnalysis = task {
+                    let! sln = "../../../../../examples/dotnet/Example.sln" |> Roslyn.openSolutionWith ["Configuration", configuration]
+                    return! sln |> Descriptors.getAnalysisWith Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+                    } |> Async.AwaitTask |> Async.RunSynchronously
+
+let solutionApps =
+    let partitioned, _ = Partition.apps allAnalysis.Projects allAnalysis.Components
+    partitioned |> List.map (_.App)
+
 let filterToComponentName (componentName: string) (descriptors: Descriptor list) =
     descriptors |> List.filter (function
                                         | Responsibility r -> r.ComponentName = componentName
@@ -42,8 +52,9 @@ let ``Descriptors returned for ResponsibilityAttribute`` () = task {
 }
 
 [<Fact>]
-let ``The example solution has a person collaborator`` () =
-    let customer = allDescriptors |> Descriptor.collaborators |> List.find (fun c -> c.AppName = "Customer")
+let ``The example solution has a user`` () =
+    let customer = allDescriptors |> Descriptor.collaborators |> List.find (fun c -> c.Name = "Customer")
+    Assert.True(customer.User)
     Assert.Equal(AppKind.Person, customer.Kind)
     Assert.Equal(Relationship.External, customer.Relationship)
     Assert.Equal(Direction.Upstream, customer.Direction)
@@ -56,16 +67,16 @@ let ``Descriptors returned for CollaboratorAttribute`` () = task {
     Assert.Equal("HTTPS", descriptor.Protocol)
     Assert.Equal("Request payment", descriptor.DataDescription)
     Assert.Equal("Handles cart checkout for a customer", descriptor.Description)
-    Assert.Equal("Checkout", descriptor.AppName)
+    Assert.Equal("Checkout", descriptor.Name)
     Assert.Equal("WebShop", descriptor.System)
     Assert.Equal(Relationship.Internal, descriptor.Relationship)
     Assert.Equal("org/checkout-api", descriptor.Repository)
 }
 
 [<Fact>]
-let ``Descriptors returned for MetaAttribute`` () = task { 
-    let meta = allDescriptors |> Descriptor.metas |> List.head
-    Assert.Equal("PaymentsApi", meta.AppName)
+let ``Descriptors returned for AppAttribute`` () = task { 
+    let meta = allDescriptors |> Descriptor.apps |> List.head
+    Assert.Equal("PaymentsApi", meta.Name)
     Assert.Equal("Handles processing payment for a shopping cart", meta.Description)
     Assert.Equal("Ordering Team", meta.Owner)
     Assert.Equal("Ordering", meta.System)
@@ -76,7 +87,7 @@ let ``Descriptors returned for MetaAttribute`` () = task {
 
 
 // Attributes split over several projects of one solution (examples/dotnet-multi):
-//   Api      (exe)     [assembly: Meta] + [Responsibility], references Adapters
+//   Api      (exe)     [assembly: App] + [Responsibility], references Adapters
 //   Adapters (library) [Collaborator]
 //   Orphan   (library) [Responsibility], in the solution but referenced by nobody
 let multiProjectDescriptors = task {
@@ -85,14 +96,14 @@ let multiProjectDescriptors = task {
                                 } |> Async.AwaitTask |> Async.RunSynchronously
 
 [<Fact>]
-let ``Multi-project: Meta from the program assembly is found`` () =
-    let meta = multiProjectDescriptors |> Descriptor.metas |> List.exactlyOne
-    Assert.Equal("PaymentsApi", meta.AppName)
+let ``Multi-project: App from the program assembly is found`` () =
+    let meta = multiProjectDescriptors |> Descriptor.apps |> List.exactlyOne
+    Assert.Equal("PaymentsApi", meta.Name)
 
 [<Fact>]
 let ``Multi-project: Collaborator in a referenced adapter project is found`` () =
     let c = multiProjectDescriptors |> filterToComponentName "VisaAdapter" |> Descriptor.collaborators |> List.exactlyOne
-    Assert.Equal("Visa", c.AppName)
+    Assert.Equal("Visa", c.Name)
     Assert.Contains("Adapters.cs", c.ComponentSource)
 
 [<Fact>]
@@ -109,7 +120,7 @@ let private cmd format : Haya.Core.DescribeCommand =
     { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Apps; CurrentDirectory = "" }
 
 let private app name system (collaborators: (string * string * Relationship) list) : App =
-    { Meta = Some { AppName = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    { Info = Some { Name = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
       Language = Language.Unknown
       Components = []
       Responsibilities = []
@@ -117,12 +128,12 @@ let private app name system (collaborators: (string * string * Relationship) lis
         collaborators
         |> List.map (fun (cName, cSystem, rel) ->
             { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = ""
-              AppName = cName; System = cSystem; Relationship = rel; ComponentName = ""; ComponentSource = ""
-              Repository = ""; Owner = ""; Kind = AppKind.Unspecified }) }
+              Name = cName; System = cSystem; Relationship = rel; ComponentName = ""; ComponentSource = ""
+              Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" }) }
 
 [<Fact>]
 let ``Describe output decodes back to the same apps in json and yaml`` () =
-    let apps = [ App.ofDescriptors allDescriptors; app "Other" "Billing" [ "Visa", "Visa", Relationship.External ] ]
+    let apps = solutionApps @ [ app "Other" "Billing" [ "Visa", "Visa", Relationship.External ] ]
     let check format fileName =
         let text = Haya.Core.Describe.serialize (cmd format) apps
         match Haya.Core.Decode.apps fileName text with
@@ -138,7 +149,7 @@ let ``Decode reads the version 0.0 single app document`` () =
     let legacy = """{"collaborators":[],"meta":{"appName":"A","description":"d","system":"S","repository":"","owner":"o"},"responsibilities":[{"description":"r","componentName":"C","componentSource":"c.cs"}],"version":"0.0"}"""
     match Haya.Core.Decode.apps "x.json" legacy with
     | Ok [ a ] ->
-        Assert.Equal("A", (App.meta a).AppName)
+        Assert.Equal("A", (App.info a).Name)
         Assert.Equal(1, a.Responsibilities.Length)
     | other -> failwithf "unexpected %A" other
 
@@ -152,17 +163,17 @@ let ``Decode rejects documents that are not describe output`` () =
 let ``Merge combines apps with the same system and name and warns on conflicts`` () =
     let a = app "Api" "Ordering" [ "Visa", "Visa", Relationship.External ]
     let b = { app "api" "ordering" [ "Visa", "Visa", Relationship.External; "Db", "Ordering", Relationship.Internal ] with
-                Meta = Some { (App.meta (app "api" "ordering" [])) with Description = "different" } }
+                Info = Some { (App.info (app "api" "ordering" [])) with Description = "different" } }
     let other = app "Web" "Ordering" []
     let merged, warnings = Haya.Core.Merge.apps [ a; b; other ]
     Assert.Equal(2, merged.Length)
     Assert.Equal(2, merged.Head.Collaborators.Length)
-    Assert.Equal("Api", (App.meta merged.Head).AppName)
+    Assert.Equal("Api", (App.info merged.Head).Name)
     Assert.Single(warnings) |> ignore
 
 [<Fact>]
 let ``Merge never merges apps without a meta`` () =
-    let anon = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
     let merged, _ = Haya.Core.Merge.apps [ anon; anon ]
     Assert.Equal(2, merged.Length)
 
@@ -194,11 +205,11 @@ let ``A class with both Responsibility and Collaborator yields one of each`` () 
     let r = ds |> Descriptor.responsibilities |> List.exactlyOne
     let c = ds |> Descriptor.collaborators |> List.exactlyOne
     Assert.Equal("Does both", r.Description)
-    Assert.Equal("Elsewhere", c.AppName)
+    Assert.Equal("Elsewhere", c.Name)
 
 [<Fact>]
 let ``Backstage without a meta catalogues only the collaborators`` () =
-    let anon = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let yaml = Haya.Core.Backstage.generateCatalog { InputPaths = []; OutputPath = ""; Format = Haya.Core.DataFormat.Yaml; CurrentDirectory = "" } [ anon ]
     Assert.Contains("visa-visa", yaml)
 
@@ -255,13 +266,13 @@ let ``Backstage honours the json format`` () =
 
 // --- C4 container diagram (crc -cc, diagram -t c4container) and app tech/kind ---
 
-let private withMeta f (a: App) = { a with Meta = a.Meta |> Option.map f }
+let private withInfo f (a: App) = { a with Info = a.Info |> Option.map f }
 
 [<Fact>]
 let ``Container diagram draws apps inside their system boundary with tech and kind`` () =
-    let api = app "Api" "Ordering" [ "Payments", "Ordering", Relationship.Internal ] |> withMeta (fun m -> { m with Tech = "ASP.NET Core"; Kind = AppKind.Api })
-    let payments = app "Payments" "Ordering" [] |> withMeta (fun m -> { m with Kind = AppKind.Database; Tech = "PostgreSQL" })
-    let events = app "Events" "Ordering" [] |> withMeta (fun m -> { m with Kind = AppKind.Queue })
+    let api = app "Api" "Ordering" [ "Payments", "Ordering", Relationship.Internal ] |> withInfo (fun m -> { m with Tech = "ASP.NET Core"; Kind = AppKind.Api })
+    let payments = app "Payments" "Ordering" [] |> withInfo (fun m -> { m with Kind = AppKind.Database; Tech = "PostgreSQL" })
+    let events = app "Events" "Ordering" [] |> withInfo (fun m -> { m with Kind = AppKind.Queue })
     let text = Haya.Core.Diagram.sprintMermaidC4L2 [ api; payments; events ]
     Assert.StartsWith("C4Container", text)
     Assert.Contains("System_Boundary(ordering, \"Ordering\") {", text)
@@ -294,7 +305,7 @@ let ``Container diagram declares a collaborator in an own system without a meta,
 
 [<Fact>]
 let ``Container diagram skips apps without a meta`` () =
-    let anon = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let text = Haya.Core.Diagram.sprintMermaidC4L2 [ anon ]
     Assert.DoesNotContain("Rel(", text)
     Assert.DoesNotContain("Container(", text)
@@ -310,7 +321,7 @@ let private onClass (name: string) (source: string) (a: App) =
 let ``Component diagram draws each app's classes in its boundary with the technology of their file`` () =
     let api =
         { (app "Api" "Ordering" [ "Visa", "Visa", Relationship.External ]) with
-            Responsibilities = [ { Description = "Takes orders"; ComponentName = ""; ComponentSource = "" }; { Description = "Checks stock"; ComponentName = ""; ComponentSource = "" } ] }
+            Responsibilities = [ { Description = "Takes orders"; ComponentName = ""; ComponentSource = ""; App = "" }; { Description = "Checks stock"; ComponentName = ""; ComponentSource = ""; App = "" } ] }
         |> onClass "OrdersController" "src/Orders.cs"
     let text = Haya.Core.Diagram.sprintMermaidC4L3 Detail.Components [ api ]
     Assert.StartsWith("C4Component", text)
@@ -326,7 +337,7 @@ let ``Component diagram draws each app's classes in its boundary with the techno
 let ``Component diagram links classes that name each other, and falls back to the app's container`` () =
     let api = app "Api" "Ordering" [ "Payments", "Ordering", Relationship.Internal; "Db", "Ordering", Relationship.Internal ] |> onClass "PaymentsClient" "src/a.ts"
     let payments = app "Payments" "Ordering" [ "Api", "Ordering", Relationship.Internal ] |> onClass "ApiCallback" "Lib::Payments.ApiCallback"
-    let db = app "Db" "Ordering" [] |> withMeta (fun m -> { m with Kind = AppKind.Database; Tech = "PostgreSQL" })
+    let db = app "Db" "Ordering" [] |> withInfo (fun m -> { m with Kind = AppKind.Database; Tech = "PostgreSQL" })
     let lonely = app "Lonely" "Ordering" [ "Api", "Ordering", Relationship.Internal ] // no class names: falls back on both ends
     let text = Haya.Core.Diagram.sprintMermaidC4L3 Detail.Components [ api; payments; db; lonely ]
     Assert.Contains("title C4 Component Diagram for Ordering", text)
@@ -342,12 +353,12 @@ let ``Component diagram links classes that name each other, and falls back to th
 
 [<Fact>]
 let ``Component diagram numbers classes of the same name in one app`` () =
-    let a = app "Api" "Ordering" [] |> withMeta id
+    let a = app "Api" "Ordering" [] |> withInfo id
     let a =
         { a with
             Responsibilities =
-                [ { Description = "one"; ComponentName = "Handler"; ComponentSource = "a/Handler.cs" }
-                  { Description = "two"; ComponentName = "Handler"; ComponentSource = "b/Handler.cs" } ] }
+                [ { Description = "one"; ComponentName = "Handler"; ComponentSource = "a/Handler.cs"; App = "" }
+                  { Description = "two"; ComponentName = "Handler"; ComponentSource = "b/Handler.cs"; App = "" } ] }
     let text = Haya.Core.Diagram.sprintMermaidC4L3 Detail.Components [ a ]
     Assert.Contains("Component(ordering_api__handler, \"Handler\", \"C#\", \"one\")", text)
     Assert.Contains("Component(ordering_api__handler_2, \"Handler\", \"C#\", \"two\")", text)
@@ -377,36 +388,36 @@ let ``Crc renders the container diagram only for -cc, after the system diagram``
 
 [<Fact>]
 let ``Describe round-trips tech and kind, leaves them out when unset, and reads documents without them`` () =
-    let set = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Tech = "Bun"; Kind = AppKind.WebApp })
+    let set = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Tech = "Bun"; Kind = AppKind.WebApp })
     let unset = app "Plain" "Ordering" []
     let text = Haya.Core.Describe.serialize (cmd Haya.Core.DataFormat.Json) [ set; unset ]
     Assert.Contains("\"tech\": \"Bun\"", text)
     Assert.Contains("\"kind\": \"WebApp\"", text)
     Assert.Equal(1, text.Split("\"kind\"").Length - 1)
-    Assert.Contains("\"version\": \"0.7\"", text)
+    Assert.Contains("\"version\": \"0.8\"", text)
     match Haya.Core.Decode.apps "x.json" text with
     | Ok decoded -> Assert.True(([ set; unset ] = decoded))
     | Error e -> failwith e
     let legacy = """{"apps":[{"collaborators":[],"meta":{"appName":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.1"}"""
     match Haya.Core.Decode.apps "x.json" legacy with
     | Ok [ a ] ->
-        Assert.Equal("", (App.meta a).Tech)
-        Assert.Equal(AppKind.Unspecified, (App.meta a).Kind)
+        Assert.Equal("", (App.info a).Tech)
+        Assert.Equal(AppKind.Unspecified, (App.info a).Kind)
     | _ -> failwith "expected one app"
 
 [<Fact>]
 let ``Merge warns when tech or kind conflict`` () =
-    let a = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Tech = "Bun"; Kind = AppKind.Api })
-    let b = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Tech = "Node"; Kind = AppKind.Worker })
+    let a = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Tech = "Bun"; Kind = AppKind.Api })
+    let b = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Tech = "Node"; Kind = AppKind.Worker })
     let merged, warnings = Haya.Core.Merge.apps [ a; b ]
-    Assert.Equal("Bun", (App.meta merged.Head).Tech)
+    Assert.Equal("Bun", (App.info merged.Head).Tech)
     Assert.Equal(2, warnings.Length)
 
 [<Fact>]
 let ``Describe round-trips lifecycle, tier and language, and leaves them out when unset`` () =
     let set =
         app "Api" "Ordering" []
-        |> withMeta (fun m -> { m with Lifecycle = "production"; Tier = "1" })
+        |> withInfo (fun m -> { m with Lifecycle = "production"; Tier = "1" })
         |> App.withLanguage Language.DotNet
     let unset = app "Plain" "Ordering" []
     let text = Haya.Core.Describe.serialize (cmd Haya.Core.DataFormat.Json) [ set; unset ]
@@ -424,20 +435,20 @@ let ``Describe round-trips lifecycle, tier and language, and leaves them out whe
     let legacy = """{"apps":[{"collaborators":[],"meta":{"appName":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.2"}"""
     match Haya.Core.Decode.apps "x.json" legacy with
     | Ok [ a ] ->
-        Assert.Equal("", (App.meta a).Lifecycle)
-        Assert.Equal("", (App.meta a).Tier)
+        Assert.Equal("", (App.info a).Lifecycle)
+        Assert.Equal("", (App.info a).Tier)
         Assert.Equal(Language.Unknown, a.Language)
     | _ -> failwith "expected one app"
 
 [<Fact>]
 let ``Merge warns when lifecycle or tier conflict and keeps the first known language`` () =
-    let a = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Lifecycle = "production"; Tier = "1" })
+    let a = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Lifecycle = "production"; Tier = "1" })
     let b =
         app "Api" "Ordering" []
-        |> withMeta (fun m -> { m with Lifecycle = "deprecated"; Tier = "2" })
+        |> withInfo (fun m -> { m with Lifecycle = "deprecated"; Tier = "2" })
         |> App.withLanguage Language.JavaScript
     let merged, warnings = Haya.Core.Merge.apps [ a; b ]
-    Assert.Equal("production", (App.meta merged.Head).Lifecycle)
+    Assert.Equal("production", (App.info merged.Head).Lifecycle)
     Assert.Equal(2, warnings.Length)
     Assert.Equal(Language.JavaScript, merged.Head.Language)
 
@@ -449,7 +460,7 @@ let private entity (kind: string) (name: string) (entities: Haya.Core.Encode.Dat
 
 [<Fact>]
 let ``Datadog maps the app kind to an entity kind and type`` () =
-    let ofKind kind = app "A" "S" [] |> withMeta (fun m -> { m with Kind = kind })
+    let ofKind kind = app "A" "S" [] |> withInfo (fun m -> { m with Kind = kind })
     let kindAndType kind =
         let e = Haya.Core.Datadog.genEntities [ ofKind kind ] |> List.find (fun e -> e.Kind <> "system")
         e.Kind, e.Type
@@ -465,7 +476,7 @@ let ``Datadog maps the app kind to an entity kind and type`` () =
 [<Fact>]
 let ``Datadog writes a relation on the entity that calls, with the kind of what it calls`` () =
     let api = app "Api" "Ordering" [ "Db", "Ordering", Relationship.Internal; "Visa", "Visa", Relationship.External ]
-    let db = app "Db" "Ordering" [] |> withMeta (fun m -> { m with Kind = AppKind.Database })
+    let db = app "Db" "Ordering" [] |> withInfo (fun m -> { m with Kind = AppKind.Database })
     let entities = Haya.Core.Datadog.genEntities [ api; db ]
     Assert.Equal<string list>([ "datastore:ordering-db"; "service:visa-visa" ], (entity "service" "ordering-api" entities).DependsOn)
     Assert.Empty((entity "datastore" "ordering-db" entities).DependsOn)
@@ -499,7 +510,7 @@ let ``Datadog groups the apps and the stubs of a system`` () =
 [<Fact>]
 let ``Datadog gives languages only to a service, and only when the analyser said what it is`` () =
     let known = app "Api" "Ordering" [] |> App.withLanguage Language.JavaScript
-    let db = app "Db" "Ordering" [] |> withMeta (fun m -> { m with Kind = AppKind.Database }) |> App.withLanguage Language.DotNet
+    let db = app "Db" "Ordering" [] |> withInfo (fun m -> { m with Kind = AppKind.Database }) |> App.withLanguage Language.DotNet
     let unknown = app "Other" "Ordering" []
     let entities = Haya.Core.Datadog.genEntities [ known; db; unknown ]
     Assert.Equal<string list>([ "js" ], (entity "service" "ordering-api" entities).Languages)
@@ -509,8 +520,8 @@ let ``Datadog gives languages only to a service, and only when the analyser said
 
 [<Fact>]
 let ``Datadog carries owner, lifecycle and tier, and a code location only for a URL`` () =
-    let a = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Lifecycle = "production"; Tier = "1"; Repository = "https://github.com/org/api" })
-    let slug = app "Slug" "Ordering" [] |> withMeta (fun m -> { m with Repository = "org/slug" })
+    let a = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Lifecycle = "production"; Tier = "1"; Repository = "https://github.com/org/api" })
+    let slug = app "Slug" "Ordering" [] |> withInfo (fun m -> { m with Repository = "org/slug" })
     let entities = Haya.Core.Datadog.genEntities [ a; slug ]
     let e = entity "service" "ordering-api" entities
     Assert.Equal(("Team", "production", "1"), (e.Owner, e.Lifecycle, e.Tier))
@@ -519,11 +530,11 @@ let ``Datadog carries owner, lifecycle and tier, and a code location only for a 
 
 [<Fact>]
 let ``Datadog without a meta catalogues only the collaborators, and nothing for nothing`` () =
-    let anon = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let yaml = Haya.Core.Datadog.generateCatalog (datadogCmd Haya.Core.DataFormat.Yaml) [ anon ]
     Assert.Contains("name: visa-visa", yaml)
     Assert.DoesNotContain("name: y-x", yaml)
-    let empty = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
+    let empty = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
     Assert.Equal("", Haya.Core.Datadog.generateCatalog (datadogCmd Haya.Core.DataFormat.Yaml) [ empty ])
 
 [<Fact>]
@@ -569,7 +580,7 @@ let ``Graph declares a collaborator in an own system, flags it as without meta, 
 [<Fact>]
 let ``Graph prefers an app's own meta over a collaborator declaration, drops self edges and is ordered by id`` () =
     let api = app "Api" "Ordering" [ "Payments", "Ordering", Relationship.Internal; "Api", "Ordering", Relationship.Internal ]
-    let payments = app "Payments" "Ordering" [] |> withMeta (fun m -> { m with Description = "from meta"; Tech = "PostgreSQL" })
+    let payments = app "Payments" "Ordering" [] |> withInfo (fun m -> { m with Description = "from meta"; Tech = "PostgreSQL" })
     let g = Haya.Core.Graph.ofApps Detail.Apps [ api; payments ]
     let p = g.Nodes |> List.find (fun n -> n.Id = "ordering_payments")
     Assert.True(p.HasMeta)
@@ -579,7 +590,7 @@ let ``Graph prefers an app's own meta over a collaborator declaration, drops sel
 
 [<Fact>]
 let ``Graph skips apps without a meta`` () =
-    let anon = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let g = Haya.Core.Graph.ofApps Detail.Apps [ anon ]
     Assert.Empty(g.Nodes)
     Assert.Empty(g.Edges)
@@ -605,7 +616,7 @@ let ``Graph json lists nodes and edges, leaves out empty values and is valid jso
     Assert.DoesNotContain("language", json)
 
 let private withComponents (api: App) =
-    let resp name source description : ResponsibilityDescriptor = { Description = description; ComponentName = name; ComponentSource = source }
+    let resp name source description : ResponsibilityDescriptor = { Description = description; ComponentName = name; ComponentSource = source; App = "" }
     let collabs =
         api.Collaborators
         |> List.mapi (fun i c ->
@@ -716,7 +727,7 @@ let ``Diagram detail picks the mermaid diagram, and html is the explorer at that
 [<Fact>]
 let ``Graph json is safe inside a script element`` () =
     let nasty = "</script><!-- \"q\" &    "
-    let api = app "Api" "Ordering" [] |> withMeta (fun m -> { m with Description = nasty })
+    let api = app "Api" "Ordering" [] |> withInfo (fun m -> { m with Description = nasty })
     let json = Haya.Core.Graph.ofApps Detail.Apps [ api ] |> Haya.Core.Encode.graph |> Haya.Core.Serializer.toScriptSafeJson
     Assert.DoesNotContain("<", json)
     Assert.DoesNotContain(" ", json)
@@ -729,7 +740,7 @@ let ``Graph json is safe inside a script element`` () =
 
 [<Fact>]
 let ``Explore page embeds the graph once, escapes the title and keeps the viewer`` () =
-    let api = app "Api" "Ordering" [ "Visa", "Visa", Relationship.External ] |> withMeta (fun m -> { m with Description = "</script><b>" })
+    let api = app "Api" "Ordering" [ "Visa", "Visa", Relationship.External ] |> withInfo (fun m -> { m with Description = "</script><b>" })
     let html = Haya.Core.Explore.render ViewerSettings.none "T <&> \"x\"" (Haya.Core.Graph.ofApps Detail.Apps [ api ])
     Assert.StartsWith("<!doctype html>", html)
     Assert.Contains("<title>T &lt;&amp;&gt; &quot;x&quot;</title>", html)
@@ -757,8 +768,8 @@ let private appWithPeople name system (people: (string * Relationship * Directio
             people
             |> List.map (fun (pName, rel, dir) ->
                 { Direction = dir; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{pName} description"
-                  AppName = pName; System = ""; Relationship = rel; ComponentName = ""; ComponentSource = ""
-                  Repository = ""; Owner = ""; Kind = AppKind.Person }) }
+                  Name = pName; System = ""; Relationship = rel; ComponentName = ""; ComponentSource = ""
+                  Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "" }) }
 
 [<Fact>]
 let ``A collaborator's kind round-trips through describe and is left out when unset`` () =
@@ -790,17 +801,17 @@ let ``Graph draws a person once by name, with no parent, and edges in the direct
     let web = appWithPeople "Web" "Shop" [ "Customer", Relationship.External, Direction.Upstream ]
     let api = appWithPeople "Api" "Shop" [ "customer", Relationship.External, Direction.Upstream; "Pager", Relationship.Internal, Direction.Downstream ]
     let g = Haya.Core.Graph.ofApps Detail.Apps [ web; api ]
-    let customer = g.Nodes |> List.find (fun n -> n.Id = "person_customer")
-    Assert.Equal(Haya.Core.Graph.NodeKind.Person, customer.Kind)
+    let customer = g.Nodes |> List.find (fun n -> n.Id = "user_customer")
+    Assert.Equal(Haya.Core.Graph.NodeKind.User, customer.Kind)
     Assert.Equal(None, customer.Parent)
     Assert.Equal(Relationship.External, customer.Relationship)
-    Assert.Equal(1, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.Person && n.Name.ToLower() = "customer") |> List.length)
-    Assert.Equal(2, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.Person) |> List.length)
+    Assert.Equal(1, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.User && n.Name.ToLower() = "customer") |> List.length)
+    Assert.Equal(2, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.User) |> List.length)
     // a person is neither an app nor a system
     Assert.DoesNotContain(g.Nodes, fun n -> n.Kind = Haya.Core.Graph.NodeKind.System && n.Name = "Customer")
     Assert.DoesNotContain(g.Nodes, fun n -> n.Id = "shop_customer")
-    Assert.Contains(g.Edges, fun e -> e.From = "person_customer" && e.To = "shop_web")  // upstream: the person uses the app
-    Assert.Contains(g.Edges, fun e -> e.From = "shop_api" && e.To = "person_pager")     // downstream: the app notifies them
+    Assert.Contains(g.Edges, fun e -> e.From = "user_customer" && e.To = "shop_web")  // upstream: the person uses the app
+    Assert.Contains(g.Edges, fun e -> e.From = "shop_api" && e.To = "user_pager")     // downstream: the app notifies them
 
 [<Fact>]
 let ``Graph ignores the system of a person and skips one without a name`` () =
@@ -808,15 +819,15 @@ let ``Graph ignores the system of a person and skips one without a name`` () =
     let web = { web with Collaborators = web.Collaborators |> List.map (fun c -> { c with System = "Elsewhere" }) }
     let g = Haya.Core.Graph.ofApps Detail.Apps [ web ]
     Assert.DoesNotContain(g.Nodes, fun n -> n.Id = "elsewhere") // no system node from the person
-    Assert.Equal(1, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.Person) |> List.length)
+    Assert.Equal(1, g.Nodes |> List.filter (fun n -> n.Kind = Haya.Core.Graph.NodeKind.User) |> List.length)
     Assert.Equal(1, g.Edges.Length)
 
 [<Fact>]
 let ``Graph json marks a person with the person kind and no hasMeta`` () =
     let json = Haya.Core.Graph.ofApps Detail.Apps [ appWithPeople "Web" "Shop" [ "Customer", Relationship.External, Direction.Upstream ] ] |> Haya.Core.Encode.graph |> Haya.Core.Serializer.toScriptSafeJson
     use doc = System.Text.Json.JsonDocument.Parse json
-    let person = doc.RootElement.GetProperty("nodes").EnumerateArray() |> Seq.find (fun n -> n.GetProperty("id").GetString() = "person_customer")
-    Assert.Equal("person", person.GetProperty("kind").GetString())
+    let person = doc.RootElement.GetProperty("nodes").EnumerateArray() |> Seq.find (fun n -> n.GetProperty("id").GetString() = "user_customer")
+    Assert.Equal("user", person.GetProperty("kind").GetString())
     Assert.Equal("External", person.GetProperty("relationship").GetString())
     let mutable ignored = Unchecked.defaultof<System.Text.Json.JsonElement>
     Assert.False(person.TryGetProperty("hasMeta", &ignored))
@@ -826,10 +837,10 @@ let ``Graph json marks a person with the person kind and no hasMeta`` () =
 let ``System diagram draws people inside or outside the enterprise and relates them to the system`` () =
     let web = appWithPeople "Web" "Shop" [ "Customer", Relationship.External, Direction.Upstream; "Support", Relationship.Internal, Direction.Upstream; "Pager", Relationship.Internal, Direction.Downstream ]
     let text = Haya.Core.Diagram.sprintMermaidC4L1 [ web ]
-    Assert.Contains("Person_Ext(person_customer, Customer, \"Customer description\")", text)
-    Assert.Contains("  Person(person_support, Support, \"Support description\")", text) // indented: inside the boundary
-    Assert.Contains("Rel(person_customer, shop, \"uses\")", text)
-    Assert.Contains("Rel(shop, person_pager, \"uses\")", text)
+    Assert.Contains("Person_Ext(user_customer, Customer, \"Customer description\")", text)
+    Assert.Contains("  Person(user_support, Support, \"Support description\")", text) // indented: inside the boundary
+    Assert.Contains("Rel(user_customer, shop, \"uses\")", text)
+    Assert.Contains("Rel(shop, user_pager, \"uses\")", text)
     Assert.DoesNotContain("System_Ext", text) // a person is not an external system
     Assert.DoesNotContain("System(customer", text)
 
@@ -837,9 +848,9 @@ let ``System diagram draws people inside or outside the enterprise and relates t
 let ``Container diagram draws a person outside the boundaries and relates it to the app`` () =
     let web = appWithPeople "Web" "Shop" [ "Customer", Relationship.External, Direction.Upstream; "Support", Relationship.Internal, Direction.Upstream ]
     let text = Haya.Core.Diagram.sprintMermaidC4L2 [ web ]
-    Assert.Contains("Person_Ext(person_customer, \"Customer\", \"Customer description\")", text)
-    Assert.Contains("Person(person_support, \"Support\", \"Support description\")", text)
-    Assert.Contains("Rel(person_customer, shop_web, \"uses\")", text)
+    Assert.Contains("Person_Ext(user_customer, \"Customer\", \"Customer description\")", text)
+    Assert.Contains("Person(user_support, \"Support\", \"Support description\")", text)
+    Assert.Contains("Rel(user_customer, shop_web, \"uses\")", text)
     Assert.DoesNotContain("Container(person", text)
     Assert.Equal(1, text.Split("System_Boundary(").Length - 1) // no boundary for the person
 

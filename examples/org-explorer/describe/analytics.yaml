@@ -7,7 +7,7 @@ apps:
         protocol: Kafka
         dataDescription: Consume orders
         description: Stream of order lifecycle events
-        appName: OrderEvents
+        name: OrderEvents
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
@@ -20,7 +20,7 @@ apps:
         protocol: Kafka
         dataDescription: Consume changes
         description: Stream of product changes
-        appName: CatalogEvents
+        name: CatalogEvents
         system: Catalog
         relationship: Internal
         componentName: CatalogEventsClient
@@ -33,15 +33,15 @@ apps:
         protocol: Parquet
         dataDescription: Write events
         description: Store for analytics data
-        appName: DataWarehouse
+        name: DataWarehouse
         system: Analytics
         relationship: Internal
         componentName: DataWarehouseClient
         componentSource: Analytics/EventCollector/EventCollector.ts
         repository: shop/datawarehouse
         owner: Analytics team
-    meta:
-      appName: EventCollector
+    app:
+      name: EventCollector
       description: Collects business events for analysis
       system: Analytics
       repository: shop/eventcollector
@@ -58,8 +58,8 @@ apps:
     language: javascript
   -
     collaborators: []
-    meta:
-      appName: DataWarehouse
+    app:
+      name: DataWarehouse
       description: Store for analytics data
       system: Analytics
       repository: shop/datawarehouse
@@ -81,15 +81,15 @@ apps:
         protocol: SQL
         dataDescription: Query
         description: Store for analytics data
-        appName: DataWarehouse
+        name: DataWarehouse
         system: Analytics
         relationship: Internal
         componentName: DataWarehouseClient
         componentSource: Analytics/ReportingUi/ReportingUi.cs
         repository: shop/datawarehouse
         owner: Analytics team
-    meta:
-      appName: ReportingUi
+    app:
+      name: ReportingUi
       description: Dashboards for the business
       system: Analytics
       repository: shop/reportingui
@@ -104,4 +104,4 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.5'
+version: '0.8'

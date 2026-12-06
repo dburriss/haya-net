@@ -10,7 +10,7 @@ imports the generated code. `Haya.Core` must stay free of .NET-only dependencies
 
 Status: working. `crc`, `describe`, `diagram`, `backstage` and `datadog` analyse a TypeScript project and produce output
 identical to `Haya.Tool` for an equivalent codebase (`bun run parity` checks this against the examples).
-Annotations come from [`@haya/annotations`](../Haya.TypeScript) (`@Responsibility`, `@Collaborator`, `meta()`) and are
+Annotations come from [`@haya/annotations`](../Haya.TypeScript) (`@Responsibility`, `@Collaborator`, `app()`) and are
 read statically with the TypeScript compiler API; user code is never executed. See
 [ADR005](../../docs/adr/ADR005-typescript-annotations-and-analyser.md).
 

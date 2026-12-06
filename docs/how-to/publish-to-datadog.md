@@ -14,15 +14,15 @@ repository or any folder, and only the default branch, is not something Haya has
 
 ## What you get
 
-- A `kind: service` per application that has a `Meta`. `AppKind.Database` becomes a `datastore` and `AppKind.Queue` a
+- A `kind: service` per application that has an `App`. `AppKind.Database` becomes a `datastore` and `AppKind.Queue` a
   `queue`. An `Api` is a `service` of `spec.type: rest` and a `WebApp` one of `web`; Datadog's `api` kind cannot depend on
   anything, so it is not used. A `Worker`, `Service` or unset kind is a plain `service`.
 - `metadata.name` is the system and app name in kebab case (`WebShop` + `Checkout` is `web-shop-checkout`), the same name
-  the [Backstage](publish-to-backstage.md) output uses. `owner` is `Meta.Owner`, `description` is `Meta.Description`,
-  and `spec.lifecycle` and `spec.tier` come from `Meta.Lifecycle` and `Meta.Tier` when set.
+  the [Backstage](publish-to-backstage.md) output uses. `owner` is `App.Owner`, `description` is `App.Description`,
+  and `spec.lifecycle` and `spec.tier` come from `App.Lifecycle` and `App.Tier` when set.
 - `spec.languages` is `dotnet` for a codebase analysed by `Haya.Tool` and `js` for one analysed by `Haya.Bun`. It is
   left out for describe files that do not say, and for entities that are not a `service`.
-- `datadog.codeLocations` holds `Meta.Repository` only when it is a URL (`https://...`). A slug such as `org/repo` is
+- `datadog.codeLocations` holds `App.Repository` only when it is a URL (`https://...`). A slug such as `org/repo` is
   left out.
 - A `kind: system` per system, with `spec.components` listing its applications.
 - `spec.dependsOn` lists what an application calls, as `kind:name`. A `service` has no `dependencyOf`, so a relation is
@@ -39,6 +39,6 @@ name. The schemas cannot tell whether a `dependsOn` entry refers to an entity th
 
 ## Fill the gaps
 
-Set `Owner`, `Description`, `Lifecycle`, `Tier` and `Repository` on `Meta`, and `Owner` and `Description` on
+Set `Owner`, `Description`, `Lifecycle`, `Tier` and `Repository` on `App`, and `Owner` and `Description` on
 `Collaborator`. `Owner` is passed through as is, so use the Datadog team handle. See the
 [attribute reference](../reference/attributes.md).

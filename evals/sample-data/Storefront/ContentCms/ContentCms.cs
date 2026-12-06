@@ -1,8 +1,8 @@
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "ContentCms",
+[assembly: App(
+    Name = "ContentCms",
     Description = "Editorial content for the shop",
     System = "Storefront",
     Repository = "shop/contentcms",
@@ -45,7 +45,7 @@ public class ContentCms(ContentDbClient contentDb)
     Protocol = "PostgreSQL",
     DataDescription = "Read content",
     Description = "Store for editorial content",
-    AppName = "ContentDb",
+    Name = "ContentDb",
     System = "Storefront",
     Relationship = Relationship.Internal,
     Repository = "shop/contentdb",

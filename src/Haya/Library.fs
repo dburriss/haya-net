@@ -13,7 +13,7 @@ type Direction =
 type Relationship = Owned = 1 | Shared = 2 | Internal = 3 | External = 4
 
 /// What kind of application this is. Used to pick the shape of the application in diagrams.
-/// On a collaborator it says what the collaborator is: `Person` for a user rather than an application.
+/// On a `User` it says what kind of user it is: `Person` (the default), `Agent` or `MobileApp`.
 type AppKind =
     /// Not specified: shown as a generic application
     Unspecified = 0
@@ -29,9 +29,13 @@ type AppKind =
     | Database = 5
     /// A message queue or broker
     | Queue = 6
-    /// A person who uses, or is used by, the application. Only meaningful on a collaborator: a person has no application,
-    /// so it is named with `AppName` and does not belong to a system.
+    /// A person who uses the application. The default kind of a `User`: a person has no application of its own, so it is
+    /// named with `Name` and does not belong to a system.
     | Person = 7
+    /// An AI agent. As a `User` it is an agent that calls the application; as an app it is an agent you build.
+    | Agent = 8
+    /// A mobile app. As a `User` it is a client of the application with no system of its own; as an app it is one you build.
+    | MobileApp = 9
 
 /// The responsibility, usecase, or feature of the component
 [<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
@@ -39,6 +43,9 @@ type ResponsibilityAttribute() =
     inherit Attribute()
     /// A description of the responsibility, usecase, or feature
     member val Description = "" with get,set
+    /// The name of the application this belongs to. Only needed in a project that declares several applications:
+    /// otherwise it belongs to the application of its own project.
+    member val App = "" with get,set
 
 /// The collaborator, system, or application that the component interacts with.
 [<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
@@ -55,7 +62,7 @@ type CollaboratorAttribute() =
     /// A description of the collaborator, system, or application
     member val Description = "" with get,set
     /// The name of the application being interacted with
-    member val AppName = "" with get,set
+    member val Name = "" with get,set
     /// The name of the system being interacted with
     member val System = "" with get,set
     /// The type of relationship between the team and the application or system
@@ -64,10 +71,49 @@ type CollaboratorAttribute() =
     member val Repository = "" with get,set
     /// The owner of the system or application
     member val Owner = "" with get,set
-    /// What the collaborator is. Use `AppKind.Person` for a user: name it with `AppName`; `System` is ignored.
+    /// What the collaborator is. For a user, declare it with `User`: `Kind = AppKind.Person` on a `Collaborator` is an error.
     member val Kind = AppKind.Unspecified with get,set
+    /// The name of the application this belongs to. Only needed in a project that declares several applications:
+    /// otherwise it belongs to the application of its own project.
+    member val App = "" with get,set
 
-/// Information about this application or system
+/// A user of the application: whoever or whatever uses it. A collaborator preset (ADR027): `Name` is required, `Kind` is
+/// `AppKind.Person` unless told otherwise (`AppKind.Agent`, `AppKind.MobileApp`) and the direction is always upstream.
+/// `Description` is who or what the user is, `DataDescription` the arrow (what the user sends or does).
+/// `System` and `Direction` have no meaning for a user and are rejected by the analyser. May be put on any class: on a
+/// screen it says where the interaction happens, on the class that carries `[App]` it attaches to the application.
+[<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
+type UserAttribute(name: string) =
+    inherit CollaboratorAttribute(Name = name, Kind = AppKind.Person, Direction = Direction.Upstream)
+    new() = UserAttribute("")
+
+/// Information about an application: who it is and what it is for. Put it on the application's entry point class, or on the
+/// assembly of a project that has one application.
+[<AttributeUsage(AttributeTargets.Assembly ||| AttributeTargets.Class)>]
+type AppAttribute() =
+    inherit Attribute()
+    /// The name of this application
+    member val Name = "" with get,set
+    /// The team responsible for this application
+    member val Owner = "" with get,set
+    /// A description of this application
+    member val Description = "" with get,set
+    /// The system this application belongs to
+    member val System = "" with get,set
+    /// The slug of the VCS repository for this application
+    member val Repository = "" with get,set
+    /// The technology this application is built with, e.g. ".NET 10 / ASP.NET Core"
+    member val Technology = "" with get,set
+    /// What kind of application this is. Picks the shape in diagrams.
+    member val Kind = AppKind.Unspecified with get,set
+    /// The lifecycle stage of this application, e.g. "production" or "experimental"
+    member val Lifecycle = "" with get,set
+    /// The criticality tier of this application, e.g. "1"
+    member val Tier = "" with get,set
+
+/// Information about this application or system.
+/// Deprecated: use <see cref="AppAttribute"/>. It is read as an `App` declared on the assembly, with `AppName` for `Name`.
+[<Obsolete("Use App")>]
 [<AttributeUsage(AttributeTargets.Assembly)>]
 type MetaAttribute() =
     inherit Attribute()
@@ -96,12 +142,12 @@ type MetaAttribute() =
 // To create your own attribute with some values baked in, derive from one of the attributes above and put the
 // matching `*Defaults` attribute on it:
 //
-//     [CollaboratorDefaults(AppName = "Payments", Protocol = "gRPC")]
+//     [CollaboratorDefaults(Name = "Payments", Protocol = "gRPC")]
 //     public class CallsPaymentsAttribute : CollaboratorAttribute { }
 //
 // The Haya analyser reads the defaults from the attribute class and applies them underneath whatever is written at
 // the usage site. They are separate types (not derived from the attributes above) so that the custom attribute
-// class itself is not reported as a responsibility, collaborator, or meta.
+// class itself is not reported as a responsibility, collaborator, or app.
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Default values for a custom attribute derived from <see cref="ResponsibilityAttribute"/>.
@@ -110,6 +156,8 @@ type ResponsibilityDefaultsAttribute() =
     inherit Attribute()
     /// A description of the responsibility, usecase, or feature
     member val Description = "" with get,set
+    /// The name of the application this belongs to (only needed in a project that declares several)
+    member val App = "" with get,set
 
 /// Default values for a custom attribute derived from <see cref="CollaboratorAttribute"/>.
 [<AttributeUsage(AttributeTargets.Class, Inherited = false)>]
@@ -126,7 +174,7 @@ type CollaboratorDefaultsAttribute() =
     /// A description of the collaborator, system, or application
     member val Description = "" with get,set
     /// The name of the application being interacted with
-    member val AppName = "" with get,set
+    member val Name = "" with get,set
     /// The name of the system being interacted with
     member val System = "" with get,set
     /// The type of relationship between the team and the application or system
@@ -135,10 +183,62 @@ type CollaboratorDefaultsAttribute() =
     member val Repository = "" with get,set
     /// The owner of the system or application
     member val Owner = "" with get,set
-    /// What the collaborator is. Use `AppKind.Person` for a user: name it with `AppName`; `System` is ignored.
+    /// What the collaborator is. For a user, declare it with `User`: `Kind = AppKind.Person` on a `Collaborator` is an error.
     member val Kind = AppKind.Unspecified with get,set
+    /// The name of the application this belongs to (only needed in a project that declares several)
+    member val App = "" with get,set
+
+/// Default values for a custom attribute derived from <see cref="UserAttribute"/>.
+[<AttributeUsage(AttributeTargets.Class, Inherited = false)>]
+type UserDefaultsAttribute() =
+    inherit Attribute()
+    /// The name of the user
+    member val Name = "" with get,set
+    /// A description of the user: who or what it is
+    member val Description = "" with get,set
+    /// What the user sends or does: the arrow to the application
+    member val DataDescription = "" with get,set
+    /// The technology or protocol used to talk to the application
+    member val Protocol = "HTTPS" with get,set
+    /// Then technology used by the user
+    member val Technology = "" with get,set
+    /// The type of relationship between the team and the user: `External` for a customer, `Internal` for staff
+    member val Relationship = Relationship.Internal with get,set
+    /// The slug of the VCS repository for the user
+    member val Repository = "" with get,set
+    /// The owner of the user
+    member val Owner = "" with get,set
+    /// What kind of user this is
+    member val Kind = AppKind.Person with get,set
+    /// The name of the application this belongs to (only needed in a project that declares several)
+    member val App = "" with get,set
+
+/// Default values for a custom attribute derived from <see cref="AppAttribute"/>.
+[<AttributeUsage(AttributeTargets.Class, Inherited = false)>]
+type AppDefaultsAttribute() =
+    inherit Attribute()
+    /// The name of this application
+    member val Name = "" with get,set
+    /// The team responsible for this application
+    member val Owner = "" with get,set
+    /// A description of this application
+    member val Description = "" with get,set
+    /// The system this application belongs to
+    member val System = "" with get,set
+    /// The slug of the VCS repository for this application
+    member val Repository = "" with get,set
+    /// The technology this application is built with, e.g. ".NET 10 / ASP.NET Core"
+    member val Technology = "" with get,set
+    /// What kind of application this is. Picks the shape in diagrams.
+    member val Kind = AppKind.Unspecified with get,set
+    /// The lifecycle stage of this application, e.g. "production" or "experimental"
+    member val Lifecycle = "" with get,set
+    /// The criticality tier of this application, e.g. "1"
+    member val Tier = "" with get,set
 
 /// Default values for a custom attribute derived from <see cref="MetaAttribute"/>.
+/// Deprecated: use <see cref="AppDefaultsAttribute"/>.
+[<Obsolete("Use AppDefaults")>]
 [<AttributeUsage(AttributeTargets.Class, Inherited = false)>]
 type MetaDefaultsAttribute() =
     inherit Attribute()

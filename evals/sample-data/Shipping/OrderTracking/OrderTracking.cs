@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "OrderTracking",
+[assembly: App(
+    Name = "OrderTracking",
     Description = "Tells customers where their parcel is",
     System = "Shipping",
     Repository = "shop/ordertracking",
@@ -50,7 +50,7 @@ public class OrderTracking(ShipmentDbClient shipmentDb, CarrierGatewayClient car
     Protocol = "PostgreSQL",
     DataDescription = "Read status",
     Description = "Store for shipments",
-    AppName = "ShipmentDb",
+    Name = "ShipmentDb",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/shipmentdb",
@@ -91,7 +91,7 @@ public class ShipmentDbClient(NpgsqlDataSource dataSource)
     Protocol = "HTTPS",
     DataDescription = "Poll tracking",
     Description = "Books parcels with carriers",
-    AppName = "CarrierGateway",
+    Name = "CarrierGateway",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/carriergateway",

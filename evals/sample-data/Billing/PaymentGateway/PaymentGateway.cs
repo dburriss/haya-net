@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using Grpc.Net.Client;
 using Haya;
 
-[assembly: Meta(
-    AppName = "PaymentGateway",
+[assembly: App(
+    Name = "PaymentGateway",
     Description = "Talks to card networks and providers",
     System = "Billing",
     Repository = "shop/paymentgateway",
@@ -82,7 +82,7 @@ public class VisaClient(HttpClient http)
     Protocol = "gRPC",
     DataDescription = "Post entry",
     Description = "Double-entry ledger",
-    AppName = "LedgerService",
+    Name = "LedgerService",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/ledgerservice",

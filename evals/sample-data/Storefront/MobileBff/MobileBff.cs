@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "MobileBff",
+[assembly: App(
+    Name = "MobileBff",
     Description = "Backend for the mobile apps",
     System = "Storefront",
     Repository = "shop/mobilebff",
@@ -71,7 +71,7 @@ public class MobileBff(CatalogApiClient catalog, CheckoutApiClient checkout, Aut
     Protocol = "HTTPS",
     DataDescription = "Product data",
     Description = "Serves product data",
-    AppName = "CatalogApi",
+    Name = "CatalogApi",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogapi",
@@ -92,7 +92,7 @@ public class CatalogApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Place order",
     Description = "Turns a basket into an order",
-    AppName = "CheckoutApi",
+    Name = "CheckoutApi",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/checkoutapi",
@@ -112,7 +112,7 @@ public class CheckoutApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Sign in",
     Description = "Signs customers in",
-    AppName = "AuthApi",
+    Name = "AuthApi",
     System = "Identity",
     Relationship = Relationship.Internal,
     Repository = "shop/authapi",
@@ -138,7 +138,7 @@ public class AuthApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Track parcel",
     Description = "Tells customers where their parcel is",
-    AppName = "OrderTracking",
+    Name = "OrderTracking",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/ordertracking",
@@ -149,15 +149,12 @@ public class OrderTrackingClient(HttpClient http)
         await http.GetFromJsonAsync<ParcelStatusReply>($"parcels/{Uri.EscapeDataString(orderId)}") ?? new ParcelStatusReply();
 }
 
-[Collaborator(
-    Direction = Direction.Upstream,
+[User("Customer",
     Technology = "",
     Protocol = "",
     DataDescription = "Browses and buys",
     Description = "Shops for products",
-    AppName = "Customer",
-    Relationship = Relationship.External,
-    Kind = AppKind.Person)]
+    Relationship = Relationship.External)]
 public class Customer
 {
     public string Email { get; init; } = "";

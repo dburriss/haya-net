@@ -6,14 +6,14 @@ open Haya.Core.Analysis
 module Merge =
 
     let private key (app: App) =
-        app.Meta |> Option.map (fun m -> String.toLower m.System, String.toLower m.AppName)
+        app.Info |> Option.map (fun m -> String.toLower m.System, String.toLower m.Name)
 
-    let private conflict (field: string) (m: MetaDescriptor) (a: string) (b: string) =
+    let private conflict (field: string) (m: AppDescriptor) (a: string) (b: string) =
         if a <> "" && b <> "" && a <> b then
-            [ $"Conflicting {field} for {m.System}/{m.AppName}: '{a}' and '{b}'; keeping '{a}'" ]
+            [ $"Conflicting {field} for {m.System}/{m.Name}: '{a}' and '{b}'; keeping '{a}'" ]
         else []
 
-    let private metaWarnings (x: MetaDescriptor) (y: MetaDescriptor) =
+    let private metaWarnings (x: AppDescriptor) (y: AppDescriptor) =
         conflict "description" x x.Description y.Description
         @ conflict "owner" x x.Owner y.Owner
         @ conflict "repository" x x.Repository y.Repository
@@ -32,11 +32,11 @@ module Merge =
             | Some i ->
                 let existing = acc.[i]
                 let extra =
-                    match existing.Meta, app.Meta with
+                    match existing.Info, app.Info with
                     | Some x, Some y -> metaWarnings x y
                     | _ -> []
                 let merged =
-                    { Meta = existing.Meta
+                    { Info = existing.Info
                       Responsibilities = existing.Responsibilities @ app.Responsibilities |> List.distinct
                       Collaborators = existing.Collaborators @ app.Collaborators |> List.distinct
                       Language = if existing.Language <> Language.Unknown then existing.Language else app.Language

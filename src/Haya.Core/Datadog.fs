@@ -38,26 +38,26 @@ module Datadog =
     /// the entity that calls: an upstream collaborator calls the app, which makes it depend on the app.
     let genEntities (apps: App list) =
         let apps = Catalog.withDefaultSystems apps
-        let withMeta = Catalog.withMeta apps
-        let knownApps = withMeta |> List.map (fst >> Catalog.nameOfApp)
-        let kindsOfApps = withMeta |> List.map (fun (m, _) -> Catalog.nameOfApp m, fst (kindOf m.Kind)) |> Map.ofList
+        let withInfo = Catalog.withInfo apps
+        let knownApps = withInfo |> List.map (fst >> Catalog.nameOfApp)
+        let kindsOfApps = withInfo |> List.map (fun (m, _) -> Catalog.nameOfApp m, fst (kindOf m.Kind)) |> Map.ofList
         // anything that is not an app of the catalog is a stub, which is a service
         let refTo (name: string) =
             reference (kindsOfApps |> Map.tryFind name |> Option.defaultValue "service") name
         let callsOf (c: CollaboratorDescriptor) = Catalog.nameOfCollaborator c
 
         let appEntities =
-            withMeta
+            withInfo
             |> List.map (fun (m, a) ->
                 let kind, typ = kindOf m.Kind
                 let calls =
                     (a.Collaborators |> List.filter (Catalog.isUpstream >> not) |> List.map callsOf)
-                    @ Catalog.dependenciesOf withMeta m
+                    @ Catalog.dependenciesOf withInfo m
                     |> List.distinct
                 { blank with
                     Kind = kind
                     Name = Catalog.nameOfApp m
-                    DisplayName = m.AppName
+                    DisplayName = m.Name
                     Description = m.Description
                     Owner = m.Owner
                     Lifecycle = m.Lifecycle
@@ -75,20 +75,20 @@ module Datadog =
                 let name = callsOf c
                 // the apps that list this collaborator as upstream are called by it
                 let calls =
-                    withMeta
+                    withInfo
                     |> List.filter (fun (_, a) -> a.Collaborators |> List.exists (fun x -> Catalog.isUpstream x && callsOf x = name))
                     |> List.map (fst >> Catalog.nameOfApp)
                 { blank with
                     Kind = "service"
                     Name = name
-                    DisplayName = c.AppName
+                    DisplayName = c.Name
                     Description = c.Description
                     Owner = c.Owner
                     DependsOn = calls |> List.map refTo },
                 c.System)
 
         let members : (string * string) list =
-            (withMeta |> List.map (fun (m, _) -> m.System, reference (fst (kindOf m.Kind)) (Catalog.nameOfApp m)))
+            (withInfo |> List.map (fun (m, _) -> m.System, reference (fst (kindOf m.Kind)) (Catalog.nameOfApp m)))
             @ (stubs |> List.map (fun (e: Encode.DatadogEntity, system) -> system, reference e.Kind e.Name))
             |> List.filter (fun (system, _) -> system <> "")
         let systems =

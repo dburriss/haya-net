@@ -5,7 +5,7 @@
 <h3 align="center">Living architecture docs, generated from your code.</h3>
 
 <p align="center">
-  Haya reads small annotations you put next to your code (<code>Responsibility</code>, <code>Collaborator</code>, <code>Meta</code>)
+  Haya reads small annotations you put next to your code (<code>Responsibility</code>, <code>Collaborator</code>, <code>App</code>)
   and generates CRC documents, C4 diagrams, a Backstage catalog and Datadog Software Catalog entities, for <b>C#</b> and <b>TypeScript</b> codebases.
 </p>
 
@@ -30,7 +30,7 @@ For TypeScript, see the [TypeScript tutorial](docs/tutorials/getting-started-typ
 Then annotate your code and run one command:
 
 ```csharp
-[assembly: Meta(AppName = "CheckoutApi", System = "HayaEcomm", Description = "Handles payment for a cart")]
+[assembly: App(Name = "CheckoutApi", System = "HayaEcomm", Description = "Handles payment for a cart")]
 
 [Responsibility(Description = "Handles order processing")]
 public class CreditCardPaymentUsecase { }

@@ -2,37 +2,65 @@
 
 This document describes the components, responsibilities, and collaborators for a codebase.
 
-## Responsibilities
+## PaymentsApi
+
+### Responsibilities
 
 |Responsibility|Component|
 |---|---|
 |Handles order processing|[CreditCardPaymentUsecase](HayaEcomm.cs)|
 
-## Collaborators
+### Collaborators
 
 |Collaborator|Component|Description|
 |---|---|---|
+|Customer||Pays for the items in their cart|
 |Checkout|[PaymentsController](HayaEcomm.cs)|Handles cart checkout for a customer|
+|Support Agent|[PaymentsController](HayaEcomm.cs)|[AI agent] LLM agent that helps the support team|
 |Visa Payment Provider|[VisaPaymentService](HayaEcomm.cs)|Handles payment processing of Visa cards|
 |Shipping Service|[ShippingService](HayaEcomm.cs)|Handles shipping of orders|
-|Customer|[CustomerPayment](HayaEcomm.cs)|Pays for the items in their cart|
+|Customer|[CustomerPayment](HayaEcomm.cs)||
+|Shopper App|[CustomerPayment](HayaEcomm.cs)|[Mobile app] iOS and Android app of the shop|
+|ReceiptWorker|[PaymentEvents](HayaEcomm.cs)||
+
+## ReceiptWorker
+
+### Responsibilities
+
+|Responsibility|Component|
+|---|---|
+|Records each payment for the receipt|[ReceiptRecorder](HayaEcomm.cs)|
+|Sends a receipt for each paid order|[ReceiptSender](../Example.Worker/Worker.cs)|
+
+### Collaborators
+
+|Collaborator|Component|Description|
+|---|---|---|
+|Email Provider|[ReceiptSender](../Example.Worker/Worker.cs)|Delivers email to customers|
 
 ```mermaid
 C4Context
 title C4 System Diagram for Ordering
 
 Enterprise_Boundary(Enterprise, Enterprise, "The enterprise boundary") {
+  System(user_support_agent, Support Agent, "[AI agent] LLM agent that helps the support team")
   System(webshop, WebShop, "Handles cart checkout for a customer")
   System(shipping, Shipping, "Handles shipping of orders")
   System(ordering, Ordering, "Handles processing payment for a shopping cart")
 }
-Person_Ext(person_customer, Customer, "Pays for the items in their cart")
+Person_Ext(user_customer, Customer, "Pays for the items in their cart")
+System_Ext(user_shopper_app, Shopper App, "[Mobile app] iOS and Android app of the shop")
 System_Ext(visa, VISA, "Handles payment processing of Visa cards")
+System_Ext(email, Email, "Delivers email to customers")
 
 Rel(webshop, ordering, "Request payment")
 Rel(ordering, visa, "Process payment")
 Rel(ordering, shipping, "Ship order")
-Rel(person_customer, ordering, "Pays for an order")
+Rel(user_customer, ordering, "Uses the payments API")
+Rel(user_support_agent, ordering, "Refunds an order")
+Rel(user_customer, ordering, "Pays for an order")
+Rel(user_shopper_app, ordering, "Checks out a cart")
+Rel(ordering, email, "Send receipt")
 
 ```
 
@@ -42,15 +70,24 @@ title C4 Container Diagram for Ordering
 
 System_Boundary(ordering, "Ordering") {
   Container(ordering_payments_api, "PaymentsApi", ".NET 10 / ASP.NET Core", "Handles processing payment for a shopping cart")
+  Container(ordering_receipt_worker, "ReceiptWorker", ".NET 10 / Worker Service", "Sends a receipt once an order is paid")
 }
 System(web_shop, "WebShop", "Handles cart checkout for a customer")
 System_Ext(visa, "VISA", "Handles payment processing of Visa cards")
 System(shipping, "Shipping", "Handles shipping of orders")
-Person_Ext(person_customer, "Customer", "Pays for the items in their cart")
+System_Ext(email, "Email", "Delivers email to customers")
+Person_Ext(user_customer, "Customer", "Pays for the items in their cart")
+System(user_support_agent, "Support Agent", "[AI agent] LLM agent that helps the support team")
+System_Ext(user_shopper_app, "Shopper App", "[Mobile app] iOS and Android app of the shop")
 
+Rel(user_customer, ordering_payments_api, "Uses the payments API")
 Rel(web_shop, ordering_payments_api, "Request payment", "HTTPS")
+Rel(user_support_agent, ordering_payments_api, "Refunds an order", "MCP")
 Rel(ordering_payments_api, visa, "Process payment", "HTTPS")
 Rel(ordering_payments_api, shipping, "Ship order", "MQTT")
-Rel(person_customer, ordering_payments_api, "Pays for an order")
+Rel(user_customer, ordering_payments_api, "Pays for an order")
+Rel(user_shopper_app, ordering_payments_api, "Checks out a cart")
+Rel(ordering_payments_api, ordering_receipt_worker, "Payment completed", "MQTT")
+Rel(ordering_receipt_worker, email, "Send receipt", "SMTP")
 
 ```

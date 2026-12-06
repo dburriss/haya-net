@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "FraudModel",
+[assembly: App(
+    Name = "FraudModel",
     Description = "Machine learning model behind the fraud score",
     System = "Billing",
     Repository = "shop/fraudmodel",

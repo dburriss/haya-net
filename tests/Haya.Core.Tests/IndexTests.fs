@@ -9,17 +9,17 @@ open Xunit
 
 // ---------------------------------------------------------------- a hand-made app
 
-let private meta : MetaDescriptor =
-    { AppName = "Orders"; Description = "Takes orders"; System = "Shop"; Repository = "org/orders"; Owner = "Orders Team"
+let private meta : AppDescriptor =
+    { Name = "Orders"; Description = "Takes orders"; System = "Shop"; Repository = "org/orders"; Owner = "Orders Team"
       Tech = ".NET"; Kind = AppKind.Api; Lifecycle = "production"; Tier = "1" }
 
 let private collaborator name system direction (component': string) : CollaboratorDescriptor =
     { Direction = direction; Tech = ""; Protocol = "HTTPS"; DataDescription = "Ship order"; Description = "Ships"
-      AppName = name; System = system; Relationship = Relationship.Internal; ComponentName = component'
-      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified }
+      Name = name; System = system; Relationship = Relationship.Internal; ComponentName = component'
+      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" }
 
 let private person : CollaboratorDescriptor =
-    { collaborator "Customer" "" Direction.Upstream "OrderController" with Kind = AppKind.Person; Protocol = ""; DataDescription = "Places orders" }
+    { collaborator "Customer" "" Direction.Upstream "OrderController" with Kind = AppKind.Person; User = true; Protocol = ""; DataDescription = "Places orders" }
 
 let private dep name via : ComponentDependency = { Name = name; Source = "Orders.cs"; Via = via }
 
@@ -29,11 +29,11 @@ let private detail name deps : ComponentDetail =
       Dependencies = deps }
 
 let private resp name text : Descriptor =
-    Responsibility { Description = text; ComponentName = name; ComponentSource = "Orders.cs" }
+    Responsibility { Description = text; ComponentName = name; ComponentSource = "Orders.cs"; App = "" }
 
 let private app =
     App.ofDescriptors
-        [ Meta meta
+        [ AppDecl meta
           resp "OrderController" "Accepts orders"
           resp "OrderService" "Prices and stores orders"
           resp "AuditTrail" "Only known from a describe file"
@@ -79,7 +79,7 @@ let ``Systems, apps and persons use the node ids, types the qualified name`` () 
     Assert.True((Index.tryFind ix "sys:shop").IsSome)
     Assert.True((Index.tryFind ix "app:shop_orders").IsSome)
     Assert.True((Index.tryFind ix "sys:logistics").IsSome)
-    Assert.True((Index.tryFind ix "person:person_customer").IsSome)
+    Assert.True((Index.tryFind ix "user:user_customer").IsSome)
     // the assembly and global:: are stripped from the key
     Assert.True((Index.tryFind ix "t:Shop.Orders.OrderController").IsSome)
     Assert.True((Index.tryFind ix "t:Shop.Data.OrderRepository").IsSome)
@@ -178,8 +178,8 @@ let ``Collaborates links nodes and the classes that call them`` () =
     Assert.Equal("downstream", app2shipping.Direction)
     Assert.True(has ix "t:Shop.Orders.OrderService" "sys:logistics" Index.Collaborates)
     // an upstream person: the edge runs person -> app, the class is linked to the person
-    Assert.True(has ix "person:person_customer" "app:shop_orders" Index.Collaborates)
-    Assert.True(has ix "t:Shop.Orders.OrderController" "person:person_customer" Index.Collaborates)
+    Assert.True(has ix "user:user_customer" "app:shop_orders" Index.Collaborates)
+    Assert.True(has ix "t:Shop.Orders.OrderController" "user:user_customer" Index.Collaborates)
 
 [<Fact>]
 let ``Output is deterministic`` () =
@@ -233,7 +233,7 @@ let ``neighbours of an unknown id is None`` () =
 let ``filter by kind, system and owner ignores case`` () =
     let ix = build ()
     Assert.Equal<string list>([ "app:shop_orders" ], Index.filter ix (Some Index.App) None None None |> ids)
-    Assert.Equal<string list>([ "person:person_customer" ], Index.filter ix (Some Index.Person) None None None |> ids)
+    Assert.Equal<string list>([ "user:user_customer" ], Index.filter ix (Some Index.User) None None None |> ids)
     let shop = Index.filter ix None (Some "SHOP") None None
     Assert.Contains("app:shop_orders", ids shop)
     Assert.Contains("t:Shop.Orders.OrderService", ids shop)
@@ -366,9 +366,9 @@ let ``The example's links`` () =
 // ---------------------------------------------------------------- impact (blast radius)
 
 let private appOf name owner (collabs: (string * Direction) list) : App =
-    let m = { meta with AppName = name; Owner = owner; System = "Shop" }
+    let m = { meta with Name = name; Owner = owner; System = "Shop" }
     App.ofDescriptors
-        [ yield Meta m
+        [ yield AppDecl m
           for (target, dir) in collabs ->
               Collaborator { collaborator target "" dir "Svc" with Relationship = Relationship.Internal } ]
 
@@ -414,7 +414,7 @@ let ``Impact groups the teams by owner, an empty owner under (unknown)`` () =
 let ``Impact ignores persons`` () =
     let ix = impactIndex ()
     let r = (Index.impact ix "app:shop_reports").Value
-    Assert.DoesNotContain(r.Affected, fun a -> a.Entity.Kind = Index.Person)
+    Assert.DoesNotContain(r.Affected, fun a -> a.Entity.Kind = Index.User)
     // a person that calls an app does not make it affected, and an app only a person calls affects nothing
     Assert.Empty((Index.impact ix "app:shop_reports2").Value.Affected)
 
@@ -448,9 +448,9 @@ let ``Impact says why each app is affected: what it needs, and the link`` () =
 // different queue Bus2 that nobody else uses.
 let private eventsIndex () =
     let app name kind (collabs: (string * string) list) : App =
-        let m = { meta with AppName = name; Owner = name + " team"; System = "Shop"; Kind = kind }
+        let m = { meta with Name = name; Owner = name + " team"; System = "Shop"; Kind = kind }
         App.ofDescriptors
-            [ yield Meta m
+            [ yield AppDecl m
               for (target, what) in collabs ->
                   Collaborator { collaborator target "" Direction.Downstream "Svc" with DataDescription = what; Relationship = Relationship.Internal } ]
     let apps =

@@ -7,7 +7,7 @@ apps:
         protocol: HTTPS
         dataDescription: Authorise
         description: Talks to card networks and providers
-        appName: PaymentGateway
+        name: PaymentGateway
         system: Billing
         relationship: Internal
         componentName: PaymentGatewayClient
@@ -20,7 +20,7 @@ apps:
         protocol: HTTPS
         dataDescription: Card network
         description: Card network
-        appName: ''
+        name: ''
         system: Visa
         relationship: External
         componentName: VisaClient
@@ -94,8 +94,8 @@ apps:
                 type: VisaRequest
         name: VisaClient
         source: Billing/PaymentsApi/PaymentsApi.cs
-    meta:
-      appName: PaymentsApi
+    app:
+      name: PaymentsApi
       description: Entry point for taking payments
       system: Billing
       repository: shop/paymentsapi
@@ -118,7 +118,7 @@ apps:
         protocol: HTTPS
         dataDescription: Charge card
         description: Card payment provider
-        appName: ''
+        name: ''
         system: Stripe
         relationship: External
         componentName: StripeClient
@@ -131,7 +131,7 @@ apps:
         protocol: HTTPS
         dataDescription: Card network
         description: Card network
-        appName: ''
+        name: ''
         system: Visa
         relationship: External
         componentName: VisaClient
@@ -144,7 +144,7 @@ apps:
         protocol: gRPC
         dataDescription: Post entry
         description: Double-entry ledger
-        appName: LedgerService
+        name: LedgerService
         system: Billing
         relationship: Internal
         componentName: LedgerServiceClient
@@ -257,8 +257,8 @@ apps:
                 type: LedgerServiceRequest
         name: LedgerServiceClient
         source: Billing/PaymentGateway/PaymentGateway.cs
-    meta:
-      appName: PaymentGateway
+    app:
+      name: PaymentGateway
       description: Talks to card networks and providers
       system: Billing
       repository: shop/paymentgateway
@@ -285,7 +285,7 @@ apps:
         protocol: PostgreSQL
         dataDescription: Persist entries
         description: Store for the ledger
-        appName: LedgerDb
+        name: LedgerDb
         system: Billing
         relationship: Internal
         componentName: LedgerDbClient
@@ -340,8 +340,8 @@ apps:
                 type: LedgerDbRequest
         name: LedgerDbClient
         source: Billing/LedgerService/LedgerService.cs
-    meta:
-      appName: LedgerService
+    app:
+      name: LedgerService
       description: Double-entry ledger
       system: Billing
       repository: shop/ledgerservice
@@ -358,8 +358,8 @@ apps:
     language: dotnet
   -
     collaborators: []
-    meta:
-      appName: LedgerDb
+    app:
+      name: LedgerDb
       description: Store for the ledger
       system: Billing
       repository: shop/ledgerdb
@@ -381,7 +381,7 @@ apps:
         protocol: HTTPS
         dataDescription: Refund charge
         description: Talks to card networks and providers
-        appName: PaymentGateway
+        name: PaymentGateway
         system: Billing
         relationship: Internal
         componentName: PaymentGatewayClient
@@ -394,7 +394,7 @@ apps:
         protocol: gRPC
         dataDescription: Post reversal
         description: Double-entry ledger
-        appName: LedgerService
+        name: LedgerService
         system: Billing
         relationship: Internal
         componentName: LedgerServiceClient
@@ -468,8 +468,8 @@ apps:
                 type: LedgerServiceRequest
         name: LedgerServiceClient
         source: Billing/RefundService/RefundService.cs
-    meta:
-      appName: RefundService
+    app:
+      name: RefundService
       description: Coordinates refunds
       system: Billing
       repository: shop/refundservice
@@ -492,7 +492,7 @@ apps:
         protocol: gRPC
         dataDescription: Score
         description: Machine learning model behind the fraud score
-        appName: FraudModel
+        name: FraudModel
         system: Billing
         relationship: Internal
         componentName: FraudModelClient
@@ -539,8 +539,8 @@ apps:
                 type: FraudModelRequest
         name: FraudModelClient
         source: Billing/FraudCheck/FraudCheck.ts
-    meta:
-      appName: FraudCheck
+    app:
+      name: FraudCheck
       description: Scores orders for fraud risk
       system: Billing
       repository: shop/fraudcheck
@@ -572,8 +572,8 @@ apps:
                 type: Record<string, number>
         name: FraudModel
         source: Billing/FraudModel/FraudModel.ts
-    meta:
-      appName: FraudModel
+    app:
+      name: FraudModel
       description: Machine learning model behind the fraud score
       system: Billing
       repository: shop/fraudmodel
@@ -596,7 +596,7 @@ apps:
         protocol: Kafka
         dataDescription: Consume orders
         description: Stream of order lifecycle events
-        appName: OrderEvents
+        name: OrderEvents
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
@@ -609,7 +609,7 @@ apps:
         protocol: gRPC
         dataDescription: Read entries
         description: Double-entry ledger
-        appName: LedgerService
+        name: LedgerService
         system: Billing
         relationship: Internal
         componentName: LedgerServiceClient
@@ -622,7 +622,7 @@ apps:
         protocol: HTTPS
         dataDescription: Send invoice
         description: Sends email to customers
-        appName: EmailGateway
+        name: EmailGateway
         system: Notifications
         relationship: Internal
         componentName: EmailGatewayClient
@@ -718,8 +718,8 @@ apps:
                 type: EmailGatewayRequest
         name: EmailGatewayClient
         source: Billing/InvoiceWorker/InvoiceWorker.cs
-    meta:
-      appName: InvoiceWorker
+    app:
+      name: InvoiceWorker
       description: Produces and sends invoices
       system: Billing
       repository: shop/invoiceworker
@@ -739,4 +739,4 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.6'
+version: '0.8'

@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "CarrierGateway",
+[assembly: App(
+    Name = "CarrierGateway",
     Description = "Books parcels with carriers",
     System = "Shipping",
     Repository = "shop/carriergateway",
@@ -49,7 +49,7 @@ public class CarrierGateway(DHLClient dhl, PostNLClient postNl)
     Protocol = "HTTPS",
     DataDescription = "Book parcel",
     Description = "Parcel carrier",
-    AppName = "",
+    Name = "",
     System = "DHL",
     Relationship = Relationship.External,
     Repository = "",
@@ -88,7 +88,7 @@ public class DHLClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Book parcel",
     Description = "Parcel carrier",
-    AppName = "",
+    Name = "",
     System = "PostNL",
     Relationship = Relationship.External,
     Repository = "",

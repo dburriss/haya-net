@@ -296,7 +296,7 @@ module Query =
           Count: int
           Edges: RollupEdge list }
 
-    let private isNodeId (id: string) = id.StartsWith "app:" || id.StartsWith "sys:" || id.StartsWith "person:"
+    let private isNodeId (id: string) = id.StartsWith "app:" || id.StartsWith "sys:" || id.StartsWith "user:"
 
     let private systemRef (ctx: Ctx) (name: string) : Resolve.Ref option =
         ctx.Index.Entities
@@ -427,7 +427,7 @@ module Query =
                         UsedBy = links.In |> ofKind [ Index.Uses ]
                         Collaborators = (links.Out @ links.In) |> ofKind [ Index.Collaborates ]
                         Structure = (links.Out @ links.In) |> ofKind [ Index.References; Index.Inherits ] }
-                | Index.Person ->
+                | Index.User ->
                     { basis with
                         Uses = links.Out |> ofKind [ Index.Collaborates ] |> List.filter notType
                         UsedBy = links.In |> ofKind [ Index.Collaborates ] |> List.filter notType })

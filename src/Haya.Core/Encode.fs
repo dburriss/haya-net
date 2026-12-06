@@ -34,6 +34,8 @@ module Encode =
         | AppKind.Database -> "Database"
         | AppKind.Queue -> "Queue"
         | AppKind.Person -> "Person"
+        | AppKind.Agent -> "Agent"
+        | AppKind.MobileApp -> "MobileApp"
         | _ -> ""
 
     let language (l: Language) =
@@ -56,7 +58,7 @@ module Encode =
             "protocol", str x.Protocol
             "dataDescription", str x.DataDescription
             "description", str x.Description
-            "appName", str x.AppName
+            "name", str x.Name
             "system", str x.System
             "relationship", str (relationship x.Relationship)
             "componentName", str x.ComponentName
@@ -65,11 +67,13 @@ module Encode =
             "owner", str x.Owner
             // optional: left out when unset so documents without it stay unchanged
             if x.Kind <> AppKind.Unspecified then "kind", str (appKind x.Kind)
+            // optional: only a user (ADR027) has it
+            if x.User then "user", JsonValue.Boolean true
         ]
 
-    let meta (x: MetaDescriptor) =
+    let appInfo (x: AppDescriptor) =
         record [
-            "appName", str x.AppName
+            "name", str x.Name
             "description", str x.Description
             "system", str x.System
             "repository", str x.Repository
@@ -118,14 +122,14 @@ module Encode =
             "source", str x.Source
         ]
 
-    /// One app of the document written by `describe`. `meta` is omitted when there is none.
+    /// One app of the document written by `describe`. `app` is omitted when there is none.
     let app (x: App) =
         record [
             "collaborators", x.Collaborators |> List.map collaborator |> List.toArray |> JsonValue.Array
             // optional: only written at `--detail members`
             if not x.Components.IsEmpty then "components", x.Components |> array componentDetail
-            match x.Meta with
-            | Some m -> "meta", meta m
+            match x.Info with
+            | Some m -> "app", appInfo m
             | None -> ()
             "responsibilities", x.Responsibilities |> List.map responsibility |> List.toArray |> JsonValue.Array
             // optional: left out when unknown so documents without it stay unchanged
@@ -143,8 +147,9 @@ module Encode =
         ]
 
     /// Version of the graph document embedded in the interactive html diagram. 0.6 renamed a component's `dependsOn` to `uses` (ADR022).
+    /// 0.7 renamed the node kind `person` to `user`, which also holds AI agents and mobile apps (the node's `appKind`, ADR027).
     [<Literal>]
-    let GraphVersion = "0.6"
+    let GraphVersion = "0.7"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -155,7 +160,7 @@ module Encode =
                 yield "id", str n.Id
                 yield "kind", str (match n.Kind with
                                    | Graph.NodeKind.System -> "system"
-                                   | Graph.NodeKind.Person -> "person"
+                                   | Graph.NodeKind.User -> "user"
                                    | _ -> "app")
                 yield! optional "name" n.Name
                 match n.Parent with
@@ -163,7 +168,7 @@ module Encode =
                 | None -> ()
                 match n.Kind with
                 | Graph.NodeKind.System -> yield "ownSystem", JsonValue.Boolean n.OwnSystem
-                | Graph.NodeKind.Person -> ()
+                | Graph.NodeKind.User -> ()
                 | _ -> yield "hasMeta", JsonValue.Boolean n.HasMeta
                 yield! optional "appKind" (appKind n.AppKind)
                 yield "relationship", str (relationship n.Relationship)

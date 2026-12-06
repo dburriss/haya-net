@@ -280,15 +280,15 @@ let ``Json resolution errors`` () =
 [<Fact>]
 let ``Impact through events says which queue and publisher`` () =
     let app name kind (collabs: (string * string) list) : App =
-        let m : MetaDescriptor =
-            { AppName = name; Description = ""; System = "Shop"; Repository = ""; Owner = name + " team"; Tech = ""; Kind = kind; Lifecycle = "production"; Tier = "1" }
+        let m : AppDescriptor =
+            { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = name + " team"; Tech = ""; Kind = kind; Lifecycle = "production"; Tier = "1" }
         App.ofDescriptors
-            [ yield Meta m
+            [ yield AppDecl m
               for (target, what) in collabs ->
                   Collaborator
                       { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = what; Description = ""
-                        AppName = target; System = ""; Relationship = Relationship.Internal; ComponentName = "Svc"
-                        ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified } ]
+                        Name = target; System = ""; Relationship = Relationship.Internal; ComponentName = "Svc"
+                        ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" } ]
     let apps =
         [ app "Bus" AppKind.Queue []
           app "Pub" AppKind.Api [ "Bus", "Publish OrderPlaced" ]

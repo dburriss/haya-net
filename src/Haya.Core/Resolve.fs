@@ -32,7 +32,7 @@ module Resolve =
 
         let all = [ Noun.System; Noun.App; Noun.Owner; Noun.Type ]
 
-    /// A pointer to something a verb can be about. `Kind` is the entity kind (`system`, `app`, `type`, `person`) or
+    /// A pointer to something a verb can be about. `Kind` is the entity kind (`system`, `app`, `type`, `user`) or
     /// `owner`. `Qualified` is the form to type to pick exactly this one: `Name` for a system or owner, `System/App` for
     /// an app, `System/App/FullName` for a type. For an owner `Id` is the name.
     type Ref =

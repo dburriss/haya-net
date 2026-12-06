@@ -21,7 +21,7 @@ module SolutionBuilder =
         ``namespace`` = "TestNs"
         assemblyName = $"TestAssembly{Guid.NewGuid()}"
         usings = ["System"; "Haya"]
-        references = [typeof<Haya.MetaAttribute>]
+        references = [typeof<Haya.AppAttribute>]
         source = StringBuilder()
         fileName = "TestDocument.cs"
     }

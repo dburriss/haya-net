@@ -1,7 +1,14 @@
-import { AppKind, Collaborator, Direction, meta, Relationship, Responsibility } from "@haya/annotations";
+import { App, AppKind, Collaborator, Direction, Relationship, Responsibility, User } from "@haya/annotations";
 
-meta({
-  appName: "PaymentsApi",
+// The application's entry point: `@App` goes on a class (ADR027). It carries no responsibility or collaborator, so it is not
+// drawn as a component. A `@User` on it attaches to the application as a whole.
+@User("Customer", {
+  relationship: Relationship.External,
+  description: "Pays for the items in their cart",
+  dataDescription: "Uses the payments API",
+})
+@App({
+  name: "PaymentsApi",
   description: "Handles processing payment for a shopping cart",
   system: "Ordering",
   owner: "Ordering Team",
@@ -10,7 +17,8 @@ meta({
   kind: AppKind.Api,
   lifecycle: "production",
   tier: "1",
-});
+})
+export class PaymentsApi {}
 
 @Responsibility({ description: "Handles order processing" })
 export class CreditCardPaymentUsecase {
@@ -60,7 +68,7 @@ export class CardPaymentFlow implements IPaymentFlow {
 }
 
 @Collaborator({
-  appName: "Checkout",
+  name: "Checkout",
   relationship: Relationship.Internal,
   direction: Direction.Upstream,
   system: "WebShop",
@@ -70,6 +78,14 @@ export class CardPaymentFlow implements IPaymentFlow {
   dataDescription: "Request payment",
   repository: "org/checkout-api",
   owner: "Checkout Team",
+})
+// An AI agent that calls the API on behalf of the support team.
+@User("Support Agent", {
+  kind: AppKind.Agent,
+  relationship: Relationship.Internal,
+  description: "LLM agent that helps the support team",
+  protocol: "MCP",
+  dataDescription: "Refunds an order",
 })
 export class PaymentsController {
   constructor(
@@ -87,7 +103,7 @@ export class PaymentsController {
 }
 
 @Collaborator({
-  appName: "Visa Payment Provider",
+  name: "Visa Payment Provider",
   protocol: "HTTPS",
   relationship: Relationship.External,
   direction: Direction.Downstream,
@@ -106,7 +122,7 @@ export class VisaPaymentService {
 }
 
 @Collaborator({
-  appName: "Shipping Service",
+  name: "Shipping Service",
   relationship: Relationship.Internal,
   direction: Direction.Downstream,
   system: "Shipping",
@@ -123,18 +139,48 @@ export class ShippingService {
   }
 }
 
-@Collaborator({
-  appName: "Customer",
-  kind: AppKind.Person,
+// The same user, on the class where the interaction happens: its description comes from the declaration on `PaymentsApi`.
+@User("Customer", {
   relationship: Relationship.External,
-  direction: Direction.Upstream,
-  description: "Pays for the items in their cart",
   dataDescription: "Pays for an order",
+})
+// A mobile app is a user too: a client of the application with no system of its own.
+@User("Shopper App", {
+  kind: AppKind.MobileApp,
+  relationship: Relationship.External,
+  description: "iOS and Android app of the shop",
+  technology: "Swift / Kotlin",
+  dataDescription: "Checks out a cart",
 })
 export class CustomerPayment {
   constructor(private readonly flow: IPaymentFlow) {}
 
   pay(orderId: string, cardToken: string, amountInCents: number): Promise<boolean> {
     return this.flow.start(orderId, cardToken, amountInCents);
+  }
+}
+
+// Another application of the same solution, reached over MQTT. It is declared in the worker package (src/worker).
+@Collaborator({
+  name: "ReceiptWorker",
+  system: "Ordering",
+  relationship: Relationship.Internal,
+  direction: Direction.Downstream,
+  technology: ".NET 10 / Worker Service",
+  protocol: "MQTT",
+  dataDescription: "Payment completed",
+})
+export class PaymentEvents {
+  publish(orderId: string): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+// `app` names the application this class belongs to. It lives in this package but is part of ReceiptWorker, which is
+// declared in another package: without `app` it would belong to PaymentsApi, the app of this package.
+@Responsibility({ description: "Records each payment for the receipt", app: "ReceiptWorker" })
+export class ReceiptRecorder {
+  record(orderId: string): Promise<void> {
+    return Promise.resolve();
   }
 }

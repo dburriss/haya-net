@@ -1,8 +1,8 @@
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "StockReservation",
+[assembly: App(
+    Name = "StockReservation",
     Description = "Holds stock for orders",
     System = "Warehouse",
     Repository = "shop/stockreservation",
@@ -56,7 +56,7 @@ public class StockReservation(StockDbClient stockDb)
     Protocol = "PostgreSQL",
     DataDescription = "Hold stock",
     Description = "Store for stock",
-    AppName = "StockDb",
+    Name = "StockDb",
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stockdb",

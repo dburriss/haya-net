@@ -25,8 +25,8 @@ Input paths go last. Describe files (`.json`, `.yaml`, `.yml`) can be mixed with
 ## How apps are merged
 
 Apps with the same system and app name (case-insensitive) become one: responsibilities and collaborators are combined
-without duplicates and the first `Meta` wins. A conflict in description, owner or repository prints
-`Warning: ...` on stderr. Apps without a `Meta` are never merged. Background: [ADR006](../adr/ADR006-multi-app-system-model.md).
+without duplicates and the first `App` wins. A conflict in description, owner or repository prints
+`Warning: ...` on stderr. Apps without an `App` are never merged. Background: [ADR006](../adr/ADR006-multi-app-system-model.md).
 
 ## Working example
 

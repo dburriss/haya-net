@@ -1,8 +1,8 @@
 using Google.Cloud.BigQuery.V2;
 using Haya;
 
-[assembly: Meta(
-    AppName = "ReportingUi",
+[assembly: App(
+    Name = "ReportingUi",
     Description = "Dashboards for the business",
     System = "Analytics",
     Repository = "shop/reportingui",
@@ -49,7 +49,7 @@ public class ReportingUi(DataWarehouseClient warehouse)
     Protocol = "SQL",
     DataDescription = "Query",
     Description = "Store for analytics data",
-    AppName = "DataWarehouse",
+    Name = "DataWarehouse",
     System = "Analytics",
     Relationship = Relationship.Internal,
     Repository = "shop/datawarehouse",

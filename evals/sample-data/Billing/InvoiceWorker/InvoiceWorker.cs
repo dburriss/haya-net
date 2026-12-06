@@ -3,8 +3,8 @@ using Confluent.Kafka;
 using Grpc.Net.Client;
 using Haya;
 
-[assembly: Meta(
-    AppName = "InvoiceWorker",
+[assembly: App(
+    Name = "InvoiceWorker",
     Description = "Produces and sends invoices",
     System = "Billing",
     Repository = "shop/invoiceworker",
@@ -55,7 +55,7 @@ public class InvoiceWorker(OrderEventsClient orderEvents, LedgerServiceClient le
     Protocol = "Kafka",
     DataDescription = "Consume orders",
     Description = "Stream of order lifecycle events",
-    AppName = "OrderEvents",
+    Name = "OrderEvents",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
@@ -83,7 +83,7 @@ public class OrderEventsClient(IConsumer<string, string> consumer)
     Protocol = "gRPC",
     DataDescription = "Read entries",
     Description = "Double-entry ledger",
-    AppName = "LedgerService",
+    Name = "LedgerService",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/ledgerservice",
@@ -100,7 +100,7 @@ public class LedgerServiceClient(GrpcChannel channel)
     Protocol = "HTTPS",
     DataDescription = "Send invoice",
     Description = "Sends email to customers",
-    AppName = "EmailGateway",
+    Name = "EmailGateway",
     System = "Notifications",
     Relationship = Relationship.Internal,
     Repository = "shop/emailgateway",

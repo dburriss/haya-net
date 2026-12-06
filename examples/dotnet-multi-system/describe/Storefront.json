@@ -8,7 +8,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Place order",
           "description": "Accepts and tracks customer orders",
-          "appName": "Orders",
+          "name": "Orders",
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "OrdersClient",
@@ -17,8 +17,8 @@
           "owner": "Ordering Team"
         }
       ],
-      "meta": {
-        "appName": "Storefront",
+      "app": {
+        "name": "Storefront",
         "description": "Customer facing web shop",
         "system": "WebShop",
         "repository": "org/storefront",
@@ -35,5 +35,5 @@
       ]
     }
   ],
-  "version": "0.2"
+  "version": "0.8"
 }

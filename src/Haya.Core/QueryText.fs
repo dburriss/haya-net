@@ -121,14 +121,16 @@ module QueryText =
             match e.Kind with
             | Index.App -> if e.System = "" then e.Name else $"{e.Name} ({e.System})"
             | Index.Type -> if e.App = "" then e.Name else $"{e.Name} ({e.App})"
-            | Index.Person -> $"{e.Name} (person)"
+            | Index.User ->
+                let what = (match e.AppKind with "Agent" -> "agent" | "MobileApp" -> "mobile app" | _ -> "person")
+                $"{e.Name} ({what})"
             | _ -> e.Name
 
         let private refDisplay (r: Resolve.Ref) =
             match r.Kind with
             | "app" -> if r.System = "" then r.Name else $"{r.Name} ({r.System})"
             | "type" -> if r.App = "" then r.Name else $"{r.Name} ({r.App})"
-            | "person" -> $"{r.Name} (person)"
+            | "user" -> $"{r.Name} (user)"
             | _ -> r.Name
 
         let private detailCells (l: Index.Link) =
@@ -640,7 +642,7 @@ module QueryText =
                   yield! ownerProps
                   if not s.Apps.IsEmpty then "apps", s.Apps |> J.array rowJson
                   if not s.Owners.IsEmpty then "owners", J.strings s.Owners
-                  if s.Ref.Kind <> "type" && s.Ref.Kind <> "person" then "types", J.int s.TypeCount
+                  if s.Ref.Kind <> "type" && s.Ref.Kind <> "user" then "types", J.int s.TypeCount
                   yield! relations
                   if isType then
                       "collaborators", s.Collaborators |> J.array edgeJson

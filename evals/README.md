@@ -143,7 +143,7 @@ aim is roughly 30 to 80% per arm in the medium and hard tiers.
 There are three sources, and each task is checked against exactly one of them by a script that shares no code with Haya:
 
 - **Architecture tasks** (`tasks-arch-*.yaml`): the answer is derived from `examples/org-explorer/describe/*` by `arch-check.ts`.
-  `sample-data/check.ts` separately proves that the sample code matches those describe files (apps, meta except `tech`,
+  `sample-data/check.ts` separately proves that the sample code matches those describe files (apps, the app block except `tech`,
   responsibilities, collaborators), so an agent reading the code reaches the same graph.
 - **Answerable from Haya's data.** Every architecture task must be derivable from what Haya holds, even where no command exposes it yet.
   Prove it after changing tasks or data: build a cache (`haya cache build --cache <dir> <the 50 app .sln files>`) and run
@@ -164,7 +164,7 @@ sample data. Rules that keep it true:
 - **The describe files are not edited for the evals.** They belong to the org-explorer example. If they change, `arch-check.ts`
   and `blast-check.ts` will say which answers moved.
 - **Additions to `sample-data` may not change the architecture.** Add only plain code, config and doc files inside existing
-  apps. Do not touch a `[Meta]`, `[Responsibility]` or `[Collaborator]` attribute, a project, a solution or a dependency
+  apps. Do not touch a `[App]`, `[Responsibility]` or `[Collaborator]` attribute, a project, a solution or a dependency
   between apps. `code-check.ts` fails if a tracked `.cs` diff touches an attribute line, and `check.ts` must still pass for all
   nine systems. Record each planted fact in the system's `FACTS.md` under "Hard-tier facts".
 - **Planted code is not called by anything, so a prompt must ask what the code declares or computes.** The new types never reference
@@ -252,7 +252,7 @@ The command also prints the blast exact rate per arm before and after, the legac
 
 | arm | work dir | tools | isolates |
 | --- | --- | --- | --- |
-| `bare` | sample data with every Haya annotation removed (`[Meta]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
+| `bare` | sample data with every Haya annotation removed (`[App]`, `[Responsibility]`, `[Collaborator]`, `using Haya;`) by `strip-haya.ts`; baseline `CLAUDE.md` | Read, Grep, Glob | what an agent can find in the code with no Haya at all |
 | `baseline` | annotated sample data; one-line `CLAUDE.md` | Read, Grep, Glob | what an agent finds when the annotations are in the code but it has no Haya tooling |
 | `cli` | baseline plus a `haya` wrapper on PATH that reads a cache built once by `haya cache build` (kept outside the work dir, via `HAYA_CACHE__PATH`); `CLAUDE.md` describes `haya find`, `haya app|system|owner|type show|uses|used-by|impact|ls` and says names are accepted | baseline tools plus `Bash(haya *)` (any other Bash is denied and counted as a tool error) | the effect of the explore CLI |
 | `mcp` | baseline plus the same out-of-work-dir cache as `cli`, and the `haya mcp` server registered through `--mcp-config` (`<out>/_cache/mcp-haya.json`, command = the same wrapper as `cli`, args `mcp`, cwd = the work dir); `CLAUDE.md` describes the four tools `find`, `show`, `relations`, `impact` by intent, not syntax | Read, Grep, Glob plus `mcp__haya__find`, `mcp__haya__show`, `mcp__haya__relations`, `mcp__haya__impact`; **no Bash tool at all** | the same facts and data as `cli`, delivered as MCP tools instead of a CLI |

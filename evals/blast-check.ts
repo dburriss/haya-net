@@ -18,8 +18,8 @@ export type Org = {
   dependents: Map<string, Set<string>>; // callee -> callers
   producers: Map<string, Set<string>>; // queue -> apps that publish to it
   consumers: Map<string, Set<string>>; // queue -> apps that consume from it
-  system: Map<string, string>; // app -> meta.system
-  lifecycle: Map<string, string>; // app -> meta.lifecycle
+  system: Map<string, string>; // app -> app.system
+  lifecycle: Map<string, string>; // app -> app.lifecycle
   externals: Map<string, Set<string>>; // app -> systems of its non-Internal collaborators
 };
 
@@ -32,19 +32,19 @@ export function loadOrg(): Org {
     apps.push(...(doc.apps ?? []));
   }
   for (const a of apps) {
-    org.owner.set(a.meta.appName, a.meta.owner);
-    if (a.meta.kind === "Queue") org.queues.add(a.meta.appName);
-    if (a.meta.system) org.system.set(a.meta.appName, a.meta.system);
-    if (a.meta.lifecycle) org.lifecycle.set(a.meta.appName, a.meta.lifecycle);
+    org.owner.set(a.app.name, a.app.owner);
+    if (a.app.kind === "Queue") org.queues.add(a.app.name);
+    if (a.app.system) org.system.set(a.app.name, a.app.system);
+    if (a.app.lifecycle) org.lifecycle.set(a.app.name, a.app.lifecycle);
   }
   const put = (m: Map<string, Set<string>>, k: string, v: string) => { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(v); };
   for (const a of apps) {
-    const n = a.meta.appName;
+    const n = a.app.name;
     for (const c of a.collaborators ?? []) {
       if (c.relationship !== "Internal" && c.system) put(org.externals, n, c.system);
-      if (!c.appName || c.kind === "Person") continue;
+      if (!c.name || c.kind === "Person") continue;
       // Upstream: the other app calls this one; Downstream: this one calls the other
-      const [caller, callee] = c.direction === "Upstream" ? [c.appName, n] : [n, c.appName];
+      const [caller, callee] = c.direction === "Upstream" ? [c.name, n] : [n, c.name];
       put(org.dependents, callee, caller);
       const queue = org.queues.has(callee) ? callee : org.queues.has(caller) ? caller : undefined;
       if (queue) put(isPublish(c.dataDescription) ? org.producers : org.consumers, queue, queue === callee ? caller : callee);

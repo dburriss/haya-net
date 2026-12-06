@@ -12,8 +12,8 @@ instance discovers catalog files, or reference it from a `Location` entity.
 
 ## What you get
 
-- One `Component` per application that has a `Meta`. Its `name` is the system and app name in kebab case
-  (`WebShop` + `Checkout` is `web-shop-checkout`), `domain` is the system, `owner` is `Meta.Owner`, and `lifecycle` is
+- One `Component` per application that has an `App`. Its `name` is the system and app name in kebab case
+  (`WebShop` + `Checkout` is `web-shop-checkout`), `domain` is the system, `owner` is `App.Owner`, and `lifecycle` is
   always `production`.
 - `dependsOn` lists the applications this one calls (its `Downstream` collaborators). `dependencyOf` lists the ones that
   call it (`Upstream` collaborators).
@@ -23,5 +23,5 @@ instance discovers catalog files, or reference it from a `Location` entity.
 
 ## Fill the gaps
 
-Set `Owner` and `Description` on `Meta` and `Collaborator`; they are copied into the entities. See the
+Set `Owner` and `Description` on `App` and `Collaborator`; they are copied into the entities. See the
 [attribute reference](../reference/attributes.md).

@@ -1,8 +1,8 @@
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "AuthApi",
+[assembly: App(
+    Name = "AuthApi",
     Description = "Signs customers in",
     System = "Identity",
     Repository = "shop/authapi",
@@ -77,7 +77,7 @@ public class AuthApi(UserDbClient users)
     Protocol = "PostgreSQL",
     DataDescription = "Read users",
     Description = "Store for customer accounts",
-    AppName = "UserDb",
+    Name = "UserDb",
     System = "Identity",
     Relationship = Relationship.Internal,
     Repository = "shop/userdb",

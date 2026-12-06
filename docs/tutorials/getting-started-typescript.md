@@ -30,10 +30,10 @@ then run `bun install`. Your `tsconfig.json` needs nothing special; compare the
 ## 3. Describe the application
 
 ```ts
-import { AppKind, Collaborator, Direction, meta, Relationship, Responsibility } from "@haya/annotations";
+import { AppKind, Collaborator, Direction, app, Relationship, Responsibility } from "@haya/annotations";
 
-meta({
-  appName: "CheckoutApi",
+app({
+  name: "CheckoutApi",
   description: "Handles processing payment for a shopping cart",
   system: "HayaEcomm",
   technology: "Bun / TypeScript",
@@ -44,7 +44,7 @@ meta({
 export class CreditCardPaymentUsecase {}
 
 @Collaborator({
-  appName: "Checkout",
+  name: "Checkout",
   relationship: Relationship.Internal,
   direction: Direction.Upstream,
   system: "WebShop",

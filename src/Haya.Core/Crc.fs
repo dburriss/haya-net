@@ -7,13 +7,17 @@ module Crc =
     /// A component as a markdown link to its source file. A type from a compiled reference has no file
     /// (its source reads `Assembly::Type`), so it is plain text.
     let internal componentCell (name: string) (source: string) =
-        if source.Contains "::" then $"{name} ({source})" else $"[{name}]({source})"
+        if name = "" then ""   // a user declared on the class that carries `[App]` attaches to the app, not to a class (ADR027)
+        elif source.Contains "::" then $"{name} ({source})" else $"[{name}]({source})"
 
     let internal responsibilityRow (r: ResponsibilityDescriptor) =
         [r.Description; componentCell r.ComponentName r.ComponentSource]
 
     let internal collaboratorRow (c: CollaboratorDescriptor) =
-        [c.AppName; componentCell c.ComponentName c.ComponentSource; c.Description]
+        // an agent or a mobile app says what it is before its description (a person is the default, and says nothing)
+        let kind = if not c.User then "" else (match c.Kind with AppKind.Agent -> "[AI agent]" | AppKind.MobileApp -> "[Mobile app]" | _ -> "")
+        let description = if kind = "" then c.Description elif c.Description = "" then kind else kind + " " + c.Description
+        [c.Name; componentCell c.ComponentName c.ComponentSource; description]
 
     let internal buildResponsibilitiesForMd (level: int) (app: App) doc =
         doc
@@ -45,7 +49,7 @@ module Crc =
         | _ ->
             apps
             |> List.fold (fun d app ->
-                let title = (App.meta app).AppName
+                let title = (App.info app).Name
                 d
                 |> Markdown.addH2 (if title = "" then "(unnamed app)" else title)
                 |> buildResponsibilitiesForMd 3 app

@@ -167,12 +167,15 @@ const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n
 // ---------------------------------------------------------------- glyphs
 // A node is a label with small glyphs (kind, tier, lifecycle) instead of text badges, so the boxes stay small.
 // The filter chips and the legend show the same glyphs next to their names.
-const KIND_FILL = { Api: "#2f6fdb", Service: "#6f42c1", WebApp: "#0a8f6a", Worker: "#b7791f", Database: "#c05621", Queue: "#b83280", Person: "#1f7a8c" };
+const KIND_FILL = { Api: "#2f6fdb", Service: "#6f42c1", WebApp: "#0a8f6a", Worker: "#b7791f", Database: "#c05621", Queue: "#b83280", Person: "#1f7a8c", Agent: "#8e5bd0", MobileApp: "#2a9d8f" };
 const LIFE_FILL = { production: "#2f855a", experimental: "#b7791f", deprecated: "#c53030" };
 const GREY = "#8b949e", AMBER = "#d69e2e";
 const xml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 const tierText = (t) => (/^t/i.test(t) ? t : "T" + t).slice(0, 4);
 const kindColor = (k) => KIND_FILL[k] || GREY;
+// a user is a person, an AI agent or a mobile app (its `appKind`); anything else on a user node is a person
+const userKind = (n) => (n.appKind === "Agent" || n.appKind === "MobileApp" ? n.appKind : "Person");
+const USER_WORD = { Person: "person", Agent: "agent", MobileApp: "mobile app" };
 const lifeColor = (l) => LIFE_FILL[(l || "").toLowerCase()] || GREY;
 
 // 12x12 drawings, in one colour
@@ -185,6 +188,10 @@ const GLYPH = {
   Queue: (c) => [1, 4.8, 8.6].map((y) => `<rect x=".5" y="${y}" width="11" height="2.4" rx="1" fill="${c}"/>`).join(""),
   // a head and shoulders
   Person: (c) => `<circle cx="6" cy="3.5" r="2.5" fill="${c}"/><path d="M1.2 11.3C1.2 8.2 3.3 6.9 6 6.9s4.8 1.3 4.8 4.4z" fill="${c}"/>`,
+  // a robot head: an antenna, a face and two eyes
+  Agent: (c) => `<path d="M6 .6v2.4" fill="none" stroke="${c}" stroke-width="1.2" stroke-linecap="round"/><rect x="1.2" y="3" width="9.6" height="7.6" rx="2" fill="none" stroke="${c}" stroke-width="1.3"/><circle cx="4.2" cy="6.6" r="1.05" fill="${c}"/><circle cx="7.8" cy="6.6" r="1.05" fill="${c}"/>`,
+  // a phone: the body and its home bar
+  MobileApp: (c) => `<rect x="2.8" y=".7" width="6.4" height="10.6" rx="1.4" fill="none" stroke="${c}" stroke-width="1.3"/><rect x="4.7" y="9" width="2.6" height="1" rx=".5" fill="${c}"/>`,
   Unspecified: (c) => `<rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="none" stroke="${c}" stroke-width="1.3"/>`,
   System: (c) => `<rect x=".7" y=".7" width="10.6" height="10.6" rx="2" fill="none" stroke="${c}" stroke-width="1.2" stroke-dasharray="2.4 1.4"/><rect x="3.5" y="3.5" width="5" height="5" rx="1" fill="${c}"/>`,
   External: (c) => `<path d="M5 2H1.5V10.5H10V7M6 6 11 1M7.5 1H11V4.5" fill="none" stroke="${c}" stroke-width="1.3"/>`,
@@ -210,9 +217,9 @@ const nodeImage = (n) => {
     }
   } else if (n.kind === "component") {
     // a class: its name is the label, nothing else to show
-  } else if (n.kind === "person") {
-    // a person is known only from collaborators, so there is no meta to be missing: no "undocumented" mark
-    parts.push(glyphG("Person", kindColor("Person"), 9, (HEIGHT - 12) / 2));
+  } else if (n.kind === "user") {
+    // a user is known only from declarations of it, so there is no app declaration to be missing: no "undocumented" mark
+    parts.push(glyphG(userKind(n), kindColor(userKind(n)), 9, (HEIGHT - 12) / 2));
   } else {
     parts.push(glyphG(n.appKind || "Unspecified", kindColor(n.appKind), 9, (HEIGHT - 12) / 2));
     if (!n.hasMeta) parts.push(glyphG("Undocumented", AMBER, W - 19, (HEIGHT - 12) / 2));
@@ -232,8 +239,8 @@ const factPills = (n) => {
   if (n.kind === "component") return out; // a class says what it is in its panel
   if (n.kind === "system") {
     out.push(pill(n.ownSystem ? `${(appsOf.get(n.id) || []).length} apps` : n.relationship === "External" ? "external" : "other system", GREY, glyphImg(n.ownSystem ? "System" : "External", GREY, 12)));
-  } else if (n.kind === "person") {
-    out.push(pill(n.relationship === "External" ? "external person" : "person", kindColor("Person"), glyphImg("Person", kindColor("Person"), 12)));
+  } else if (n.kind === "user") {
+    out.push(pill((n.relationship === "External" ? "external " : "") + USER_WORD[userKind(n)], kindColor(userKind(n)), glyphImg(userKind(n), kindColor(userKind(n)), 12)));
   } else {
     out.push(pill(n.appKind || "Unspecified", kindColor(n.appKind), glyphImg(n.appKind || "Unspecified", kindColor(n.appKind), 12)));
     if (n.tier) out.push(pill(tierText(n.tier), GREY, null));
@@ -268,7 +275,7 @@ const styleFor = () => {
       "border-width": 1, "border-color": line, "background-image": "data(img)", "background-fit": "contain", "background-clip": "node" } },
     { selector: "node.system", style: { "border-width": 2, "border-color": muted } },
     { selector: "node.component", style: { "text-margin-x": 0, "text-max-width": W - 16, "border-style": "solid", "background-image": "none" } },
-    { selector: "node.person", style: { shape: "round-rectangle", "corner-radius": 15 } },
+    { selector: "node.user", style: { shape: "round-rectangle", "corner-radius": 15 } },
     { selector: "node.external", style: { "border-style": "dashed" } },
     { selector: "node.undoc", style: { "border-style": "dashed", "border-color": "#d69e2e" } },
     { selector: ":parent", style: {
@@ -300,7 +307,7 @@ new ResizeObserver(redrawSoon).observe(document.getElementById("graph"));
 
 const desired = () => {
   const want = { nodes: new Map(), edges: new Map(), deps: new Map() };
-  for (const n of data.nodes) if (n.kind === "system" || n.kind === "person" || shown.has(n.id)) want.nodes.set(n.id, n); // people are always drawn
+  for (const n of data.nodes) if (n.kind === "system" || n.kind === "user" || shown.has(n.id)) want.nodes.set(n.id, n); // users are always drawn
   for (const a of opened) if (shown.has(a)) for (const c of classesOf.get(a) || []) want.nodes.set(c, nodes.get(c));
   // one line per pair of drawn nodes, whichever way the relationships go; an opened app's end is its classes, when it has any there
   const ends = (id, classes) => (isOpenApp(id) && classes && classes.length ? classes : [rep(id)]);
@@ -334,7 +341,7 @@ const nodeData = (n, includeParent) => {
 const classOf = (n) =>
   n.kind === "system" ? "system" + (n.ownSystem ? "" : " external")
   : n.kind === "component" ? "component"
-  : n.kind === "person" ? "person" + (n.relationship === "External" ? " external" : "")
+  : n.kind === "user" ? "user" + (n.relationship === "External" ? " external" : "")
   : "app" + (n.hasMeta ? "" : " undoc");
 
 /** Bring the drawn graph in line with the state. `seeds` maps a node id to where to start it (else beside its system). */
@@ -344,7 +351,7 @@ const sync = (seeds = new Map()) => {
   cy.remove(gone);
   const fresh = [];
   cy.batch(() => {
-    for (const kind of ["system", "person", "app", "component"]) for (const n of want.nodes.values()) {
+    for (const kind of ["system", "user", "app", "component"]) for (const n of want.nodes.values()) {
       if (n.kind !== kind) continue;
       const cur = cy.getElementById(n.id);
       if (cur.nonempty()) { cur.data(nodeData(n, false)); continue; }
@@ -460,7 +467,7 @@ cy.on("tap", "node", (e) => select({ kind: "node", id: e.target.id() }));
 cy.on("tap", "edge", (e) => select({ kind: "edge", id: e.target.id() }));
 cy.on("tap", (e) => { if (e.target === cy) select(null); });
 // what double-click and Enter/Space do: open or collapse a system, open or close an app with classes, or show the apps any
-// other app (or a person) connects to. A class has nothing to open.
+// other app (or a user) connects to. A class has nothing to open.
 const toggleExpand = (id) => {
   const n = nodes.get(id);
   if (n.kind === "system") isOpen(id) ? collapseSystem(id) : openSystem(id);
@@ -489,7 +496,7 @@ function applyFocus() {
   if (sel) {
     if (sel.kind === "system") addSystem(sel.id);
     else if (sel.kind === "app") { addApp(sel.id); if (sel.parent) focus.add(sel.parent); }
-    else focus.add(sel.id); // a person, or a class: its app and system are not focused, so their own lines and neighbours stay muted (the boundaries stay visible below)
+    else focus.add(sel.id); // a user, or a class: its app and system are not focused, so their own lines and neighbours stay muted (the boundaries stay visible below)
   } else for (const n of data.nodes) if (n.kind === "system" && isOpen(n.id)) addSystem(n.id);
   if (!focus.size) return;
   cy.edges().forEach((e) => { if (!focus.has(e.source().id()) && !focus.has(e.target().id())) e.addClass("muted"); });
@@ -545,7 +552,7 @@ searchBox.addEventListener("input", () => {
     if (e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.parentElement.nextElementSibling?.firstChild.focus(); }
     if (e.key === "ArrowUp") { e.preventDefault(); (e.currentTarget.parentElement.previousElementSibling?.firstChild || searchBox).focus(); }
     if (e.key === "Escape") { e.stopPropagation(); closeResults(); searchBox.focus(); } // not also a deselect
-  } }, name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "person" ? " · person" : "")))));
+  } }, name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "user" ? " · " + USER_WORD[userKind(n)] : "")))));
   resultsEl.hidden = found.length === 0;
 });
 searchBox.addEventListener("keydown", (e) => {
@@ -617,7 +624,21 @@ const appMark = (id) => {
 const field = (term, value) => (value ? [h("dt", {}, term), h("dd", {}, value)] : []);
 const note = (e) => [e.label || "(no description)", e.protocol && ` [${e.protocol}]`].filter(Boolean).join("");
 /** A relationship seen from `id`: who is at the other end, then what it carries. */
-const relRow = (e, id) => h("li", {}, goto(e.from === id || inside(id, e.from) ? e.to : e.from), " · " + note(e));
+const relRow = (e, id) => {
+  const other = e.from === id || inside(id, e.from) ? e.to : e.from;
+  return h("li", {}, goto(other), userTag(other), " · " + note(e));
+};
+/** `[agent]` or `[mobile app]` after the name of a user that is not a person. */
+const userTag = (id) => {
+  const n = nodes.get(id);
+  return n && n.kind === "user" && userKind(n) !== "Person" ? h("span", { class: "muted" }, ` [${USER_WORD[userKind(n)]}]`) : null;
+};
+/** An edge from a user as the user's panel shows it: the app, the classes it is declared on when it is, then what the user does. */
+const userRow = (e) => {
+  const classes = (e.toComponents || []).filter((c) => nodes.has(c));
+  const where = classes.length ? [" › ", ...classes.flatMap((c, i) => (i ? [", ", goto(c)] : [goto(c)]))] : [];
+  return h("li", {}, goto(e.to), ...where, " · " + note(e));
+};
 const inside = (id, other) => nodes.get(id).kind === "system" && (appsOf.get(id) || []).includes(other);
 const section = (title, items) => (items.length ? [h("h3", {}, title), h("ul", {}, items)] : []);
 // A section that folds like the legend, with its count in the heading. It starts open; one you close stays closed on the
@@ -631,7 +652,7 @@ const foldable = (title, items) => (items.length
 function nodePanel(n) {
   const kids = [h("h2", {}, name(n.id)), h("div", {}, factPills(n))];
   if (n.kind === "app") {
-    if (!n.hasMeta) kids.push(h("p", { class: "note" }, "Known only from a collaborator declaration. The app has no [Meta] of its own, so these details come from the app that uses it."));
+    if (!n.hasMeta) kids.push(h("p", { class: "note" }, "Known only from a collaborator declaration. The app has no [App] of its own, so these details come from the app that uses it."));
     if (n.description) kids.push(h("p", {}, n.description));
     kids.push(h("dl", {}, field("System", n.parent && name(n.parent)), field("Tech", n.tech), field("Owner", n.owner), field("Repository", n.repository), field("Tier", n.tier), field("Lifecycle", n.lifecycle)));
     const hidden = neighboursOf(n.id).length;
@@ -655,7 +676,7 @@ function nodePanel(n) {
     kids.push(section("Responsibilities", (n.responsibilities || []).map((r) => h("li", {}, r))));
     const mine = classTouching.get(n.id) || [];
     const other = (e) => ((e.fromComponents || []).includes(n.id) ? e.to : e.from);
-    const row = (e) => h("li", {}, goto(other(e)), " · " + note(e));
+    const row = (e) => h("li", {}, goto(other(e)), userTag(other(e)), " · " + note(e));
     kids.push(section("Inbound", mine.filter((e) => (e.toComponents || []).includes(n.id)).map(row)));
     kids.push(section("Outbound", mine.filter((e) => (e.fromComponents || []).includes(n.id)).map(row)));
     // `--detail members` only, after the relationships: the classes of its app it reaches in code (and through which
@@ -668,7 +689,7 @@ function nodePanel(n) {
     kids.push(foldable("Members", (n.members || []).map((m) =>
       h("li", { class: "code" }, h("span", { class: "muted" }, m.kind.toLowerCase() + " "),
         m.kind === "Method" ? `${m.name}${params(m.parameters)}: ${m.type}` : `${m.name}: ${m.type}`))));
-  } else if (n.kind === "person") {
+  } else if (n.kind === "user") {
     if (n.description) kids.push(h("p", {}, n.description));
     kids.push(h("dl", {}, field("Owner", n.owner)));
     const hidden = neighboursOf(n.id).length;
@@ -677,7 +698,7 @@ function nodePanel(n) {
       act("Centre", () => cy.animate({ center: { eles: cy.getElementById(n.id) }, duration: 250 }))));
     const mine = touching.get(n.id) || [];
     kids.push(section("Inbound", mine.filter((e) => e.to === n.id).map((e) => relRow(e, n.id))));
-    kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map((e) => relRow(e, n.id))));
+    kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map(userRow)));
   } else {
     // by kind, then name, both alphabetical; an app with no kind sorts as "Unspecified"
     const kindOf = (id) => nodes.get(id).appKind || "Unspecified";
@@ -711,14 +732,14 @@ function nodePanel(n) {
 
 function overviewPanel() {
   const apps = data.nodes.filter((n) => n.kind === "app"), systems = data.nodes.filter((n) => n.kind === "system");
-  const people = data.nodes.filter((n) => n.kind === "person");
+  const people = data.nodes.filter((n) => n.kind === "user");
   const undocumented = apps.filter((n) => !n.hasMeta);
   return [
     h("h2", {}, "Overview"),
-    h("p", {}, `${systems.length} systems, ${apps.length} apps, ${people.length ? people.length + " people, " : ""}${data.edges.length} relationships.`),
+    h("p", {}, `${systems.length} systems, ${apps.length} apps, ${people.length ? people.length + " users, " : ""}${data.edges.length} relationships.`),
     h("p", { class: "muted" }, "Select a node or line for details. Selecting a node mutes what has no relationship with it. Double-click a system to open it, or an app to open it into its classes (with the apps it connects to) or, for an app without classes, to show the apps it connects to. Press Enter or Space to do the same to the selected node, Esc to deselect, r to start over. Search (press / to jump to it) finds anything, hidden or not. Switch a kind, tier or lifecycle off to fade those apps."),
     section("Systems", systems.map((n) => h("li", {}, goto(n.id), " ", factPills(n)))),
-    section("People", people.map((n) => h("li", {}, goto(n.id), " ", factPills(n)))),
+    section("Users", people.map((n) => h("li", {}, goto(n.id), " ", factPills(n)))),
     section("Undocumented apps", undocumented.map((n) => h("li", {}, goto(n.id), n.parent ? " · " + name(n.parent) : ""))),
   ];
 }
@@ -745,8 +766,10 @@ function renderPanel() {
   const items = [
     [glyphImg("System", GREY), "System, with its number of apps"],
     [glyphImg("External", GREY), "Outside the documented systems"],
-    [glyphImg("Undocumented", AMBER), "Undocumented: no [Meta] of its own"],
-    ...(data.nodes.some((n) => n.kind === "person") ? [[glyphImg("Person", kindColor("Person")), "Person: a user, dashed when outside the organisation"]] : []),
+    [glyphImg("Undocumented", AMBER), "Undocumented: no [App] of its own"],
+    ...["Person", "Agent", "MobileApp"]
+      .filter((k) => data.nodes.some((n) => n.kind === "user" && userKind(n) === k))
+      .map((k) => [glyphImg(k, kindColor(k)), `${k === "MobileApp" ? "Mobile app" : k}: a user, dashed when outside the organisation`]),
     [heatBar(), `System border, by apps + relationships: plain under ${appStops[0]}, yellow from ${appStops[0]}, orange by ${appStops[2]}, deep red at ${appStops[3]}`],
     [heatBar(), `Line between systems, by relationships: plain under ${linkStops[0]}, yellow from ${linkStops[0]}, orange by ${linkStops[2]}, deep red at ${linkStops[3]}`],
     [h("span", { class: "arrows" }, "→ ↔"), "One line per pair, with the number of relationships"],

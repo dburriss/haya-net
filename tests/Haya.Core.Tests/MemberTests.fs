@@ -48,7 +48,7 @@ public class Payments : Base
     public class Nested { }
 }
 
-[Collaborator(AppName = "Db", Description = "stores")]
+[Collaborator(Name = "Db", Description = "stores")]
 public class Repo
 {
 }
@@ -128,10 +128,10 @@ let ``Order does not depend on the order the analyser found things in`` () =
 
 // ---------------------------------------------------------------- describe
 
-let private meta : MetaDescriptor =
-    { AppName = "Api"; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+let private meta : AppDescriptor =
+    { Name = "Api"; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
 
-let private responsibility name : ResponsibilityDescriptor = { Description = $"{name} work"; ComponentName = name; ComponentSource = "src/x.cs" }
+let private responsibility name : ResponsibilityDescriptor = { Description = $"{name} work"; ComponentName = name; ComponentSource = "src/x.cs"; App = "" }
 
 let private detail name (ctor: (string * string) list) : ComponentDetail =
     { Name = name
@@ -145,7 +145,7 @@ let private detail name (ctor: (string * string) list) : ComponentDetail =
 let private dependsOn name via : ComponentDependency = { Name = name; Source = "src/x.cs"; Via = via }
 
 let private shopApp =
-    App.ofDescriptors [ Meta meta; Responsibility (responsibility "Controller"); Responsibility (responsibility "Usecase"); Responsibility (responsibility "Repo") ]
+    App.ofDescriptors [ AppDecl meta; Responsibility (responsibility "Controller"); Responsibility (responsibility "Usecase"); Responsibility (responsibility "Repo") ]
     |> App.withComponents
         [ { detail "Controller" [ "usecase", "Usecase"; "self", "Controller" ] with Dependencies = [ dependsOn "Usecase" [] ] }
           { detail "Usecase" [ "repo", "IRepo" ] with Dependencies = [ dependsOn "Repo" [ "IRepo"; "SqlRepo" ]; dependsOn "Missing" [] ] }
@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.7\"", apps)
+    Assert.Contains("\"version\": \"0.8\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]
@@ -181,10 +181,11 @@ let ``Describe writes detail and leaves the classes out below members`` () =
 [<InlineData("""{"apps":[{"collaborators":[],"meta":{"appName":"A","description":"","system":"S","repository":"","owner":"","tech":"x","kind":"Api"},"responsibilities":[]}],"version":"0.2"}""")>]
 [<InlineData("""{"apps":[{"collaborators":[],"language":"dotnet","meta":{"appName":"A","description":"","system":"S","repository":"","owner":"","tier":"1"},"responsibilities":[]}],"version":"0.3"}""")>]
 [<InlineData("""{"apps":[{"collaborators":[{"direction":"Upstream","appName":"Customer","kind":"Person","relationship":"External"}],"meta":{"appName":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.4"}""")>]
+[<InlineData("""{"apps":[{"collaborators":[{"direction":"Upstream","name":"Customer","kind":"Person","relationship":"External"}],"app":{"name":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.8"}""")>]
 let ``Older describe documents decode without classes`` (doc: string) =
     match Decode.apps "x.json" doc with
     | Ok [ a ] ->
-        Assert.Equal("A", (App.meta a).AppName)
+        Assert.Equal("A", (App.info a).Name)
         Assert.Empty(a.Components)
     | other -> failwith $"%A{other}"
 
@@ -237,7 +238,7 @@ let ``Graph document carries constructors, dependencies and members only at memb
     Assert.Contains("\"uses\"", full)
     Assert.DoesNotContain("\"dependsOn\"", full) // renamed in graph 0.6 (ADR022)
     Assert.Contains("\"usedBy\"", full)
-    Assert.Contains("\"version\": \"0.6\"", full)
+    Assert.Contains("\"version\": \"0.7\"", full)
 
 [<Fact>]
 let ``The component diagram draws dependencies between classes only at members`` () =

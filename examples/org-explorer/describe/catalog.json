@@ -8,7 +8,7 @@
           "protocol": "MongoDB",
           "dataDescription": "Read products",
           "description": "Store for products",
-          "appName": "CatalogDb",
+          "name": "CatalogDb",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogDbClient",
@@ -22,7 +22,7 @@
           "protocol": "gRPC",
           "dataDescription": "Prices",
           "description": "Works out the price of a product or basket",
-          "appName": "PricingService",
+          "name": "PricingService",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "PricingServiceClient",
@@ -36,7 +36,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Availability",
           "description": "Reports what is in stock",
-          "appName": "StockLevels",
+          "name": "StockLevels",
           "system": "Warehouse",
           "relationship": "Internal",
           "componentName": "StockLevelsClient",
@@ -184,8 +184,8 @@
           "source": "Catalog/CatalogApi/CatalogApi.ts"
         }
       ],
-      "meta": {
-        "appName": "CatalogApi",
+      "app": {
+        "name": "CatalogApi",
         "description": "Serves product data",
         "system": "Catalog",
         "repository": "shop/catalogapi",
@@ -206,8 +206,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "CatalogDb",
+      "app": {
+        "name": "CatalogDb",
         "description": "Store for products",
         "system": "Catalog",
         "repository": "shop/catalogdb",
@@ -233,7 +233,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Load rules",
           "description": "Holds the pricing rules",
-          "appName": "PricingRules",
+          "name": "PricingRules",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "PricingRulesClient",
@@ -301,8 +301,8 @@
           "source": "Catalog/PricingService/PricingService.ts"
         }
       ],
-      "meta": {
-        "appName": "PricingService",
+      "app": {
+        "name": "PricingService",
         "description": "Works out the price of a product or basket",
         "system": "Catalog",
         "repository": "shop/pricingservice",
@@ -340,8 +340,8 @@
           "source": "Catalog/PricingRules/PricingRules.ts"
         }
       ],
-      "meta": {
-        "appName": "PricingRules",
+      "app": {
+        "name": "PricingRules",
         "description": "Holds the pricing rules",
         "system": "Catalog",
         "repository": "shop/pricingrules",
@@ -368,7 +368,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Query index",
           "description": "Keeps the search index up to date",
-          "appName": "SearchIndexer",
+          "name": "SearchIndexer",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "SearchIndexerClient",
@@ -440,8 +440,8 @@
           "source": "Catalog/SearchApi/SearchApi.cs"
         }
       ],
-      "meta": {
-        "appName": "SearchApi",
+      "app": {
+        "name": "SearchApi",
         "description": "Product search",
         "system": "Catalog",
         "repository": "shop/searchapi",
@@ -467,7 +467,7 @@
           "protocol": "Kafka",
           "dataDescription": "Consume changes",
           "description": "Stream of product changes",
-          "appName": "CatalogEvents",
+          "name": "CatalogEvents",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogEventsClient",
@@ -535,8 +535,8 @@
           "source": "Catalog/SearchIndexer/SearchIndexer.ts"
         }
       ],
-      "meta": {
-        "appName": "SearchIndexer",
+      "app": {
+        "name": "SearchIndexer",
         "description": "Keeps the search index up to date",
         "system": "Catalog",
         "repository": "shop/searchindexer",
@@ -557,8 +557,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "CatalogEvents",
+      "app": {
+        "name": "CatalogEvents",
         "description": "Stream of product changes",
         "system": "Catalog",
         "repository": "shop/catalogevents",
@@ -584,7 +584,7 @@
           "protocol": "S3",
           "dataDescription": "Store images",
           "description": "Store for product images",
-          "appName": "ImageStore",
+          "name": "ImageStore",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "ImageStoreClient",
@@ -656,8 +656,8 @@
           "source": "Catalog/ImageService/ImageService.ts"
         }
       ],
-      "meta": {
-        "appName": "ImageService",
+      "app": {
+        "name": "ImageService",
         "description": "Resizes and serves product images",
         "system": "Catalog",
         "repository": "shop/imageservice",
@@ -678,8 +678,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "ImageStore",
+      "app": {
+        "name": "ImageStore",
         "description": "Store for product images",
         "system": "Catalog",
         "repository": "shop/imagestore",
@@ -705,7 +705,7 @@
           "protocol": "MongoDB",
           "dataDescription": "Upsert products",
           "description": "Store for products",
-          "appName": "CatalogDb",
+          "name": "CatalogDb",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogDbClient",
@@ -719,7 +719,7 @@
           "protocol": "SFTP",
           "dataDescription": "Read feed",
           "description": "Receives the nightly supplier file",
-          "appName": "SupplierFeed",
+          "name": "SupplierFeed",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "SupplierFeedClient",
@@ -821,8 +821,8 @@
           "source": "Catalog/ProductImporter/ProductImporter.ts"
         }
       ],
-      "meta": {
-        "appName": "ProductImporter",
+      "app": {
+        "name": "ProductImporter",
         "description": "Loads products from supplier feeds",
         "system": "Catalog",
         "repository": "shop/productimporter",
@@ -865,8 +865,8 @@
           "source": "Catalog/SupplierFeed/SupplierFeed.ts"
         }
       ],
-      "meta": {
-        "appName": "SupplierFeed",
+      "app": {
+        "name": "SupplierFeed",
         "description": "Receives the nightly supplier file",
         "system": "Catalog",
         "repository": "shop/supplierfeed",
@@ -893,7 +893,7 @@
           "protocol": "MongoDB",
           "dataDescription": "Persist reviews",
           "description": "Store for reviews",
-          "appName": "ReviewsDb",
+          "name": "ReviewsDb",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "ReviewsDbClient",
@@ -972,8 +972,8 @@
           "source": "Catalog/ReviewsApi/ReviewsApi.ts"
         }
       ],
-      "meta": {
-        "appName": "ReviewsApi",
+      "app": {
+        "name": "ReviewsApi",
         "description": "Customer product reviews",
         "system": "Catalog",
         "repository": "shop/reviewsapi",
@@ -994,8 +994,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "ReviewsDb",
+      "app": {
+        "name": "ReviewsDb",
         "description": "Store for reviews",
         "system": "Catalog",
         "repository": "shop/reviewsdb",
@@ -1015,5 +1015,5 @@
     }
   ],
   "detail": "members",
-  "version": "0.6"
+  "version": "0.8"
 }

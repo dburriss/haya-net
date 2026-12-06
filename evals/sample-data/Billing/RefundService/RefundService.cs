@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using Grpc.Net.Client;
 using Haya;
 
-[assembly: Meta(
-    AppName = "RefundService",
+[assembly: App(
+    Name = "RefundService",
     Description = "Coordinates refunds",
     System = "Billing",
     Repository = "shop/refundservice",
@@ -55,7 +55,7 @@ public class RefundService(PaymentGatewayClient paymentGateway, LedgerServiceCli
     Protocol = "HTTPS",
     DataDescription = "Refund charge",
     Description = "Talks to card networks and providers",
-    AppName = "PaymentGateway",
+    Name = "PaymentGateway",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/paymentgateway",
@@ -76,7 +76,7 @@ public class PaymentGatewayClient(HttpClient http)
     Protocol = "gRPC",
     DataDescription = "Post reversal",
     Description = "Double-entry ledger",
-    AppName = "LedgerService",
+    Name = "LedgerService",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/ledgerservice",

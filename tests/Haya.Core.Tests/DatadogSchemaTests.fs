@@ -72,17 +72,17 @@ let rec private ofYaml (value: YamlValue) : JsonNode =
 
 // ---- inputs -------------------------------------------------------------------------------------------------------------
 
-let private meta name system kind : MetaDescriptor =
-    { AppName = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"
+let private meta name system kind : AppDescriptor =
+    { Name = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"
       Tech = ""; Kind = kind; Lifecycle = ""; Tier = "" }
 
 let private collaborator name system direction relationship : CollaboratorDescriptor =
     { Direction = direction; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{name} description"
-      AppName = name; System = system; Relationship = relationship; ComponentName = ""; ComponentSource = ""
-      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified }
+      Name = name; System = system; Relationship = relationship; ComponentName = ""; ComponentSource = ""; App = ""
+      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false }
 
-let private app (m: MetaDescriptor) language collaborators : App =
-    { Components = []; Meta = Some m; Language = language; Responsibilities = []; Collaborators = collaborators }
+let private app (m: AppDescriptor) language collaborators : App =
+    { Components = []; Info = Some m; Language = language; Responsibilities = []; Collaborators = collaborators }
 
 /// Every kind of app, calls both ways, apps of several systems, stubs, and every optional value set and unset.
 let private rich : App list =
@@ -95,8 +95,8 @@ let private rich : App list =
             down "Events" "Ordering" Direction.Downstream Relationship.Internal
             down "Visa" "Visa" Direction.Downstream Relationship.External
             down "Mobile" "Shop" Direction.Upstream Relationship.External
-            // a person has no entity in Datadog: it must not turn into a stub
-            { down "Customer" "" Direction.Upstream Relationship.External with Kind = AppKind.Person } ]
+            // a user has no entity in Datadog: it must not turn into a stub
+            { down "Customer" "" Direction.Upstream Relationship.External with Kind = AppKind.Person; User = true } ]
       app { meta "Db" "Ordering" AppKind.Database with Tier = "2" } Language.Unknown []
       app (meta "Events" "Ordering" AppKind.Queue) Language.Unknown []
       app (meta "Worker" "Ordering" AppKind.Worker) Language.DotNet [ down "Events" "Ordering" Direction.Upstream Relationship.Internal ]
@@ -135,7 +135,7 @@ let ``The yaml is the same entities as the json, and valid`` () =
 
 [<Fact>]
 let ``Apps without a meta only contribute stubs, which are valid`` () =
-    let anon : App = { Components = []; Meta = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [ collaborator "Visa" "Visa" Direction.Downstream Relationship.External ] }
+    let anon : App = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [ collaborator "Visa" "Visa" Direction.Downstream Relationship.External ] }
     assertValid (jsonCatalog [ anon ])
 
 // ---- the validation can fail --------------------------------------------------------------------------------------------

@@ -8,27 +8,27 @@ open Haya.Core.Naming
 module Catalog =
 
     /// The catalog name of an app: its system and name in kebab case.
-    let nameOfApp (meta: Analysis.MetaDescriptor) = createName meta.System meta.AppName
+    let nameOfApp (meta: Analysis.AppDescriptor) = createName meta.System meta.Name
 
     /// The catalog name of a collaborator: its system and name in kebab case.
-    let nameOfCollaborator (c: Analysis.CollaboratorDescriptor) = createName c.System c.AppName
+    let nameOfCollaborator (c: Analysis.CollaboratorDescriptor) = createName c.System c.Name
 
     let isUpstream (c: Analysis.CollaboratorDescriptor) = c.Direction = Analysis.Direction.Upstream
 
     /// Apps as the catalog formats see them: collaborators' systems defaulted, so that every format agrees on which system a
-    /// collaborator is in, and persons left out, because neither Backstage nor Datadog has an entity for one.
+    /// collaborator is in, and users (people, agents, mobile apps) left out, because neither Backstage nor Datadog has an entity for one.
     let withDefaultSystems (apps: Analysis.App list) =
         apps
         |> List.map Analysis.App.withDefaultSystems
         |> List.map (fun a ->
-            { a with Collaborators = a.Collaborators |> List.filter (fun c -> c.Kind <> Analysis.AppKind.Person) })
+            { a with Collaborators = a.Collaborators |> List.filter (fun c -> not c.User) })
 
     /// The apps that have a meta, i.e. an identity. Apps without one only contribute their collaborators.
-    let withMeta (apps: Analysis.App list) =
-        apps |> List.choose (fun a -> a.Meta |> Option.map (fun m -> m, a))
+    let withInfo (apps: Analysis.App list) =
+        apps |> List.choose (fun a -> a.Info |> Option.map (fun m -> m, a))
 
-    /// The names of the apps in `apps` (as returned by `withMeta`) that call `target`: they list it as a downstream collaborator.
-    let dependentsOf (apps: (Analysis.MetaDescriptor * Analysis.App) list) (target: Analysis.MetaDescriptor) =
+    /// The names of the apps in `apps` (as returned by `withInfo`) that call `target`: they list it as a downstream collaborator.
+    let dependentsOf (apps: (Analysis.AppDescriptor * Analysis.App) list) (target: Analysis.AppDescriptor) =
         apps
         |> List.filter (fun (m, a) ->
             nameOfApp m <> nameOfApp target
@@ -37,7 +37,7 @@ module Catalog =
         |> List.map (fun (m, _) -> nameOfApp m)
 
     /// The names of the apps in `apps` that `target` calls without declaring it: they list `target` as an upstream collaborator.
-    let dependenciesOf (apps: (Analysis.MetaDescriptor * Analysis.App) list) (target: Analysis.MetaDescriptor) =
+    let dependenciesOf (apps: (Analysis.AppDescriptor * Analysis.App) list) (target: Analysis.AppDescriptor) =
         apps
         |> List.filter (fun (m, a) ->
             nameOfApp m <> nameOfApp target

@@ -1,8 +1,8 @@
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "LedgerService",
+[assembly: App(
+    Name = "LedgerService",
     Description = "Double-entry ledger",
     System = "Billing",
     Repository = "shop/ledgerservice",
@@ -48,7 +48,7 @@ public class LedgerService(LedgerDbClient ledgerDb)
     Protocol = "PostgreSQL",
     DataDescription = "Persist entries",
     Description = "Store for the ledger",
-    AppName = "LedgerDb",
+    Name = "LedgerDb",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/ledgerdb",

@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "CatalogEvents",
+[assembly: App(
+    Name = "CatalogEvents",
     Description = "Stream of product changes",
     System = "Catalog",
     Repository = "shop/catalogevents",

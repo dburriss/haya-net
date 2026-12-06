@@ -4,8 +4,8 @@
 // Each evals/sample-data/<System>/<App>/<App>.sln is one app: it is described with the Haya tool, the results are merged
 // per system and compared with examples/org-explorer/describe/<system lowercase>.(json|yaml).
 //
-// Compared: the set of apps (by appName), the meta fields (except tech), responsibilities (as sets) and collaborators
-// (as sets, every field). Ignored: tech in meta, language, components, members and constructors. Sources are normalised:
+// Compared: the set of apps (by name), the app fields (except tech), responsibilities (as sets) and collaborators
+// (as sets, every field). Ignored: tech in app, language, components, members and constructors. Sources are normalised:
 // the `evals/sample-data/` prefix is removed and `.ts` is read as `.cs`.
 // With --members, each expected component's dependencies (name, source, via) are also compared, using `describe -d members`.
 //
@@ -146,8 +146,8 @@ function compareSets(label: string, expected: string[], actual: string[], diffs:
 
 function compareApps(expectedApps: any[], actualApps: any[]): string[] {
   const diffs: string[] = [];
-  const exp = new Map<string, any>(expectedApps.map((a) => [a.meta?.appName ?? "", a]));
-  const act = new Map<string, any>(actualApps.map((a) => [a.meta?.appName ?? "", a]));
+  const exp = new Map<string, any>(expectedApps.map((a) => [a.app?.name ?? "", a]));
+  const act = new Map<string, any>(actualApps.map((a) => [a.app?.name ?? "", a]));
 
   for (const name of exp.keys()) if (!act.has(name)) diffs.push(`app missing: ${name}`);
   for (const name of act.keys()) if (!exp.has(name)) diffs.push(`app not expected: ${name}`);
@@ -157,12 +157,12 @@ function compareApps(expectedApps: any[], actualApps: any[]): string[] {
     if (!a) continue;
     const prefix = `${name}:`;
 
-    const metaKeys = new Set([...Object.keys(e.meta ?? {}), ...Object.keys(a.meta ?? {})]);
+    const metaKeys = new Set([...Object.keys(e.app ?? {}), ...Object.keys(a.app ?? {})]);
     for (const f of [...metaKeys].sort()) {
       if (IGNORED_META.has(f)) continue;
-      const ev = String(e.meta?.[f] ?? "");
-      const av = String(a.meta?.[f] ?? "");
-      if (ev !== av) diffs.push(`${prefix} meta.${f}: expected "${ev}", got "${av}"`);
+      const ev = String(e.app?.[f] ?? "");
+      const av = String(a.app?.[f] ?? "");
+      if (ev !== av) diffs.push(`${prefix} app.${f}: expected "${ev}", got "${av}"`);
     }
 
     compareSets(
@@ -183,9 +183,9 @@ function compareApps(expectedApps: any[], actualApps: any[]): string[] {
 
 function compareMembers(expectedApps: any[], actualApps: any[]): string[] {
   const diffs: string[] = [];
-  const act = new Map<string, any>(actualApps.map((a) => [a.meta?.appName ?? "", a]));
+  const act = new Map<string, any>(actualApps.map((a) => [a.app?.name ?? "", a]));
   for (const e of expectedApps) {
-    const appName = e.meta?.appName ?? "";
+    const appName = e.app?.name ?? "";
     const a = act.get(appName);
     if (!a) continue;
     const actComps = new Map<string, any>((a.components ?? []).map((c: any) => [c.name, c]));

@@ -9,7 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `Meta` is renamed `App` (C# `[assembly: App(...)]`, `AppDefaults`; TypeScript `app({...})`, `defineApp`), and `AppName` is
+  renamed `Name` (TypeScript `appName` is now `name`) on `App` and `Collaborator`, their `*Defaults` and the descriptors. `Technology`
+  is unchanged. See [ADR027](docs/adr/ADR027-app-and-user-attributes.md).
+- **Breaking:** describe format 0.8: `appName` is `name` and an app's `meta` block is `app`. Documents written as 0.7 or earlier are still
+  read; `haya describe` writes the new keys. The cache index is version 0.2, so an existing `.haya/cache` is refused and must be
+  rebuilt (`haya cache build`).
+- The explorer says `[App]` where it said `[Meta]`.
+- A user can be declared with the new `User` attribute: upstream, no system, a person unless told otherwise (`Agent` and `MobileApp`
+  too). `Collaborator(Kind = AppKind.Person)` (TypeScript `@Collaborator({ kind: AppKind.Person })`) stays valid and is a user as
+  well; it says what a collaborator may, so a person the application notifies is still written that way. Describe documents that
+  have a collaborator of `kind: Person` are read as users.
+- **Breaking:** graph format 0.7 renames the node kind `person` to `user`. The query layer's entity kind and id prefix go the same way
+  (the ids `person:...` are `user:...`, and `find` and `show` say `user`), so a `.haya/cache` built before should be rebuilt.
+
+### Deprecated
+- `Meta` and `MetaDefaults` (C#, marked `[Obsolete("Use App")]`) and `meta()`/`defineMeta` (TypeScript, `@deprecated`). They are read
+  exactly like `App` (with `AppName`/`appName` for the name) and will be removed in a later version.
+
 ### Added
+- `User` (C# `[User("Customer", ...)]`, TypeScript `@User("Customer", {...})`): whoever or whatever uses an application, as a collaborator
+  preset that is always upstream and has no system. `Kind` is `Person` (the default), and the new `AppKind.Agent` (an AI agent) and
+  `AppKind.MobileApp`. It goes on any class: on a screen or controller it attaches to that class, on the class that carries `[App]` to the
+  application as a whole. Users of the same name are one user, with the first description in source order, and `Description` is the user
+  while `DataDescription` is the arrow, labelled in the diagrams like any collaborator's. `UserDefaults` (C#) and `defineUser`
+  (TypeScript) make custom user attributes. C4 draws an agent or a mobile app as a `System` tagged `[AI agent]` or `[Mobile app]`; the
+  explorer gives each kind its own glyph and lists, on the user's panel, the app and class each arrow goes to. Backstage and Datadog
+  leave users out. See [the reference](docs/reference/attributes.md#user) and [ADR027](docs/adr/ADR027-app-and-user-attributes.md).
+- Several applications per solution (C#) or project (TypeScript). `App` goes on a class (C# `[App(...)]`, TypeScript `@App({...})`), once per
+  application; the assembly-level `[assembly: App(...)]` and the top-level `app()` stay as the shorthand for a project with one.
+  A responsibility or collaborator belongs to the application of its own project (C# assembly; the folder of the nearest `package.json`
+  in TypeScript), a project with no application joins the solution's only one, and an explicit `App =` (TypeScript `app`) on
+  `Responsibility` and `Collaborator` places a class in any declared application. A class that cannot be placed is a warning and is left
+  out; two applications with the same name are an error. A class that carries only `[App]` is not a component. Both examples have a
+  second application, and the type graph and the cache index are shared out per application. See
+  [ADR027](docs/adr/ADR027-app-and-user-attributes.md) and the [attributes reference](docs/reference/attributes.md).
 - `haya mcp` serves four tools to coding agents over stdio (Model Context Protocol): `find`, `show`, `relations` and `impact`, with
   names rather than ids, in-band resolution and completeness lines, and errors as answers. It reads the cache (`--cache`, `--input`,
   `--refresh`) and builds it on the first question when there is none. C# only: `Haya.Bun` has no server yet. See

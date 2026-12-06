@@ -311,14 +311,14 @@ let ``impact with events that differ states the other counts`` () =
     // a queue app Q consumed by Worker; Producer publishes to Q and depends on Core
     let collab target what : Analysis.CollaboratorDescriptor =
         { Direction = Analysis.Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = what; Description = what
-          AppName = target; System = "S"; Relationship = Analysis.Relationship.Internal; ComponentName = ""
-          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified }
+          Name = target; System = "S"; Relationship = Analysis.Relationship.Internal; ComponentName = ""
+          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = "" }
     let app name kind owner (targets: (string * string) list) : Analysis.App =
-        let meta : Analysis.MetaDescriptor =
-            { AppName = name; Description = name; System = "S"; Repository = ""; Owner = owner; Tech = ""; Kind = kind
+        let meta : Analysis.AppDescriptor =
+            { Name = name; Description = name; System = "S"; Repository = ""; Owner = owner; Tech = ""; Kind = kind
               Lifecycle = "production"; Tier = "1" }
         Analysis.App.ofDescriptors
-            [ yield Analysis.Meta meta
+            [ yield Analysis.AppDecl meta
               for (t, w) in targets -> Analysis.Collaborator (collab t w) ]
     let apps =
         [ app "Core" Analysis.AppKind.Api "T1" []
@@ -359,10 +359,10 @@ let ``a long list of candidates is capped`` () =
     // a shop with 20 apps called Worker1..Worker20
     let apps =
         [ for i in 1 .. 20 ->
-            let meta : Analysis.MetaDescriptor =
-                { AppName = $"Worker{i}"; Description = ""; System = "S"; Repository = ""; Owner = "T"; Tech = ""
+            let meta : Analysis.AppDescriptor =
+                { Name = $"Worker{i}"; Description = ""; System = "S"; Repository = ""; Owner = "T"; Tech = ""
                   Kind = Analysis.AppKind.Worker; Lifecycle = "production"; Tier = "1" }
-            Analysis.App.ofDescriptors [ Analysis.Meta meta ] ]
+            Analysis.App.ofDescriptors [ Analysis.AppDecl meta ] ]
     let index = Index.ofGraph (Graph.ofApps Detail.Members apps) []
     let r = McpTools.run index "show" """{"name":"Worker"}"""
     Assert.True(r.IsError)

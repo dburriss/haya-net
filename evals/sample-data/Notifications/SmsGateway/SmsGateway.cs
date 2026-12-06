@@ -1,8 +1,8 @@
 using Haya;
 using Twilio.Rest.Api;
 
-[assembly: Meta(
-    AppName = "SmsGateway",
+[assembly: App(
+    Name = "SmsGateway",
     Description = "Sends text messages to customers",
     System = "Notifications",
     Repository = "shop/smsgateway",

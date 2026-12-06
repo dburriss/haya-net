@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "PaymentsApi",
+[assembly: App(
+    Name = "PaymentsApi",
     Description = "Entry point for taking payments",
     System = "Billing",
     Repository = "shop/paymentsapi",
@@ -67,7 +67,7 @@ public class PaymentsApi(PaymentGatewayClient paymentGateway, VisaClient visa)
     Protocol = "HTTPS",
     DataDescription = "Authorise",
     Description = "Talks to card networks and providers",
-    AppName = "PaymentGateway",
+    Name = "PaymentGateway",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/paymentgateway",

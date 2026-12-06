@@ -1,7 +1,7 @@
 using Acme.Attributes;
 using Haya;
-[assembly: AcmeMeta(
-    AppName = "CheckoutApi",
+[assembly: AcmeApp(
+    Name = "CheckoutApi",
     Description = "Handles checkout for a shopping cart",
     Kind = AppKind.Api)]
 
@@ -11,7 +11,7 @@ namespace Checkout;
 public class PayForOrder
 { }
 
-// Owner, System, Technology and AppName come from [CallsPayments]; only what differs is written here.
+// Owner, System, Technology and Name come from [CallsPayments]; only what differs is written here.
 [CallsPayments(DataDescription = "Charge a card")]
 public class CardCharger
 { }
@@ -22,7 +22,7 @@ public class PaymentWebhook
 { }
 
 // Plain attributes still work next to custom ones.
-[Collaborator(AppName = "Shipping Service",
+[Collaborator(Name = "Shipping Service",
     System = "Shipping",
     Relationship = Relationship.External,
     Description = "Handles shipping of orders",

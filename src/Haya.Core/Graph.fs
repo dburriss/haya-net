@@ -12,8 +12,9 @@ module Graph =
         | System = 1
         /// An app with its own `[Meta]`, or one declared from a collaborator inside one of our systems.
         | App = 2
-        /// A person who uses (or is used by) our apps. Known only from collaborators: no app, no system, no `[Meta]`.
-        | Person = 3
+        /// A user of our apps (ADR027): a person, an AI agent or a mobile app (`Node.AppKind`). Known only from `User`
+        /// declarations: no app, no system, no `[App]`.
+        | User = 3
 
     /// A dependency of a class on another class of its app (ADR018): its id, and the unannotated types in between.
     type ComponentLink = { Id: string; Via: string list }
@@ -111,31 +112,31 @@ module Graph =
         // apps without a meta (or app name) have no identity, so they cannot be a node
         let ownApps =
             apps
-            |> List.choose (fun a -> a.Meta |> Option.filter (fun m -> m.AppName <> "") |> Option.map (fun m -> m, a))
+            |> List.choose (fun a -> a.Info |> Option.filter (fun m -> m.Name <> "") |> Option.map (fun m -> m, a))
         let ownSystems = ownApps |> List.map (fun (m, _) -> m.System) |> List.distinct
-        let ownKeys = ownApps |> List.map (fun (m, _) -> sameKey m.System m.AppName)
+        let ownKeys = ownApps |> List.map (fun (m, _) -> sameKey m.System m.Name)
 
         // collaborators in one of our systems (or without any system) that name an app
         let isOwnSystem (c: CollaboratorDescriptor) =
-            c.Kind <> AppKind.Person && c.AppName <> "" && (c.System = "" || List.contains c.System ownSystems)
+            not c.User && c.Name <> "" && (c.System = "" || List.contains c.System ownSystems)
         let collaborators = ownApps |> List.collect (fun (_, a) -> a.Collaborators)
         let declaredHere =
             collaborators
             |> List.filter isOwnSystem
-            |> List.filter (fun c -> not (List.contains (sameKey c.System c.AppName) ownKeys))
-            |> List.distinctBy (fun c -> sameKey c.System c.AppName)
+            |> List.filter (fun c -> not (List.contains (sameKey c.System c.Name) ownKeys))
+            |> List.distinctBy (fun c -> sameKey c.System c.Name)
         let otherSystems =
             collaborators
-            |> List.filter (fun c -> c.Kind <> AppKind.Person && c.System <> "" && not (List.contains c.System ownSystems))
+            |> List.filter (fun c -> not c.User && c.System <> "" && not (List.contains c.System ownSystems))
             |> List.distinctBy (_.System)
-        // a person is known by name alone, whatever system the collaborator names; one without a name cannot be drawn
-        let persons =
-            collaborators
-            |> List.filter (fun c -> c.Kind = AppKind.Person && c.AppName <> "")
-            |> List.distinctBy (fun c -> String.toLower c.AppName)
+        // a user is known by name alone; one without a name cannot be drawn. Declarations of one name, whatever the case
+        // and wherever they are, are one user (ADR027): its description is the first one in source order.
+        let users =
+            Users.declarations collaborators
+            |> List.map (fun (_, declared) -> Users.merge declared)
 
         // one entry per class, however many attributes it carries; a descriptor without a class name is not one
-        let componentsOf ((m: MetaDescriptor), (a: App)) =
+        let componentsOf ((m: AppDescriptor), (a: App)) =
             if not (Detail.atLeast Detail.Components detail) then [] else
             let detailOf (name: string) (source: string) =
                 if Detail.atLeast Detail.Members detail then
@@ -151,7 +152,7 @@ module Graph =
                 all
                 |> List.map (fun (i, (name, source)) ->
                     let before = all |> List.filter (fun (j, (n, _)) -> j < i && n = name) |> List.length
-                    let id = appId m.System m.AppName + "__" + Naming.mermaidId name
+                    let id = appId m.System m.Name + "__" + Naming.mermaidId name
                     { Id = (if before = 0 then id else $"{id}_{before + 1}")
                       Name = name
                       Source = source
@@ -171,8 +172,8 @@ module Graph =
             ownApps
             |> List.map (fun (m, a) ->
                 { emptyNode with
-                    Id = appId m.System m.AppName
-                    Name = m.AppName
+                    Id = appId m.System m.Name
+                    Name = m.Name
                     Parent = parentOf m.System
                     HasMeta = true
                     AppKind = m.Kind
@@ -188,8 +189,8 @@ module Graph =
             declaredHere
             |> List.map (fun c ->
                 { emptyNode with
-                    Id = appId c.System c.AppName
-                    Name = c.AppName
+                    Id = appId c.System c.Name
+                    Name = c.Name
                     Parent = parentOf c.System
                     Relationship = c.Relationship
                     Description = c.Description
@@ -212,26 +213,27 @@ module Graph =
                     Relationship = c.Relationship
                     Description = c.Description })
 
-        let personNodes =
-            persons
+        let userNodes =
+            users
             |> List.map (fun c ->
                 { emptyNode with
-                    Id = Naming.personId c.AppName
-                    Kind = NodeKind.Person
-                    Name = c.AppName
+                    Id = Naming.userId c.Name
+                    Kind = NodeKind.User
+                    Name = c.Name
+                    AppKind = c.Kind
                     Relationship = c.Relationship
                     Description = c.Description
                     Owner = c.Owner })
 
         // the id a collaborator resolves to, if it is a node at all
         let targetOf (c: CollaboratorDescriptor) =
-            if c.Kind = AppKind.Person then (if c.AppName <> "" then Some (Naming.personId c.AppName) else None)
-            elif isOwnSystem c then Some (appId c.System c.AppName)
+            if c.User then (if c.Name <> "" then Some (Naming.userId c.Name) else None)
+            elif isOwnSystem c then Some (appId c.System c.Name)
             elif c.System <> "" then Some (systemId c.System)
             else None
 
         // the classes of an app that a collaborator is on, by app id
-        let componentsById = ownApps |> List.map (fun (m, a) -> appId m.System m.AppName, componentsOf (m, a))
+        let componentsById = ownApps |> List.map (fun (m, a) -> appId m.System m.Name, componentsOf (m, a))
         let classesOf (app: string) (c: CollaboratorDescriptor) =
             componentsById
             |> List.tryFind (fun (id, _) -> id = app)
@@ -242,7 +244,7 @@ module Graph =
         let resolved =
             ownApps
             |> List.collect (fun (m, a) ->
-                let self = appId m.System m.AppName
+                let self = appId m.System m.Name
                 a.Collaborators
                 |> List.choose (fun c -> targetOf c |> Option.filter (fun target -> target <> self) |> Option.map (fun target -> self, c, target)))
         // the classes of `app` whose collaborators name `other`
@@ -278,7 +280,7 @@ module Graph =
                     ToComponents = xs |> List.collect (fun (_, (_, t)) -> t) |> List.distinct })
 
         let nodes =
-            ownSystemNodes @ otherSystemNodes @ personNodes @ appNodes @ declaredNodes
+            ownSystemNodes @ otherSystemNodes @ userNodes @ appNodes @ declaredNodes
             // a node with its own meta wins over the same id declared from a collaborator
             |> List.distinctBy (_.Id)
             |> List.sortBy (_.Id)

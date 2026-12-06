@@ -16,7 +16,7 @@ when most things are small.
 
 **A system's border** is coloured by its **complexity: the apps it holds plus the relationships that touch them.**
 
-- *Apps* are all the apps in the system: those with a `[Meta]` and those known only because another app names them as a
+- *Apps* are all the apps in the system: those with a `[App]` and those known only because another app names them as a
   collaborator.
 - *Relationships* are the collaborator relationships with one of those apps at either end, whether the other end is inside the
   system or outside it. A relationship between two apps of the same system counts once. A relationship that two apps declare

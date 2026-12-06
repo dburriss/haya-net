@@ -2,8 +2,8 @@ using Confluent.Kafka;
 using Elastic.Clients.Elasticsearch;
 using Haya;
 
-[assembly: Meta(
-    AppName = "SearchIndexer",
+[assembly: App(
+    Name = "SearchIndexer",
     Description = "Keeps the search index up to date",
     System = "Catalog",
     Repository = "shop/searchindexer",
@@ -48,7 +48,7 @@ public class SearchIndexer(CatalogEventsClient catalogEvents)
     Protocol = "Kafka",
     DataDescription = "Consume changes",
     Description = "Stream of product changes",
-    AppName = "CatalogEvents",
+    Name = "CatalogEvents",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogevents",

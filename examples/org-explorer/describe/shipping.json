@@ -8,7 +8,7 @@
           "protocol": "PostgreSQL",
           "dataDescription": "Persist shipments",
           "description": "Store for shipments",
-          "appName": "ShipmentDb",
+          "name": "ShipmentDb",
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "ShipmentDbClient",
@@ -22,7 +22,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Book carrier",
           "description": "Books parcels with carriers",
-          "appName": "CarrierGateway",
+          "name": "CarrierGateway",
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "CarrierGatewayClient",
@@ -36,7 +36,7 @@
           "protocol": "Kafka",
           "dataDescription": "Consume orders",
           "description": "Stream of order lifecycle events",
-          "appName": "OrderEvents",
+          "name": "OrderEvents",
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "OrderEventsClient",
@@ -45,8 +45,8 @@
           "owner": "Ordering team"
         }
       ],
-      "meta": {
-        "appName": "ShipmentApi",
+      "app": {
+        "name": "ShipmentApi",
         "description": "Creates and tracks shipments",
         "system": "Shipping",
         "repository": "shop/shipmentapi",
@@ -67,8 +67,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "ShipmentDb",
+      "app": {
+        "name": "ShipmentDb",
         "description": "Store for shipments",
         "system": "Shipping",
         "repository": "shop/shipmentdb",
@@ -94,7 +94,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Book parcel",
           "description": "Parcel carrier",
-          "appName": "",
+          "name": "",
           "system": "DHL",
           "relationship": "External",
           "componentName": "DHLClient",
@@ -108,7 +108,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Book parcel",
           "description": "Parcel carrier",
-          "appName": "",
+          "name": "",
           "system": "PostNL",
           "relationship": "External",
           "componentName": "PostNLClient",
@@ -117,8 +117,8 @@
           "owner": ""
         }
       ],
-      "meta": {
-        "appName": "CarrierGateway",
+      "app": {
+        "name": "CarrierGateway",
         "description": "Books parcels with carriers",
         "system": "Shipping",
         "repository": "shop/carriergateway",
@@ -145,7 +145,7 @@
           "protocol": "PostgreSQL",
           "dataDescription": "Read status",
           "description": "Store for shipments",
-          "appName": "ShipmentDb",
+          "name": "ShipmentDb",
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "ShipmentDbClient",
@@ -159,7 +159,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Poll tracking",
           "description": "Books parcels with carriers",
-          "appName": "CarrierGateway",
+          "name": "CarrierGateway",
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "CarrierGatewayClient",
@@ -168,8 +168,8 @@
           "owner": "Shipping team"
         }
       ],
-      "meta": {
-        "appName": "OrderTracking",
+      "app": {
+        "name": "OrderTracking",
         "description": "Tells customers where their parcel is",
         "system": "Shipping",
         "repository": "shop/ordertracking",
@@ -190,5 +190,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.5"
+  "version": "0.8"
 }

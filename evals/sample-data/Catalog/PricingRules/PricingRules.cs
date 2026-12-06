@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "PricingRules",
+[assembly: App(
+    Name = "PricingRules",
     Description = "Holds the pricing rules",
     System = "Catalog",
     Repository = "shop/pricingrules",

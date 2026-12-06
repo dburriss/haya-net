@@ -48,7 +48,7 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/),
   clickable. Click the background to clear the selection. A node shows its name and small glyphs: the
   kind, the tier and a lifecycle dot. The **Kind**, **Tier** and **Lifecycle** buttons at the top are the legend for those
   glyphs, and the **Legend** at the bottom left explains the rest.
-- An app with its own `[Meta]` lists its **Responsibilities**. *With `--detail components`* it also lists its **Components**, after its relationships:
+- An app with its own `[App]` lists its **Responsibilities**. *With `--detail components`* it also lists its **Components**, after its relationships:
   each class that carries a `[Responsibility]` or `[Collaborator]`, with the source file it is in.
 - A system or app lists its **Inbound** and **Outbound** relationships. A line lists what it carries as bullets,
   `Publish events [AMQP]`, under a header such as `Ordering → Billing`, or `Ordering ↔ Billing` with a list for each
@@ -79,11 +79,12 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/),
   to them); switch it back on to restore them. **Fit** zooms to everything and **Reset** (or **r**) starts over.
 - **Theme** cycles Auto (follows your system), Light and Dark. The choice is remembered in the browser when it allows storage.
 - An app with a **?** and a dashed outline is **undocumented**: it is known only because another app declares it as a
-  collaborator and has no `[Meta]` of its own, so the panel shows what the collaborator said about it. The overview lists them
+  collaborator and has no `[App]` of its own, so the panel shows what the collaborator said about it. The overview lists them
   all, which makes them easy to find and annotate.
-- A **person** (a collaborator with `Kind` `Person`) is a rounded node with a head-and-shoulders glyph, dashed when it is
-  outside the organisation. People are always on the graph, belong to no system, and are not marked undocumented. Double-click
-  one to show the apps it uses. They are listed in the overview.
+- A **user** (declared with `User`) is a rounded node, dashed when it is outside the organisation. A person has a
+  head-and-shoulders glyph, an AI agent a robot head and a mobile app a phone, and the panel says which. Users are always on the
+  graph, belong to no system, and are not marked undocumented. Double-click one to show the apps it uses. Its panel lists each
+  app it uses as `App › Class · what it does` when it is declared on a class. They are listed in the overview.
 
 ## Link to a view
 
@@ -97,7 +98,7 @@ the layout can differ. You can also write one by hand:
 | `open` | systems to open, showing all their apps |
 | `show` | individual apps to show |
 | `classes` | apps to open so their classes show |
-| `select` | a system, app, class or person to select and centre on |
+| `select` | a system, app, class or user to select and centre on |
 | `edge` | a selected line, as its two ends: `edge=ordering,billing` |
 
 The ids are the lower-case names with `_` between words, as in the Mermaid output (a class is `app__class`). Ids the page

@@ -51,7 +51,7 @@ A [describe file](describe-format.md) of the analysed code.
 | --- | --- | --- |
 | `-o`, `--output-path` | Output file | `./haya.json` or `./haya.yaml` |
 | `-f`, `--format` | `json` or `yaml` | `json` |
-| `-d`, `--detail` | `apps` (responsibilities, collaborators and meta), `components` (the same as `apps` today: the classes are already named on each responsibility and collaborator) or `members` (adds each annotated class's constructors, public members and dependencies, see [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md)). Written to the file as `detail` | `apps` |
+| `-d`, `--detail` | `apps` (responsibilities, collaborators and the app), `components` (the same as `apps` today: the classes are already named on each responsibility and collaborator) or `members` (adds each annotated class's constructors, public members and dependencies, see [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md)). Written to the file as `detail` | `apps` |
 
 ## `diagram`
 

@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using Elastic.Clients.Elasticsearch;
 using Haya;
 
-[assembly: Meta(
-    AppName = "WebShop",
+[assembly: App(
+    Name = "WebShop",
     Description = "The customer-facing web shop",
     System = "Storefront",
     Repository = "shop/webshop",
@@ -74,7 +74,7 @@ public class WebShop(CatalogApiClient catalog, SearchApiClient search, BasketApi
     Protocol = "HTTPS",
     DataDescription = "Browse products",
     Description = "Serves product data",
-    AppName = "CatalogApi",
+    Name = "CatalogApi",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogapi",
@@ -95,7 +95,7 @@ public class CatalogApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Search products",
     Description = "Product search",
-    AppName = "SearchApi",
+    Name = "SearchApi",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/searchapi",
@@ -114,7 +114,7 @@ public class SearchApiClient(ElasticsearchClient elastic)
     Protocol = "HTTPS",
     DataDescription = "Manage basket",
     Description = "Holds a customer's basket",
-    AppName = "BasketApi",
+    Name = "BasketApi",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/basketapi",
@@ -138,7 +138,7 @@ public class BasketApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Place order",
     Description = "Turns a basket into an order",
-    AppName = "CheckoutApi",
+    Name = "CheckoutApi",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/checkoutapi",
@@ -158,7 +158,7 @@ public class CheckoutApiClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Sign in",
     Description = "Signs customers in",
-    AppName = "AuthApi",
+    Name = "AuthApi",
     System = "Identity",
     Relationship = Relationship.Internal,
     Repository = "shop/authapi",
@@ -172,15 +172,12 @@ public class AuthApiClient(HttpClient http)
     }
 }
 
-[Collaborator(
-    Direction = Direction.Upstream,
+[User("Customer",
     Technology = "",
     Protocol = "",
     DataDescription = "Browses and buys",
     Description = "Shops for products",
-    AppName = "Customer",
-    Relationship = Relationship.External,
-    Kind = AppKind.Person)]
+    Relationship = Relationship.External)]
 public class Customer
 {
     public string Email { get; init; } = "";

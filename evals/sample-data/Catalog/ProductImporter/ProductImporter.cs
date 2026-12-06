@@ -2,8 +2,8 @@ using Haya;
 using MongoDB.Driver;
 using Renci.SshNet;
 
-[assembly: Meta(
-    AppName = "ProductImporter",
+[assembly: App(
+    Name = "ProductImporter",
     Description = "Loads products from supplier feeds",
     System = "Catalog",
     Repository = "shop/productimporter",
@@ -50,7 +50,7 @@ public class ProductImporter(CatalogDbClient catalogDb, SupplierFeedClient suppl
     Protocol = "MongoDB",
     DataDescription = "Upsert products",
     Description = "Store for products",
-    AppName = "CatalogDb",
+    Name = "CatalogDb",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogdb",
@@ -83,7 +83,7 @@ public class CatalogDbClient(IMongoDatabase db)
     Protocol = "SFTP",
     DataDescription = "Read feed",
     Description = "Receives the nightly supplier file",
-    AppName = "SupplierFeed",
+    Name = "SupplierFeed",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/supplierfeed",

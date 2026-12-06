@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using System.Text;
 using Haya;
 
-[assembly: Meta(
-    AppName = "ReturnsApi",
+[assembly: App(
+    Name = "ReturnsApi",
     Description = "Handles customer returns",
     System = "Ordering",
     Repository = "shop/returnsapi",
@@ -54,7 +54,7 @@ public class ReturnsApi(OrderServiceClient orderService, RefundServiceClient ref
     Protocol = "HTTPS",
     DataDescription = "Look up order",
     Description = "Owns the lifecycle of an order",
-    AppName = "OrderService",
+    Name = "OrderService",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderservice",
@@ -72,7 +72,7 @@ public class OrderServiceClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Refund",
     Description = "Coordinates refunds",
-    AppName = "RefundService",
+    Name = "RefundService",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/refundservice",
@@ -92,7 +92,7 @@ public class RefundServiceClient(HttpClient http)
     Protocol = "SOAP",
     DataDescription = "Sync returns",
     Description = "The old ERP, owned by finance",
-    AppName = "LegacyErp",
+    Name = "LegacyErp",
     System = "Ordering",
     Relationship = Relationship.Internal)]
 public class LegacyErpClient(HttpClient http)

@@ -20,11 +20,11 @@ let private analyse = analyseWith
 
 let private libSource = """
 using Haya;
-[assembly: Meta(AppName = "Lib", System = "Acme")]
+[assembly: App(Name = "Lib", System = "Acme")]
 namespace Acme.Orders
 {
     [Responsibility(Description = "Place orders")]
-    [Collaborator(AppName = "Payments", System = "Acme", Protocol = "gRPC")]
+    [Collaborator(Name = "Payments", System = "Acme", Protocol = "gRPC")]
     public class OrderService
     {
         [Responsibility(Description = "Nested")]
@@ -59,7 +59,7 @@ let ``Public types from references are read when included, with an assembly base
     let order = rs |> List.find (fun r -> r.ComponentName = "OrderService")
     Assert.Equal("Acme.Orders::Acme.Orders.OrderService", order.ComponentSource)
     let c = a.Descriptors |> Descriptor.collaborators |> List.exactlyOne
-    Assert.Equal("Payments", c.AppName)
+    Assert.Equal("Payments", c.Name)
     Assert.Equal("gRPC", c.Protocol)
 
 [<Fact>]
@@ -68,9 +68,9 @@ let ``Internal types in references are ignored`` () =
     Assert.DoesNotContain(a.Descriptors |> Descriptor.responsibilities, fun r -> r.ComponentName = "Hidden")
 
 [<Fact>]
-let ``The assembly Meta of a reference never becomes the app's Meta`` () =
+let ``The assembly App of a reference never becomes the app's App`` () =
     let a = analyse on [ lib ] appSource
-    Assert.Empty(a.Descriptors |> Descriptor.metas)
+    Assert.Empty(a.Descriptors |> Descriptor.apps)
 
 [<Fact>]
 let ``An assembly glob selects which references are read`` () =
@@ -90,13 +90,13 @@ let ``References that do not use Haya are skipped`` () =
 let ``Custom attribute defaults apply to types in references`` () =
     let custom = library "Acme.Custom" true """
 using Haya;
-[CollaboratorDefaults(AppName = "Payments", Protocol = "gRPC")]
+[CollaboratorDefaults(Name = "Payments", Protocol = "gRPC")]
 public class CallsPaymentsAttribute : CollaboratorAttribute { }
 [CallsPayments]
 public class Client { }
 """
     let c = analyse on [ custom ] appSource |> _.Descriptors |> Descriptor.collaborators |> List.exactlyOne
-    Assert.Equal("Payments", c.AppName)
+    Assert.Equal("Payments", c.Name)
     Assert.Equal("Client", c.ComponentName)
 
 [<Fact>]

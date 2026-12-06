@@ -5,26 +5,29 @@ package (`src/Haya`). The annotations do nothing at runtime. `haya` (see `src/Ha
 with the TypeScript compiler API and never executes your code.
 
 ```ts
-import { AppKind, Collaborator, Direction, meta, Relationship, Responsibility } from "@haya/annotations";
+import { AppKind, Collaborator, Direction, app, Relationship, Responsibility } from "@haya/annotations";
 
-meta({ appName: "PaymentsApi", system: "Ordering", owner: "Ordering Team", technology: "Bun / TypeScript", kind: AppKind.Api });
+app({ name: "PaymentsApi", system: "Ordering", owner: "Ordering Team", technology: "Bun / TypeScript", kind: AppKind.Api });
 
 @Responsibility({ description: "Handles order processing" })
-@Collaborator({ appName: "Checkout", direction: Direction.Upstream, relationship: Relationship.Internal })
+@Collaborator({ name: "Checkout", direction: Direction.Upstream, relationship: Relationship.Internal })
 export class CreditCardPaymentUsecase {}
 ```
 
 - `@Responsibility({...})` and `@Collaborator({...})` are class decorators and are repeatable.
-- `meta({...})` is a top-level call, once per project (the equivalent of the C# assembly-level `Meta`).
-- A collaborator with `kind: AppKind.Person` is a user rather than an application: name it with `appName`; it has no system.
+- `@App({...})` goes on the application's entry point class, once per application: a package can declare several, and a class
+  belongs to the application of its own package (the nearest folder with a `package.json`) or to the one it names with `app`.
+  The class is not a component by itself.
+- `app({...})` is a top-level call, once per package (the equivalent of the C# assembly-level `App`).
+- A user of the application (a person, an AI agent or a mobile app) is a `@User("Customer", { kind: AppKind.Agent, ... })`: it is always upstream and has no system.
 - Values must be static: string literals, template literals without substitutions, and `AppKind.*`, `Direction.*` /
   `Relationship.*` members. Otherwise `haya` reports an error with file and line.
 
 To bake options into your own annotation, declare it with `defineResponsibility`, `defineCollaborator` or
-`defineMeta`; options written at the usage site override the defaults:
+`defineApp`; options written at the usage site override the defaults:
 
 ```ts
-export const CallsPayments = defineCollaborator({ appName: "Payments", protocol: "gRPC" });
+export const CallsPayments = defineCollaborator({ name: "Payments", protocol: "gRPC" });
 
 @CallsPayments({ dataDescription: "Charge a card" })
 export class CheckoutHandler {}

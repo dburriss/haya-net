@@ -8,7 +8,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Browse products",
           "description": "Serves product data",
-          "appName": "CatalogApi",
+          "name": "CatalogApi",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogApiClient",
@@ -22,7 +22,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Search products",
           "description": "Product search",
-          "appName": "SearchApi",
+          "name": "SearchApi",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "SearchApiClient",
@@ -36,7 +36,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Manage basket",
           "description": "Holds a customer's basket",
-          "appName": "BasketApi",
+          "name": "BasketApi",
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "BasketApiClient",
@@ -50,7 +50,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Place order",
           "description": "Turns a basket into an order",
-          "appName": "CheckoutApi",
+          "name": "CheckoutApi",
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "CheckoutApiClient",
@@ -64,7 +64,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Sign in",
           "description": "Signs customers in",
-          "appName": "AuthApi",
+          "name": "AuthApi",
           "system": "Identity",
           "relationship": "Internal",
           "componentName": "AuthApiClient",
@@ -78,18 +78,19 @@
           "protocol": "",
           "dataDescription": "Browses and buys",
           "description": "Shops for products",
-          "appName": "Customer",
+          "name": "Customer",
           "system": "",
           "relationship": "External",
           "componentName": "Customer",
           "componentSource": "Storefront/WebShop/WebShop.ts",
           "repository": "",
           "owner": "",
-          "kind": "Person"
+          "kind": "Person",
+          "user": true
         }
       ],
-      "meta": {
-        "appName": "WebShop",
+      "app": {
+        "name": "WebShop",
         "description": "The customer-facing web shop",
         "system": "Storefront",
         "repository": "shop/webshop",
@@ -121,7 +122,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Product data",
           "description": "Serves product data",
-          "appName": "CatalogApi",
+          "name": "CatalogApi",
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogApiClient",
@@ -135,7 +136,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Place order",
           "description": "Turns a basket into an order",
-          "appName": "CheckoutApi",
+          "name": "CheckoutApi",
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "CheckoutApiClient",
@@ -149,7 +150,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Sign in",
           "description": "Signs customers in",
-          "appName": "AuthApi",
+          "name": "AuthApi",
           "system": "Identity",
           "relationship": "Internal",
           "componentName": "AuthApiClient",
@@ -163,7 +164,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Track parcel",
           "description": "Tells customers where their parcel is",
-          "appName": "OrderTracking",
+          "name": "OrderTracking",
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "OrderTrackingClient",
@@ -177,18 +178,19 @@
           "protocol": "",
           "dataDescription": "Browses and buys",
           "description": "Shops for products",
-          "appName": "Customer",
+          "name": "Customer",
           "system": "",
           "relationship": "External",
           "componentName": "Customer",
           "componentSource": "Storefront/MobileBff/MobileBff.ts",
           "repository": "",
           "owner": "",
-          "kind": "Person"
+          "kind": "Person",
+          "user": true
         }
       ],
-      "meta": {
-        "appName": "MobileBff",
+      "app": {
+        "name": "MobileBff",
         "description": "Backend for the mobile apps",
         "system": "Storefront",
         "repository": "shop/mobilebff",
@@ -215,7 +217,7 @@
           "protocol": "PostgreSQL",
           "dataDescription": "Read content",
           "description": "Store for editorial content",
-          "appName": "ContentDb",
+          "name": "ContentDb",
           "system": "Storefront",
           "relationship": "Internal",
           "componentName": "ContentDbClient",
@@ -224,8 +226,8 @@
           "owner": "Storefront team"
         }
       ],
-      "meta": {
-        "appName": "ContentCms",
+      "app": {
+        "name": "ContentCms",
         "description": "Editorial content for the shop",
         "system": "Storefront",
         "repository": "shop/contentcms",
@@ -245,8 +247,8 @@
     },
     {
       "collaborators": [],
-      "meta": {
-        "appName": "ContentDb",
+      "app": {
+        "name": "ContentDb",
         "description": "Store for editorial content",
         "system": "Storefront",
         "repository": "shop/contentdb",
@@ -266,5 +268,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.5"
+  "version": "0.8"
 }

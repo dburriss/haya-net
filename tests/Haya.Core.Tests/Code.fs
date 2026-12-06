@@ -20,10 +20,10 @@ module Code =
     let attrString (attr: Attribute) =
         match attr with
         | :? ResponsibilityAttribute as r -> sprintf "[Haya.ResponsibilityAttribute(Description = \"%s\")]" r.Description
-        | :? MetaAttribute as m ->
-            sprintf "[assembly:Haya.MetaAttribute(AppName = \"%s\", Description = \"%s\", Team = \"%s\", System = \"%s\", Repository = \"%s\")]" m.AppName m.Description m.Owner m.System m.Repository
+        | :? AppAttribute as m ->
+            sprintf "[assembly:Haya.AppAttribute(Name = \"%s\", Description = \"%s\", Team = \"%s\", System = \"%s\", Repository = \"%s\")]" m.Name m.Description m.Owner m.System m.Repository
         | :? CollaboratorAttribute as c ->
-            sprintf "[Haya.CollaboratorAttribute(Direction = %s, Protocol = \"%s\", DataDescription = \"%s\", Description = \"%s\", AppName = \"%s\", System = \"%s\", Relationship = %s, Repository = \"%s\")]" (c.Direction.ToString()) c.Protocol c.DataDescription c.Description c.AppName c.System (c.Relationship.ToString()) c.Repository
+            sprintf "[Haya.CollaboratorAttribute(Direction = %s, Protocol = \"%s\", DataDescription = \"%s\", Description = \"%s\", Name = \"%s\", System = \"%s\", Relationship = %s, Repository = \"%s\")]" (c.Direction.ToString()) c.Protocol c.DataDescription c.Description c.Name c.System (c.Relationship.ToString()) c.Repository
         | _ -> attr.ToString()
         
     let classString (name: string) =

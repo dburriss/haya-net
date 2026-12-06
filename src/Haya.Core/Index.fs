@@ -4,14 +4,14 @@ open Flexi.Json
 open Haya.Core.Analysis
 
 /// A searchable, traversable index over the resolved `Graph.Graph` plus the type graph (every class and interface of
-/// the analysed source): entities (systems, apps, persons, types), the links between them and traversal queries
+/// the analysed source): entities (systems, apps, users, types), the links between them and traversal queries
 /// (`neighbours`, `links`, `impactWith`). Name resolution is in `Resolve`, the verbs' results in `Query`, rendering in `QueryText`. Built on `Graph.ofApps`; nothing about ids, default systems,
 /// components or collaborator resolution is re-derived here. Free of reflection so it compiles under Fable.
 module Index =
 
     /// Version of the persisted index document.
     [<Literal>]
-    let Version = "0.1"
+    let Version = "0.2"
 
     module internal Text =
         open System
@@ -49,7 +49,7 @@ module Index =
     type EntityKind =
         | System
         | App
-        | Person
+        | User
         | Type
 
     module EntityKind =
@@ -57,14 +57,14 @@ module Index =
             match k with
             | System -> "system"
             | App -> "app"
-            | Person -> "person"
+            | User -> "user"
             | Type -> "type"
 
         let tryParse (s: string) =
             match s.Trim().ToLowerInvariant() with
             | "system" -> Some System
             | "app" -> Some App
-            | "person" -> Some Person
+            | "user" -> Some User
             | "type" -> Some Type
             | _ -> None
 
@@ -101,11 +101,11 @@ module Index =
             | "collaborates" -> Some Collaborates
             | _ -> None
 
-    /// The type graph of one analysed app (`App` is the app's name from its Meta, "" when it has none).
+    /// The type graph of one analysed app (`App` is the app's name from its `App`, "" when it has none).
     type TypeGraph = { App: string; Nodes: TypeNode list; Edges: TypeEdge list }
 
     type Entity =
-        { /// `sys:<node id>`, `app:<node id>`, `person:<node id>` or `t:<FQN>` (`~2`, `~3` on a duplicate).
+        { /// `sys:<node id>`, `app:<node id>`, `user:<node id>` or `t:<FQN>` (`~2`, `~3` on a duplicate).
           Id: string
           Kind: EntityKind
           Name: string
@@ -223,7 +223,7 @@ module Index =
     let private nodeEntityId (n: Graph.Node) =
         match n.Kind with
         | Graph.NodeKind.System -> "sys:" + n.Id
-        | Graph.NodeKind.Person -> "person:" + n.Id
+        | Graph.NodeKind.User -> "user:" + n.Id
         | _ -> "app:" + n.Id
 
     let private sortLinks (links: Link list) =
@@ -347,7 +347,7 @@ module Index =
                 Id = nodeEntityId n
                 Kind = (match n.Kind with
                         | Graph.NodeKind.System -> System
-                        | Graph.NodeKind.Person -> Person
+                        | Graph.NodeKind.User -> User
                         | _ -> App)
                 Name = n.Name
                 FullName = n.Name
@@ -355,7 +355,7 @@ module Index =
                 Summary = summaryOf n.Responsibilities n.Description
                 Responsibilities = n.Responsibilities
                 Owner = n.Owner
-                System = (if n.Kind = Graph.NodeKind.Person then "" else system)
+                System = (if n.Kind = Graph.NodeKind.User then "" else system)
                 App = (if n.Kind = Graph.NodeKind.App then n.Name else "")
                 Repository = n.Repository
                 Tech = n.Tech
@@ -452,14 +452,14 @@ module Index =
         match k with
         | System -> 0
         | App -> 1
-        | Person -> 2
+        | User -> 2
         | Type -> 3
 
-    /// Entities in a stable browsing order: systems, apps, persons, then types; by name within a kind.
+    /// Entities in a stable browsing order: systems, apps, users, then types; by name within a kind.
     let browseOrder (entities: Entity list) : Entity list =
         entities |> List.sortBy (fun e -> kindRank e.Kind, e.Name.ToLowerInvariant(), e.Id)
 
-    /// Whether `query` names the entity: its name, id (without the `sys:`, `app:`, `person:` or `t:` prefix, with or
+    /// Whether `query` names the entity: its name, id (without the `sys:`, `app:`, `user:` or `t:` prefix, with or
     /// without the leading `<system>_`) or full name equals it, ignoring case, spaces, `_` and `-`.
     let namedBy (query: string) : Entity -> bool =
         let norm (s: string) =
@@ -475,7 +475,7 @@ module Index =
                 if e.System <> "" && id.ToLowerInvariant().StartsWith sysPrefix then id.Substring sysPrefix.Length else id
             q <> "" && [ e.Name; id; dropped; e.FullName ] |> List.exists (fun c -> norm c = q)
 
-    /// Stable re-sort that moves the entities named by `query` (see `namedBy`) to the top (systems, apps, persons, then
+    /// Stable re-sort that moves the entities named by `query` (see `namedBy`) to the top (systems, apps, users, then
     /// types); every other entity keeps its incoming order.
     let exactFirst (query: string) (entities: Entity list) : Entity list =
         let exact, rest = entities |> List.partition (namedBy query)
@@ -567,7 +567,7 @@ module Index =
                     index.Entities
                     |> List.filter (fun e -> e.Kind = App && e.Name = root.App && root.App <> "")
                     |> List.map (_.Id)
-                | Person -> []
+                | User -> []
             if roots.IsEmpty then None else
             let isQueue (i: string) =
                 match tryFind index i with
@@ -804,6 +804,9 @@ module Index =
             let doc = JsonValue.Parse text
             match Json.prop "describe" doc with
             | None -> Error "Not a haya index: no 'describe' document"
+            | Some _ when Json.getStr "version" doc <> Version ->
+                let found = Json.getStr "version" doc
+                Error $"The cache was written by another version of haya (index format {found}, this is {Version})"
             | Some describe ->
                 match Decode.appsOfJson describe with
                 | Error e -> Error e

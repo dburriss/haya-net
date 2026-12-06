@@ -22,7 +22,7 @@ export enum Relationship {
 
 /**
  * What kind of application this is. Used to pick the shape of the application in diagrams.
- * On a collaborator it says what the collaborator is: `Person` for a user rather than an application.
+ * On a `User` it says what kind of user it is: `Person` (the default), `Agent` or `MobileApp`.
  */
 export enum AppKind {
   /** A backend service. */
@@ -38,16 +38,25 @@ export enum AppKind {
   /** A message queue or broker. */
   Queue = "Queue",
   /**
-   * A person who uses, or is used by, the application. Only meaningful on a collaborator: a person has no
-   * application, so it is named with `appName` and does not belong to a system.
+   * A person who uses the application. The default kind of a `User`: a person has no application of its own, so it is
+   * named with `name` and does not belong to a system.
    */
   Person = "Person",
+  /** An AI agent. As a `User` it is an agent that calls the application; as an app it is an agent you build. */
+  Agent = "Agent",
+  /** A mobile app. As a `User` it is a client of the application with no system of its own; as an app it is one you build. */
+  MobileApp = "MobileApp",
 }
 
 /** The responsibility, usecase, or feature of the component. Repeatable. */
 export interface ResponsibilityOptions {
   /** A description of the responsibility, usecase, or feature. */
   description: string;
+  /**
+   * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
+   * it belongs to the application of its own package.
+   */
+  app?: string;
 }
 
 /** The collaborator, system, or application that the component interacts with. Repeatable. */
@@ -63,7 +72,7 @@ export interface CollaboratorOptions {
   /** A description of the collaborator, system, or application. */
   description?: string;
   /** The name of the application being interacted with. */
-  appName: string;
+  name: string;
   /** The name of the system being interacted with. */
   system?: string;
   /** The type of relationship between the team and the application or system (default: Internal). */
@@ -72,14 +81,50 @@ export interface CollaboratorOptions {
   repository?: string;
   /** The owner of the system or application. */
   owner?: string;
-  /** What the collaborator is. Use `AppKind.Person` for a user: name it with `appName`; `system` is ignored. */
+  /** What the collaborator is. `AppKind.Person` makes it a user, as `@User` does, but it says what a collaborator may (direction, system); `@User` is the shorter and stricter form. */
   kind?: AppKind;
+  /**
+   * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
+   * it belongs to the application of its own package.
+   */
+  app?: string;
 }
 
-/** Information about this application or system. Call once per project. */
-export interface MetaOptions {
+/**
+ * A user of the application: whoever or whatever uses it. A collaborator preset (ADR027): upstream, with no system.
+ * `description` is who or what the user is, `dataDescription` the arrow (what the user sends or does).
+ */
+export interface UserOptions {
+  /** The technology used by the user. */
+  technology?: string;
+  /** The technology or protocol the user talks to the application with (unset is reported as empty). */
+  protocol?: string;
+  /** What the user sends or does: the arrow to the application. */
+  dataDescription?: string;
+  /** Who or what the user is. */
+  description?: string;
+  /** The type of relationship between the team and the user: `External` for a customer, `Internal` for staff (default: Internal). */
+  relationship?: Relationship;
+  /** The slug of the VCS repository for the user. */
+  repository?: string;
+  /** The owner of the user. */
+  owner?: string;
+  /** What kind of user this is (default: `AppKind.Person`). */
+  kind?: AppKind;
+  /**
+   * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
+   * it belongs to the application of its own package.
+   */
+  app?: string;
+}
+
+/**
+ * Information about an application: who it is and what it is for. Put it on the application's entry point class with
+ * `@App({...})`, as often as the package has applications, or call `app()` once at the top level of a package that has one.
+ */
+export interface AppOptions {
   /** The name of this application. */
-  appName: string;
+  name: string;
   /** The team responsible for this application. */
   owner?: string;
   /** A description of this application. */
@@ -98,6 +143,15 @@ export interface MetaOptions {
   tier?: string;
 }
 
+/**
+ * Information about this application or system.
+ * @deprecated Use {@link AppOptions} and `app()`. The same options, with `appName` for `name`.
+ */
+export interface MetaOptions extends Omit<AppOptions, "name"> {
+  /** The name of this application. */
+  appName: string;
+}
+
 type ClassDecorator = (target: abstract new (...args: any[]) => unknown, context: ClassDecoratorContext) => void;
 
 /** Class decorator: marks the class with a responsibility. */
@@ -106,7 +160,26 @@ export const Responsibility = (_options: ResponsibilityOptions): ClassDecorator 
 /** Class decorator: marks the class as interacting with a collaborator. */
 export const Collaborator = (_options: CollaboratorOptions): ClassDecorator => () => {};
 
-/** Top level call: describes this application. The TypeScript equivalent of the C# assembly-level `Meta`. */
+/**
+ * Class decorator: a user of the application, such as `@User("Customer", { description: "Someone buying from the shop" })`.
+ * Repeatable, and valid on any class: on a screen it says where the interaction happens; on a class that carries `@App`
+ * it attaches to the application as a whole. Declarations of one name are one user.
+ */
+export const User = (_name: string, _options?: UserOptions): ClassDecorator => () => {};
+
+/**
+ * Class decorator: this class is the entry point of an application. The class is not a component by itself. A package can
+ * declare several applications; a class belongs to the application of its own package, or to the one it names with `app`.
+ */
+export const App = (_options: AppOptions): ClassDecorator => () => {};
+
+/** Top level call: describes the application of this package. The TypeScript equivalent of the C# assembly-level `App`. */
+export const app = (_options: AppOptions): void => {};
+
+/**
+ * Top level call: describes this application.
+ * @deprecated Use `app()`. It is read as `app()`, with `appName` for `name`.
+ */
 export const meta = (_options: MetaOptions): void => {};
 
 // Custom annotations with defaults.
@@ -114,7 +187,7 @@ export const meta = (_options: MetaOptions): void => {};
 // TypeScript has no attribute inheritance, so a custom annotation is declared with one of the `define*` functions.
 // The result is used like the annotation it wraps, and the options written at the usage site override the defaults:
 //
-//     export const CallsPayments = defineCollaborator({ appName: "Payments", protocol: "gRPC" });
+//     export const CallsPayments = defineCollaborator({ name: "Payments", protocol: "gRPC" });
 //
 //     @CallsPayments({ dataDescription: "charge" })
 //     export class OrderService {}
@@ -141,7 +214,23 @@ export const defineCollaborator =
   <D extends Partial<CollaboratorOptions>>(_defaults: D) =>
   (..._options: UsageArgs<CollaboratorOptions, D>): ClassDecorator => () => {};
 
-/** Declare your own `meta()` with default options. Use as `export const x = defineMeta({...})`, then call `x({...})` once at the top level. */
+/**
+ * Declare your own `@User` with default options. Use as `export const X = defineUser({...})`. A `name` in the defaults
+ * makes the name optional at the usage site: `@X()` or `@X({ dataDescription: "..." })`.
+ */
+export const defineUser =
+  <D extends Partial<UserOptions & { name: string }>>(_defaults: D) =>
+  (..._args: "name" extends keyof D ? [options?: Partial<UserOptions & { name: string }>] | [name: string, options?: UserOptions] : [name: string, options?: UserOptions]): ClassDecorator => () => {};
+
+/** Declare your own `app()` with default options. Use as `export const x = defineApp({...})`, then call `x({...})` once at the top level. */
+export const defineApp =
+  <D extends Partial<AppOptions>>(_defaults: D) =>
+  (..._options: UsageArgs<AppOptions, D>): void => {};
+
+/**
+ * Declare your own `meta()` with default options.
+ * @deprecated Use `defineApp`. It is read as `defineApp`, with `appName` for `name`.
+ */
 export const defineMeta =
   <D extends Partial<MetaOptions>>(_defaults: D) =>
   (..._options: UsageArgs<MetaOptions, D>): void => {};

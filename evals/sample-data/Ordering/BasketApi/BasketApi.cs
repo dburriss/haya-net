@@ -2,8 +2,8 @@ using Grpc.Net.Client;
 using Haya;
 using StackExchange.Redis;
 
-[assembly: Meta(
-    AppName = "BasketApi",
+[assembly: App(
+    Name = "BasketApi",
     Description = "Holds a customer's basket",
     System = "Ordering",
     Repository = "shop/basketapi",
@@ -71,7 +71,7 @@ public class BasketApi(PricingServiceClient pricingService, BasketCacheClient ba
     Protocol = "gRPC",
     DataDescription = "Price basket",
     Description = "Works out the price of a product or basket",
-    AppName = "PricingService",
+    Name = "PricingService",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/pricingservice",
@@ -100,7 +100,7 @@ public class PricingServiceClient(GrpcChannel channel)
     Protocol = "Redis",
     DataDescription = "Cache baskets",
     Description = "Fast storage for active baskets",
-    AppName = "BasketCache",
+    Name = "BasketCache",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/basketcache",

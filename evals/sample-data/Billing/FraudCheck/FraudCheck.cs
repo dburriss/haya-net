@@ -1,8 +1,8 @@
 using Grpc.Net.Client;
 using Haya;
 
-[assembly: Meta(
-    AppName = "FraudCheck",
+[assembly: App(
+    Name = "FraudCheck",
     Description = "Scores orders for fraud risk",
     System = "Billing",
     Repository = "shop/fraudcheck",
@@ -44,7 +44,7 @@ public class FraudCheck(FraudModelClient fraudModel)
     Protocol = "gRPC",
     DataDescription = "Score",
     Description = "Machine learning model behind the fraud score",
-    AppName = "FraudModel",
+    Name = "FraudModel",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/fraudmodel",

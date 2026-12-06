@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Example", "Example\Example.
 EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Haya.Core", "..\..\src\Haya.Core\Haya.Core.fsproj", "{0D3B4992-73E0-4701-A601-A4A92D84AAB5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Example.Worker", "Example.Worker\Example.Worker.csproj", "{948C7BA1-6FAC-4CB9-95C8-C6F87CBB70B5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{0D3B4992-73E0-4701-A601-A4A92D84AAB5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0D3B4992-73E0-4701-A601-A4A92D84AAB5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0D3B4992-73E0-4701-A601-A4A92D84AAB5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{948C7BA1-6FAC-4CB9-95C8-C6F87CBB70B5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{948C7BA1-6FAC-4CB9-95C8-C6F87CBB70B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{948C7BA1-6FAC-4CB9-95C8-C6F87CBB70B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{948C7BA1-6FAC-4CB9-95C8-C6F87CBB70B5}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

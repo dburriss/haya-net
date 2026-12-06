@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "EmailGateway",
+[assembly: App(
+    Name = "EmailGateway",
     Description = "Sends email to customers",
     System = "Notifications",
     Repository = "shop/emailgateway",

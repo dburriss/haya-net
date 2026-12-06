@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "PricingService",
+[assembly: App(
+    Name = "PricingService",
     Description = "Works out the price of a product or basket",
     System = "Catalog",
     Repository = "shop/pricingservice",
@@ -63,7 +63,7 @@ public class PricingService(PricingRulesClient pricingRules)
     Protocol = "HTTPS",
     DataDescription = "Load rules",
     Description = "Holds the pricing rules",
-    AppName = "PricingRules",
+    Name = "PricingRules",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/pricingrules",

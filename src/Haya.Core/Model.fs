@@ -9,7 +9,7 @@ type Direction =
 type Relationship = Owned = 1 | Shared = 2 | Internal = 3 | External = 4
 
 /// What kind of application this is. Used to pick the shape of the app in diagrams. Mirrors `Haya.AppKind`.
-type AppKind = Unspecified = 0 | Service = 1 | WebApp = 2 | Api = 3 | Worker = 4 | Database = 5 | Queue = 6 | Person = 7
+type AppKind = Unspecified = 0 | Service = 1 | WebApp = 2 | Api = 3 | Worker = 4 | Database = 5 | Queue = 6 | Person = 7 | Agent = 8 | MobileApp = 9
 
 /// The language/runtime of the analysed codebase. Set by the analyser that produced the app. Mirrors nothing in `Haya`:
 /// users never declare it.
@@ -19,6 +19,9 @@ type ResponsibilityDescriptor = {
     Description: string
     ComponentName: string
     ComponentSource: string
+    /// The app named by an explicit `App =` on the attribute (ADR027); "" when not given. Only read while the apps of an
+    /// analysis are worked out (`Partition`): it is not written to or read from describe files.
+    App: string
 }
 
 type CollaboratorDescriptor = {
@@ -27,19 +30,25 @@ type CollaboratorDescriptor = {
     Protocol: string
     DataDescription: string
     Description: string
-    AppName: string
+    Name: string
     System: string
     Relationship: Relationship
     ComponentName: string
     ComponentSource: string
     Repository: string
     Owner: string
-    /// What the collaborator is. `Person` for a user: it has no app, so it is named by `AppName` and has no system.
+    /// What the collaborator is. For a user (`User`) the kind of user: `Person`, `Agent` or `MobileApp`.
     Kind: AppKind
+    /// True for a user of the app (ADR027, declared with `User`): it has no app or system of its own, so it is named by
+    /// `Name` alone, and it is always upstream. A user is not told apart by its `Kind`, since an `Agent` or a `MobileApp`
+    /// can also be an app of ours.
+    User: bool
+    /// The app named by an explicit `App =` on the attribute (ADR027); "" when not given. See `ResponsibilityDescriptor.App`.
+    App: string
 }
 
-type MetaDescriptor = {
-    AppName: string
+type AppDescriptor = {
+    Name: string
     Description: string
     System: string
     Repository: string
@@ -56,7 +65,7 @@ type MetaDescriptor = {
 type Descriptor =
     | Responsibility of ResponsibilityDescriptor
     | Collaborator of CollaboratorDescriptor
-    | Meta of MetaDescriptor
+    | AppDecl of AppDescriptor
     
 
 module Descriptor =
@@ -66,8 +75,8 @@ module Descriptor =
     let responsibilities (descriptors: Descriptor list) =
         descriptors |> List.choose (function | Responsibility x -> Some x | _ -> None) 
     
-    let metas (descriptors: Descriptor list) =
-        descriptors |> List.choose (function | Meta x -> Some x | _ -> None)
+    let apps (descriptors: Descriptor list) =
+        descriptors |> List.choose (function | AppDecl x -> Some x | _ -> None)
 
 
 /// A parameter of a constructor or method: its name and the display string of its type, as the language writes it.
@@ -121,7 +130,7 @@ module ComponentDetail =
 
 /// One application: what a single describe file (or one analysed solution) holds.
 type App = {
-    Meta: MetaDescriptor option
+    Info: AppDescriptor option
     Responsibilities: ResponsibilityDescriptor list
     Collaborators: CollaboratorDescriptor list
     /// What the app is written in, as known by the analyser. `Unknown` when the source did not say.
@@ -131,10 +140,10 @@ type App = {
 }
 
 module App =
-    let private emptyMeta = { AppName = ""; Description = ""; Owner = ""; System = ""; Repository = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    let private emptyInfo = { Name = ""; Description = ""; Owner = ""; System = ""; Repository = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
 
     let ofDescriptors (descriptors: Descriptor list) =
-        { Meta = descriptors |> Descriptor.metas |> List.tryHead
+        { Info = descriptors |> Descriptor.apps |> List.tryHead
           Responsibilities = descriptors |> Descriptor.responsibilities
           Collaborators = descriptors |> Descriptor.collaborators
           Language = Language.Unknown
@@ -147,15 +156,192 @@ module App =
     /// The same app, marked as written in `language`.
     let withLanguage (language: Language) (app: App) = { app with Language = language }
 
-    /// The app's meta, or an empty one when it has none.
-    let meta (app: App) = app.Meta |> Option.defaultValue emptyMeta
+    /// The app's details, or an empty one when it has none.
+    let info (app: App) = app.Info |> Option.defaultValue emptyInfo
 
     /// A collaborator without a system belongs to the owning app's system, or to "External" when it is external.
-    /// A person never belongs to a system. Renderers apply this so that they agree on which system a collaborator is in.
+    /// A user never belongs to a system. Renderers apply this so that they agree on which system a collaborator is in.
     let withDefaultSystems (app: App) =
-        let owner = app.Meta |> Option.map (_.System) |> Option.defaultValue ""
+        let owner = app.Info |> Option.map (_.System) |> Option.defaultValue ""
         let fill (c: CollaboratorDescriptor) =
-            if c.System <> "" || c.Kind = AppKind.Person then c
+            if c.System <> "" || c.User then c
             elif c.Relationship = Relationship.External then { c with System = "External" }
             else { c with System = owner }
         { app with Collaborators = app.Collaborators |> List.map fill }
+
+
+/// The users of the apps (ADR027): collaborators declared with `User`. Users of the same name, whatever the case and
+/// whichever class or app they are declared on, are one user.
+module Users =
+    let private lower (s: string) = s.ToLowerInvariant()
+
+    /// The declarations of each named user, in the order the names first appear; the declarations of one user in source
+    /// order (file, then the order they were declared in).
+    let declarations (collaborators: CollaboratorDescriptor list) : (string * CollaboratorDescriptor list) list =
+        collaborators
+        |> List.filter (fun c -> c.User && c.Name <> "")
+        |> List.groupBy (fun c -> lower c.Name)
+        |> List.map (fun (key, ds) -> key, ds |> List.sortBy (fun c -> c.ComponentSource))
+
+    /// The distinct non-empty descriptions of one user, each with the source of the first declaration that gives it, in
+    /// source order. More than one is a conflict, and the first is the one used.
+    let descriptions (declared: CollaboratorDescriptor list) : (string * string) list =
+        declared
+        |> List.filter (fun c -> c.Description <> "")
+        |> List.fold (fun (acc: (string * string) list) c -> if acc |> List.exists (fun (d, _) -> d = c.Description) then acc else acc @ [ c.Description, c.ComponentSource ]) []
+
+    /// One user from its declarations: the first one in source order that has a description (else the first) gives the
+    /// kind, relationship and technology, and the owner is the first that is not empty.
+    let merge (declared: CollaboratorDescriptor list) : CollaboratorDescriptor =
+        let primary = declared |> List.tryFind (fun c -> c.Description <> "") |> Option.defaultWith (fun () -> List.head declared)
+        { primary with Owner = declared |> List.map (_.Owner) |> List.tryFind (fun o -> o <> "") |> Option.defaultValue "" }
+
+/// What one project (C#) or package (TypeScript) holds, as an analyser found it. `Project` is the identity of the
+/// project (its assembly name, or the folder of its package): it only groups descriptors and is never written out.
+type ProjectContent = {
+    Project: string
+    Descriptors: Descriptor list
+}
+
+/// A problem found while working out which app each class belongs to. An error (`IsError`) stops the command; a warning is
+/// reported and the analysis goes on without the thing it names.
+type Diagnostic = { IsError: bool; Message: string }
+
+/// What a `User` may say (ADR027). An analyser checks the declarations made with `User` (or an attribute derived from it)
+/// with this, where it knows which attribute a descriptor came from: a plain `Collaborator` of kind `Person` is also a
+/// user, but it may say whatever a collaborator may, so it is not checked.
+module UserDeclaration =
+    let problems (c: CollaboratorDescriptor) : Diagnostic list =
+        let cls = if c.ComponentName = "" then "an [App] class" else c.ComponentName
+        let error message = { IsError = true; Message = message }
+        [ if c.Name = "" then error $"A user on {cls} has no name"
+          if c.System <> "" then error $"The user '{c.Name}' on {cls} names a system; a user has no system, remove System"
+          if c.Direction = Direction.Downstream then error $"The user '{c.Name}' on {cls} is downstream; a user is always upstream, remove Direction" ]
+
+/// One app that `Partition.apps` found, and the projects whose code is its own: the projects that declare it, and
+/// the projects with no app that join the only app there is. Used to share the type graph out between the apps.
+type PartitionedApp = {
+    App: App
+    Projects: string list
+}
+
+/// The apps of an analysed solution or TypeScript project (ADR027).
+module Partition =
+    let private lower (s: string) = s.ToLowerInvariant()
+    let private error (message: string) = { IsError = true; Message = message }
+    let private warning (message: string) = { IsError = false; Message = message }
+
+    /// Works out the apps from what each project holds:
+    /// - the apps are the `AppDecl`s, on a class or on the assembly of a project; an app is named by its `Name`;
+    /// - a class belongs to the app declared in its own project; a project that declares no app joins the one app of
+    ///   the solution when there is exactly one (a solution split over a web project and its libraries), and when no app
+    ///   is declared at all everything is one app with no details;
+    /// - an explicit `App` on a responsibility or collaborator names its app, in this project or another;
+    /// - a class that cannot be placed (the project declares several apps and the class names none, or the project has
+    ///   no app and the solution has several, or it names an app that does not exist) is a warning and is left out;
+    /// - two apps with the same name are an error: the second is ignored.
+    /// `components` are the details of the annotated classes; each goes to the app that owns its class, and a class's
+    /// dependencies on classes of another app are dropped (a dependency is within one app). Apps come out ordered by name.
+    let apps (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
+        let declared =
+            [ for p in projects do
+                for d in p.Descriptors do
+                    match d with
+                    | AppDecl a -> yield p.Project, a
+                    | _ -> () ]
+        // the first declaration of a name is the app; a later one is a duplicate and is not an app
+        let diagnostics = ResizeArray<Diagnostic>()
+        let unique =
+            declared
+            |> List.fold (fun (acc: (string * AppDescriptor) list) (project, a) ->
+                match (if a.Name = "" then None else acc |> List.tryFind (fun (_, x) -> lower x.Name = lower a.Name)) with
+                | Some (first, _) ->
+                    let where = if first = project then $"twice in {project}" else $"in {first} and in {project}"
+                    diagnostics.Add (error $"The app '{a.Name}' is declared {where}")
+                    acc
+                | None -> acc @ [ project, a ]) []
+        let projectNames = projects |> List.map (_.Project)
+        let appsOf (project: string) = unique |> List.filter (fun (p, _) -> p = project)
+        // the app a class belongs to when it names none: Some key (project, app name) or None with the reason
+        let appKey (project: string, a: AppDescriptor) = project, lower a.Name
+        let defaultOf (project: string) : Result<string * string, string> =
+            match appsOf project, unique with
+            | [ one ], _ -> Ok (appKey one)
+            | [], [ only ] -> Ok (appKey only)
+            | [], [] -> Ok (project, "")
+            | [], several ->
+                let names = several |> List.map (fun (_, a) -> $"'{a.Name}'") |> String.concat ", "
+                Error $"{project} declares no app and the solution has several ({names}); add App = to name one"
+            | several, _ ->
+                let names = several |> List.map (fun (_, a) -> $"'{a.Name}'") |> String.concat ", "
+                Error $"{project} declares several apps ({names}); add App = to name one"
+        let byName (name: string) = unique |> List.tryFind (fun (_, a) -> a.Name <> "" && lower a.Name = lower name)
+        // (class name, class source, app key) for each descriptor that found its app, with the descriptors in order
+        let place (project: string) (explicit: string) (cls: string) =
+            let fallback () = defaultOf project
+            if explicit = "" then fallback ()
+            else
+                match byName explicit with
+                | Some found -> Ok (appKey found)
+                | None ->
+                    diagnostics.Add (warning $"{cls} names the app '{explicit}', which is not declared; it is placed with the app of {project}")
+                    fallback ()
+        let report (cls: string) (reason: string) =
+            let who = if cls = "" then "A user on an [App] class" else cls
+            diagnostics.Add (warning $"{who} is left out: {reason}")
+        let placed =
+            [ for p in projects do
+                for d in p.Descriptors do
+                    match d with
+                    | Responsibility r ->
+                        match place p.Project r.App r.ComponentName with
+                        | Ok key -> yield key, d
+                        | Error why -> report r.ComponentName why
+                    | Collaborator c ->
+                        match place p.Project c.App c.ComponentName with
+                        | Ok key -> yield key, d
+                        | Error why -> report c.ComponentName why
+                    | AppDecl _ -> () ]
+        let everyUser = projects |> List.collect (fun p -> p.Descriptors |> List.choose (function Collaborator c -> Some c | _ -> None))
+        for (_, declared) in Users.declarations everyUser do
+            match Users.descriptions declared with
+            | (first, source1) :: (_, source2) :: _ ->
+                let name = (List.head declared).Name
+                let at (source: string) = if source = "" then "the [App] class" else source
+                let where1, where2 = at source1, at source2
+                diagnostics.Add (warning $"The user '{name}' is described differently in {where1} and in {where2}; the description from {where1} ('{first}') is used")
+            | _ -> ()
+        // the apps: each declared one, or the single app with no details
+        let appList : ((string * string) * AppDescriptor option) list =
+            match unique with
+            | [] -> if projects.IsEmpty then [] else [ (((List.head projectNames), ""), None) ]
+            | _ -> unique |> List.map (fun (p, a) -> appKey (p, a), Some a)
+        // with no app declared, every project's key is its own: they all fold into the first project's app
+        let normalise (key: string * string) =
+            match unique with
+            | [] -> (match appList with (k, _) :: _ -> k | [] -> key)
+            | _ -> key
+        let build (key: string * string, info: AppDescriptor option) =
+            let mine = placed |> List.filter (fun (k, _) -> normalise k = key) |> List.map snd
+            let own = mine |> List.map (fun d -> match d with Responsibility r -> Some (r.ComponentName, r.ComponentSource) | Collaborator c -> Some (c.ComponentName, c.ComponentSource) | AppDecl _ -> None) |> List.choose id
+            let ownedBy = own |> List.filter (fun (n, _) -> n <> "") |> Set.ofList
+            let comps =
+                components
+                |> List.filter (fun c -> ownedBy.Contains (c.Name, c.Source))
+                |> List.map (fun c -> { c with Dependencies = c.Dependencies |> List.filter (fun d -> ownedBy.Contains (d.Name, d.Source)) })
+            let app =
+                { Info = info
+                  // the explicit `App` has done its work: the descriptor sits in its app now, and is not written out
+                  Responsibilities = mine |> List.choose (function Responsibility r -> Some { r with App = "" } | _ -> None)
+                  Collaborators = mine |> List.choose (function Collaborator c -> Some { c with App = "" } | _ -> None)
+                  Language = Language.Unknown
+                  Components = [] }
+                |> App.withComponents comps
+            // the projects whose own app this is: where it is declared, and the projects that join it
+            let theirs =
+                projectNames
+                |> List.filter (fun project -> match defaultOf project with Ok k -> normalise k = key | Error _ -> false)
+            { App = app; Projects = theirs }
+        let result = appList |> List.map build
+        let sorted = result |> List.sortBy (fun x -> match x.App.Info with Some i -> lower i.Name, i.System | None -> "", "")
+        sorted, List.ofSeq diagnostics

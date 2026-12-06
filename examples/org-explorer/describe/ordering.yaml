@@ -7,7 +7,7 @@ apps:
         protocol: gRPC
         dataDescription: Price basket
         description: Works out the price of a product or basket
-        appName: PricingService
+        name: PricingService
         system: Catalog
         relationship: Internal
         componentName: PricingServiceClient
@@ -20,7 +20,7 @@ apps:
         protocol: Redis
         dataDescription: Cache baskets
         description: Fast storage for active baskets
-        appName: BasketCache
+        name: BasketCache
         system: Ordering
         relationship: Internal
         componentName: BasketCacheClient
@@ -105,8 +105,8 @@ apps:
                 type: BasketCacheRequest
         name: BasketCacheClient
         source: Ordering/BasketApi/BasketApi.cs
-    meta:
-      appName: BasketApi
+    app:
+      name: BasketApi
       description: Holds a customer's basket
       system: Ordering
       repository: shop/basketapi
@@ -123,8 +123,8 @@ apps:
     language: dotnet
   -
     collaborators: []
-    meta:
-      appName: BasketCache
+    app:
+      name: BasketCache
       description: Fast storage for active baskets
       system: Ordering
       repository: shop/basketcache
@@ -146,7 +146,7 @@ apps:
         protocol: HTTPS
         dataDescription: Create order
         description: Owns the lifecycle of an order
-        appName: OrderService
+        name: OrderService
         system: Ordering
         relationship: Internal
         componentName: OrderServiceClient
@@ -159,7 +159,7 @@ apps:
         protocol: HTTPS
         dataDescription: Request payment
         description: Entry point for taking payments
-        appName: PaymentsApi
+        name: PaymentsApi
         system: Billing
         relationship: Internal
         componentName: PaymentsApiClient
@@ -172,7 +172,7 @@ apps:
         protocol: HTTPS
         dataDescription: Score order
         description: Scores orders for fraud risk
-        appName: FraudCheck
+        name: FraudCheck
         system: Billing
         relationship: Internal
         componentName: FraudCheckClient
@@ -270,8 +270,8 @@ apps:
                 type: FraudCheckRequest
         name: FraudCheckClient
         source: Ordering/CheckoutApi/CheckoutApi.cs
-    meta:
-      appName: CheckoutApi
+    app:
+      name: CheckoutApi
       description: Turns a basket into an order
       system: Ordering
       repository: shop/checkoutapi
@@ -298,7 +298,7 @@ apps:
         protocol: PostgreSQL
         dataDescription: Persist orders
         description: Store for orders
-        appName: OrdersDb
+        name: OrdersDb
         system: Ordering
         relationship: Internal
         componentName: OrdersDbClient
@@ -311,7 +311,7 @@ apps:
         protocol: Kafka
         dataDescription: Publish OrderPlaced
         description: Stream of order lifecycle events
-        appName: OrderEvents
+        name: OrderEvents
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
@@ -324,7 +324,7 @@ apps:
         protocol: gRPC
         dataDescription: Reserve stock
         description: Holds stock for orders
-        appName: StockReservation
+        name: StockReservation
         system: Warehouse
         relationship: Internal
         componentName: StockReservationClient
@@ -337,7 +337,7 @@ apps:
         protocol: HTTPS
         dataDescription: Calculate tax
         description: Third-party tax calculation wrapper
-        appName: TaxEngine
+        name: TaxEngine
         system: Ordering
         relationship: Internal
         componentName: TaxEngineClient
@@ -466,8 +466,8 @@ apps:
                 type: TaxEngineRequest
         name: TaxEngineClient
         source: Ordering/OrderService/OrderService.cs
-    meta:
-      appName: OrderService
+    app:
+      name: OrderService
       description: Owns the lifecycle of an order
       system: Ordering
       repository: shop/orderservice
@@ -492,8 +492,8 @@ apps:
     language: dotnet
   -
     collaborators: []
-    meta:
-      appName: OrdersDb
+    app:
+      name: OrdersDb
       description: Store for orders
       system: Ordering
       repository: shop/ordersdb
@@ -509,8 +509,8 @@ apps:
         componentSource: Ordering/OrdersDb/OrdersDb.cs
   -
     collaborators: []
-    meta:
-      appName: OrderEvents
+    app:
+      name: OrderEvents
       description: Stream of order lifecycle events
       system: Ordering
       repository: shop/orderevents
@@ -532,7 +532,7 @@ apps:
         protocol: Kafka
         dataDescription: Consume orders
         description: Stream of order lifecycle events
-        appName: OrderEvents
+        name: OrderEvents
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
@@ -545,7 +545,7 @@ apps:
         protocol: PostgreSQL
         dataDescription: Project orders
         description: Store for the order read model
-        appName: OrdersViewDb
+        name: OrdersViewDb
         system: Ordering
         relationship: Internal
         componentName: OrdersViewDbClient
@@ -616,8 +616,8 @@ apps:
                 type: OrdersViewDbRequest
         name: OrdersViewDbClient
         source: Ordering/OrderReadModel/OrderReadModel.cs
-    meta:
-      appName: OrderReadModel
+    app:
+      name: OrderReadModel
       description: Query-friendly view of orders
       system: Ordering
       repository: shop/orderreadmodel
@@ -634,8 +634,8 @@ apps:
     language: dotnet
   -
     collaborators: []
-    meta:
-      appName: OrdersViewDb
+    app:
+      name: OrdersViewDb
       description: Store for the order read model
       system: Ordering
       repository: shop/ordersviewdb
@@ -657,7 +657,7 @@ apps:
         protocol: HTTPS
         dataDescription: Look up order
         description: Owns the lifecycle of an order
-        appName: OrderService
+        name: OrderService
         system: Ordering
         relationship: Internal
         componentName: OrderServiceClient
@@ -670,7 +670,7 @@ apps:
         protocol: HTTPS
         dataDescription: Refund
         description: Coordinates refunds
-        appName: RefundService
+        name: RefundService
         system: Billing
         relationship: Internal
         componentName: RefundServiceClient
@@ -683,7 +683,7 @@ apps:
         protocol: SOAP
         dataDescription: Sync returns
         description: The old ERP, owned by finance
-        appName: LegacyErp
+        name: LegacyErp
         system: Ordering
         relationship: Internal
         componentName: LegacyErpClient
@@ -781,8 +781,8 @@ apps:
                 type: LegacyErpRequest
         name: LegacyErpClient
         source: Ordering/ReturnsApi/ReturnsApi.cs
-    meta:
-      appName: ReturnsApi
+    app:
+      name: ReturnsApi
       description: Handles customer returns
       system: Ordering
       repository: shop/returnsapi
@@ -802,4 +802,4 @@ apps:
         componentSource: Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
-version: '0.6'
+version: '0.8'

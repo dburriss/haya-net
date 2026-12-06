@@ -8,7 +8,7 @@ This directory contains examples of how to use the Haya attributes to generate d
 | TypeScript | [ecomm.ts](typescript/example/src/ecomm.ts) | [CRC.md](typescript/example/CRC.md) |
 
 Both describe the same application. The TypeScript annotations are class decorators (`@Responsibility`, `@Collaborator`)
-and a top level `meta({...})` call, imported from [`@haya/annotations`](../src/Haya.TypeScript). Both `CRC.md` files are
+and a top level `app({...})` call, imported from [`@haya/annotations`](../src/Haya.TypeScript). Both `CRC.md` files are
 generated with `haya crc -cc` ([CLI reference](../docs/reference/cli.md)). For the C# example run, from `dotnet/Example`,
 `haya crc -cc ../Example.sln` (paths in the output are relative to the working directory); for the TypeScript example run `bun install` once, then, from `typescript/example`:
 
@@ -21,7 +21,7 @@ the source path (`HayaEcomm.cs` becomes `src/ecomm.ts`).
 
 ## Custom attributes and annotations
 
-The same application again, with organisation-wide attributes (`AcmeMeta`, `CallsPayments`) that bake in values, so each
+The same application again, with organisation-wide attributes (`AcmeApp`, `CallsPayments`) that bake in values, so each
 class only says what differs. A value written where the attribute is used overrides the default.
 
 | Language | Definitions | Usage | Generated CRC |

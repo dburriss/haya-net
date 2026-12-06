@@ -18,7 +18,7 @@ evals/sample-data/
     <AppName>/
       <AppName>.csproj         `<Project Sdk="Microsoft.NET.Sdk" />` and nothing else
       <AppName>.sln            ONLY this app (see "One solution is one app")
-      <AppName>.cs             [assembly: Meta], the annotated classes, the main logic
+      <AppName>.cs             [assembly: App], the annotated classes, the main logic
       Domain.cs, Validation.cs, Contracts.cs, ...   2-5 files in total
 ```
 
@@ -31,13 +31,13 @@ and Stubs end up in the solution.
 
 `Shop.<System>.<AppName>`, file-scoped. Example: `namespace Shop.Ordering.CheckoutApi;`. Two apps may define a type with the
 same name (both CheckoutApi and ReturnsApi have an `OrderServiceClient`): the namespaces keep them apart. Put
-`[assembly: Meta(...)]` before the namespace line in `<AppName>.cs`.
+`[assembly: App(...)]` before the namespace line in `<AppName>.cs`.
 
 ## Mapping a describe file onto a project
 
 For each app in `examples/org-explorer/describe/<system>.*`:
 
-- **`[assembly: Meta]`** in `<AppName>.cs` with every field from the describe file's `meta`: `AppName`, `Description`,
+- **`[assembly: App]`** in `<AppName>.cs` with every field from the describe file's `app`: `Name`, `Description`,
   `System`, `Repository`, `Owner`, `Technology` (the describe `tech`), `Kind = AppKind.X`, `Lifecycle`, `Tier` (a string).
   Apps that were `Node.js`, `React` or other JavaScript become a .NET value such as `".NET 10"`. Keep non-code techs
   (`Redis`, `PostgreSQL`, `Kafka`, ...) as they are for data apps, and keep odd values (`.NET 8` for ReturnsApi) too.
@@ -46,14 +46,14 @@ For each app in `examples/org-explorer/describe/<system>.*`:
   relative under the system dir: `Ordering/BasketApi/BasketApi.cs` is `evals/sample-data/Ordering/BasketApi/BasketApi.cs`.
   All annotated classes of an app sit in that one file; unannotated types go in the other files.
 - **Responsibilities and collaborators are copied exactly**: `Direction`, `Technology` (describe `tech`), `Protocol`,
-  `DataDescription`, `Description`, `AppName`, `System`, `Relationship`, `Repository`, `Owner`, `Kind`. Write all of them
+  `DataDescription`, `Description`, `Name`, `System`, `Relationship`, `Repository`, `Owner`, `Kind` (a user: `[User("<name>", ...)]` with the same, minus `Direction`, `System` and `Kind`). Write all of them
   explicitly. Leave out `Repository`/`Owner` where the describe value is `''`. Several `responsibilities` entries become
   several `[Responsibility]` attributes on the same class. A collaborator class is the `componentName` (`XxxClient`) with a
   constructor taking the vendor type from the describe file's `constructors` when it has one (`HttpClient`,
   `GrpcChannel`, `NpgsqlDataSource`, `IConnectionMultiplexer`, `IProducer`/`IConsumer<string,string>`).
-- **Person collaborators** (`kind: Person`) are annotated classes too, with `Kind = AppKind.Person`.
+- **Users** (`user: true`, `kind: Person`) are annotated classes too, with `[User("<name>", ...)]`: `Direction`, `Name` and `Kind` are left out (a user is upstream and a person by default).
 - **Database and queue apps** (`kind: Database` or `Queue`) are a small project: a class named as the describe file's
-  `componentName` carrying the `[Responsibility]` and the `[Meta]`, holding a schema, migrations, a keyspace or a topic
+  `componentName` carrying the `[Responsibility]` and the `[App]`, holding a schema, migrations, a keyspace or a topic
   contract (see `OrdersDb`, `OrderEvents`, `BasketCache`, `OrdersViewDb`). 2 files, about 50-70 lines.
 - **A documented `via` chain** (a `dependencies` entry whose `via` is not empty) is reproduced like this:
   the annotated class references ONLY the first unannotated class, which references the next, and so on. The annotated
@@ -71,7 +71,7 @@ annotated classes except where the chain is documented. Do not add composition r
 
 ## Gotchas
 
-1. **One solution is one app.** The Haya tool describes a solution as a single app (it reads the first `[Meta]` and merges all
+1. **One solution is one app.** The Haya tool describes a solution as a single app (it reads the first `[App]` and merges all
    annotated classes into it). So each app has its own `<AppName>/<AppName>.sln`, and `<System>/<System>.sln` exists only
    for `dotnet build`. Never run `describe` on the system solution and expect one app per project. The tool also does not
    accept a `.csproj`.
@@ -133,10 +133,10 @@ dotnet <scratchpad>/haya-tool/Haya.Tool.dll describe -d members -f yaml -o <scra
     evals/sample-data/<System>/<AppName>/<AppName>.sln      # positional path goes last
 ```
 
-Compare, per app: the `meta` (except `tech` for converted apps), `responsibilities`, `collaborators` (all fields),
+Compare, per app: the `app` block (except `tech` for converted apps), `responsibilities`, `collaborators` (all fields),
 each component's name and `dependencies` with `via`. Expected differences: `componentSource` carries the
 `evals/sample-data/` prefix; `constructors`/`members` differ; data apps have a component for their schema class. Also check
 that no vendor (Stubs) type appears as a dependency or in a `via`. The `components` list in the describe file only
 holds the annotated classes plus those with dependencies; compare names that exist there.
-If the describe file is not `--detail members`, there are no `dependencies` to compare: just match meta, responsibilities and
+If the describe file is not `--detail members`, there are no `dependencies` to compare: just match the app block, responsibilities and
 collaborators.

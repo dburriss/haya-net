@@ -5,8 +5,8 @@ using Grpc.Net.Client;
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "OrderService",
+[assembly: App(
+    Name = "OrderService",
     Description = "Owns the lifecycle of an order",
     System = "Ordering",
     Repository = "shop/orderservice",
@@ -72,7 +72,7 @@ public class OrderService(
     Protocol = "PostgreSQL",
     DataDescription = "Persist orders",
     Description = "Store for orders",
-    AppName = "OrdersDb",
+    Name = "OrdersDb",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/ordersdb",
@@ -133,7 +133,7 @@ public class OrdersDbClient(NpgsqlDataSource dataSource)
     Protocol = "Kafka",
     DataDescription = "Publish OrderPlaced",
     Description = "Stream of order lifecycle events",
-    AppName = "OrderEvents",
+    Name = "OrderEvents",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
@@ -153,7 +153,7 @@ public class OrderEventsClient(IProducer<string, string> producer)
     Protocol = "gRPC",
     DataDescription = "Reserve stock",
     Description = "Holds stock for orders",
-    AppName = "StockReservation",
+    Name = "StockReservation",
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stockreservation",
@@ -186,7 +186,7 @@ public class StockReservationClient(GrpcChannel channel) : IStockReservations
     Protocol = "HTTPS",
     DataDescription = "Calculate tax",
     Description = "Third-party tax calculation wrapper",
-    AppName = "TaxEngine",
+    Name = "TaxEngine",
     System = "Ordering",
     Relationship = Relationship.Internal)]
 public class TaxEngineClient(HttpClient http)

@@ -1,7 +1,7 @@
 # Graph format
 
 The graph that `haya diagram -f html` embeds in the page and the viewer reads. It is resolved from the apps by `Graph.ofApps`
-in `Haya.Core`, written by `Encode.graph`, and identical on both stacks. The current version is `0.6`. It is an internal
+in `Haya.Core`, written by `Encode.graph`, and identical on both stacks. The current version is `0.7`. It is an internal
 format for the page: it may change between versions, so read the [describe format](describe-format.md) if you need data
 to consume.
 
@@ -28,7 +28,7 @@ values are written as `\u` escapes, so the document is still valid JSON and no v
       "components": [ { "id": "ordering_payments_api__payments_controller", "name": "PaymentsController", "source": "HayaEcomm.cs" } ]
     }
   ],
-  "version": "0.6"
+  "version": "0.7"
 }
 ```
 
@@ -42,18 +42,18 @@ Nodes are sorted by `id`; edges keep the order in which the apps and collaborato
 | Field | Notes |
 | --- | --- |
 | `id` | Lower-case name with `_` between words: `system_app` for an app, the system name for a system. The same ids as the Mermaid output. |
-| `kind` | `system`, `app` or `person`. |
+| `kind` | `system`, `app` or `user`. |
 | `name` | The name as written. |
-| `parent` | Apps only (a person has no system): the `id` of the system it is in. Left out when the app has no system. |
+| `parent` | Apps only (a user has no system): the `id` of the system it is in. Left out when the app has no system. |
 | `ownSystem` | Systems only. `true` when the system holds apps of ours (the viewer draws a boundary), `false` for another system known only from collaborators. |
-| `hasMeta` | Apps only (a person has no `Meta` to be without). `true` when the app has its own `[Meta]`; `false` when it is known only from a collaborator that names it. |
-| `appKind` | `Service`, `WebApp`, `Api`, `Worker`, `Database` or `Queue`. Left out when unspecified, and for a person (its `kind` says so). |
+| `hasMeta` | Apps only (a user has no `App` to be without). `true` when the app has its own `[App]`; `false` when it is known only from a collaborator that names it. |
+| `appKind` | `Service`, `WebApp`, `Api`, `Worker`, `Database`, `Queue`, `Person`, `Agent` or `MobileApp`. Left out when unspecified. On a `user` node it is the kind of user: `Person`, `Agent` or `MobileApp`. |
 | `relationship` | `Owned`, `Shared`, `Internal` or `External`. For a node known only from a collaborator, what that collaborator said. |
-| `description`, `tech`, `owner`, `repository`, `tier`, `lifecycle` | From the app's `Meta`; for a node known only from a collaborator, from that collaborator. |
-| `responsibilities` | Apps with a `Meta` only: the description of each responsibility. |
-| `components` | Only with `diagram --detail components`, and on apps with a `Meta` only: each class that carries a responsibility or collaborator, once, as `{ "id", "name", "source", "responsibilities" }`, sorted by name then source. `id` is the app id, `__` and the class name (`_2`, `_3` for a second class of the same name in the app), the same alias as in the component diagram. `source` is relative to the analysed root, or `Assembly::Namespace.Type` for a referenced assembly. `source` and `responsibilities` are left out when empty. Added in `0.3` ([ADR014](../adr/ADR014-components-in-the-explorer-panel.md)). |
+| `description`, `tech`, `owner`, `repository`, `tier`, `lifecycle` | From the app's `App`; for a node known only from a collaborator, from that collaborator. |
+| `responsibilities` | Apps with an `App` only: the description of each responsibility. |
+| `components` | Only with `diagram --detail components`, and on apps with an `App` only: each class that carries a responsibility or collaborator, once, as `{ "id", "name", "source", "responsibilities" }`, sorted by name then source. `id` is the app id, `__` and the class name (`_2`, `_3` for a second class of the same name in the app), the same alias as in the component diagram. `source` is relative to the analysed root, or `Assembly::Namespace.Type` for a referenced assembly. `source` and `responsibilities` are left out when empty. Added in `0.3` ([ADR014](../adr/ADR014-components-in-the-explorer-panel.md)). |
 
-With `diagram --detail members` a component may also have, each left out when empty (added in `0.4`, [ADR017](../adr/ADR017-member-detail.md); `dependsOn` and `usedBy` replaced `uses` in `0.5`, [ADR018](../adr/ADR018-component-dependencies.md); `dependsOn` was renamed `uses` in `0.6`, [ADR022](../adr/ADR022-graph-uses-key.md)):
+With `diagram --detail members` a component may also have, each left out when empty (added in `0.4`, [ADR017](../adr/ADR017-member-detail.md); `dependsOn` and `usedBy` replaced `uses` in `0.5`, [ADR018](../adr/ADR018-component-dependencies.md); `dependsOn` was renamed `uses` in `0.6`, [ADR022](../adr/ADR022-graph-uses-key.md); the node kind `person` was renamed `user` in `0.7`, [ADR027](../adr/ADR027-app-and-user-attributes.md)):
 
 | Field | Notes |
 | --- | --- |
@@ -82,12 +82,12 @@ A collaborator that points at its own app is left out. The viewer draws one line
 The rules are those of the level 2 diagram ([ADR007](../adr/ADR007-container-diagram-and-app-kind.md),
 [ADR011](../adr/ADR011-interactive-html-explorer.md)):
 
-- An app with a `Meta` (and an `AppName`) is a node; one without has no identity and is skipped.
+- An app with an `App` (and a `Name`) is a node; one without has no identity and is skipped.
 - A system that holds such an app is an own system. A collaborator without a system takes its owner's system, or `External`
   when it is external.
-- A collaborator naming an app in an own system, with no `Meta` of its own, becomes an app node with `hasMeta` `false`.
-- A collaborator with `Kind` `Person` and an `AppName` becomes a `person` node, whatever system it names: its `id` is
-  `person_` and the name, it has no `parent`, and persons with the same name (ignoring case) are one node. One without a
-  name is skipped.
+- A collaborator naming an app in an own system, with no `App` of its own, becomes an app node with `hasMeta` `false`.
+- A user (a collaborator declared with `User`) with a `Name` becomes a `user` node: its `id` is `user_` and the name, it has
+  no `parent`, and users with the same name (ignoring case) are one node. Its description is the first one in source order
+  that is not empty, and its `appKind` and `relationship` are those of that declaration. One without a name is skipped.
 - A collaborator in another system becomes a system node. When apps disagree about the same node, the one with its own
-  `Meta` wins, then the first in order.
+  `App` wins, then the first in order.

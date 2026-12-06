@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "DataWarehouse",
+[assembly: App(
+    Name = "DataWarehouse",
     Description = "Store for analytics data",
     System = "Analytics",
     Repository = "shop/datawarehouse",

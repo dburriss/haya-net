@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "SearchApi",
+[assembly: App(
+    Name = "SearchApi",
     Description = "Product search",
     System = "Catalog",
     Repository = "shop/searchapi",
@@ -56,7 +56,7 @@ public class SearchApi(SearchIndexerClient searchIndexer)
     Protocol = "HTTPS",
     DataDescription = "Query index",
     Description = "Keeps the search index up to date",
-    AppName = "SearchIndexer",
+    Name = "SearchIndexer",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/searchindexer",

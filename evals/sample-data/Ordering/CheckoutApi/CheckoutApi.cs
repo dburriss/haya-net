@@ -1,8 +1,8 @@
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "CheckoutApi",
+[assembly: App(
+    Name = "CheckoutApi",
     Description = "Turns a basket into an order",
     System = "Ordering",
     Repository = "shop/checkoutapi",
@@ -43,7 +43,7 @@ public class CheckoutApi(OrderServiceClient orderService, CheckoutHandler checko
     Protocol = "HTTPS",
     DataDescription = "Create order",
     Description = "Owns the lifecycle of an order",
-    AppName = "OrderService",
+    Name = "OrderService",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderservice",
@@ -67,7 +67,7 @@ public class OrderServiceClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Request payment",
     Description = "Entry point for taking payments",
-    AppName = "PaymentsApi",
+    Name = "PaymentsApi",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/paymentsapi",
@@ -109,7 +109,7 @@ public class PaymentsApiClient(HttpClient http) : IPaymentPort
     Protocol = "HTTPS",
     DataDescription = "Score order",
     Description = "Scores orders for fraud risk",
-    AppName = "FraudCheck",
+    Name = "FraudCheck",
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/fraudcheck",

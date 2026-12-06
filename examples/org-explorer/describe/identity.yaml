@@ -7,15 +7,15 @@ apps:
         protocol: PostgreSQL
         dataDescription: Read users
         description: Store for customer accounts
-        appName: UserDb
+        name: UserDb
         system: Identity
         relationship: Internal
         componentName: UserDbClient
         componentSource: Identity/AuthApi/AuthApi.cs
         repository: shop/userdb
         owner: Identity team
-    meta:
-      appName: AuthApi
+    app:
+      name: AuthApi
       description: Signs customers in
       system: Identity
       repository: shop/authapi
@@ -31,8 +31,8 @@ apps:
         componentSource: Identity/AuthApi/AuthApi.cs
   -
     collaborators: []
-    meta:
-      appName: UserDb
+    app:
+      name: UserDb
       description: Store for customer accounts
       system: Identity
       repository: shop/userdb
@@ -54,15 +54,15 @@ apps:
         protocol: PostgreSQL
         dataDescription: Read profiles
         description: Store for customer accounts
-        appName: UserDb
+        name: UserDb
         system: Identity
         relationship: Internal
         componentName: UserDbClient
         componentSource: Identity/ProfileApi/ProfileApi.cs
         repository: shop/userdb
         owner: Identity team
-    meta:
-      appName: ProfileApi
+    app:
+      name: ProfileApi
       description: Customer profiles and preferences
       system: Identity
       repository: shop/profileapi
@@ -78,4 +78,4 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
     language: dotnet
 detail: apps
-version: '0.5'
+version: '0.8'

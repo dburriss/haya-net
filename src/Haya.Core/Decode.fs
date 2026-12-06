@@ -31,6 +31,11 @@ module Decode =
         | Some (JsonValue.String s) -> s
         | _ -> ""
 
+    let private flag (name: string) (value: JsonValue) =
+        match prop name value with
+        | Some (JsonValue.Boolean b) -> b
+        | _ -> false
+
     let private items (name: string) (value: JsonValue) =
         match prop name value with
         | Some (JsonValue.Array xs) -> xs |> Array.toList
@@ -60,6 +65,8 @@ module Decode =
         | "Database" -> AppKind.Database
         | "Queue" -> AppKind.Queue
         | "Person" -> AppKind.Person
+        | "Agent" -> AppKind.Agent
+        | "MobileApp" -> AppKind.MobileApp
         | _ -> AppKind.Unspecified
 
     let private language (s: string) =
@@ -71,7 +78,21 @@ module Decode =
     let private responsibility (v: JsonValue) =
         Responsibility { Description = str "description" v
                          ComponentName = str "componentName" v
-                         ComponentSource = str "componentSource" v }
+                         ComponentSource = str "componentSource" v
+                         App = "" }
+
+    /// Before 0.8 (ADR027) the name was `appName`: documents written then are still read, so teams that publish describe
+    /// files need not all move at once.
+    let private nameOf (v: JsonValue) =
+        match str "name" v with
+        | "" -> str "appName" v
+        | name -> name
+
+    /// The app block: `app` since 0.8, `meta` before.
+    let private appBlock (doc: JsonValue) =
+        match prop "app" doc with
+        | Some _ as found -> found
+        | None -> prop "meta" doc
 
     let private collaborator (v: JsonValue) =
         Collaborator { Direction = direction (str "direction" v)
@@ -79,25 +100,28 @@ module Decode =
                        Protocol = str "protocol" v
                        DataDescription = str "dataDescription" v
                        Description = str "description" v
-                       AppName = str "appName" v
+                       Name = nameOf v
                        System = str "system" v
                        Relationship = relationship (str "relationship" v)
                        ComponentName = str "componentName" v
                        ComponentSource = str "componentSource" v
                        Repository = str "repository" v
                        Owner = str "owner" v
-                       Kind = appKind (str "kind" v) }
+                       Kind = appKind (str "kind" v)
+                       // before `user` (ADR027) a person was a collaborator of kind `Person`: such documents are still read
+                       User = flag "user" v || str "kind" v = "Person"
+                       App = "" }
 
-    let private meta (v: JsonValue) =
-        Meta { AppName = str "appName" v
-               Description = str "description" v
-               System = str "system" v
-               Repository = str "repository" v
-               Owner = str "owner" v
-               Tech = str "tech" v
-               Kind = appKind (str "kind" v)
-               Lifecycle = str "lifecycle" v
-               Tier = str "tier" v }
+    let private appInfo (v: JsonValue) =
+        AppDecl { Name = nameOf v
+                  Description = str "description" v
+                  System = str "system" v
+                  Repository = str "repository" v
+                  Owner = str "owner" v
+                  Tech = str "tech" v
+                  Kind = appKind (str "kind" v)
+                  Lifecycle = str "lifecycle" v
+                  Tier = str "tier" v }
 
     let private memberKind (s: string) =
         match s with
@@ -130,13 +154,13 @@ module Decode =
 
     let private isApp (doc: JsonValue) =
         match doc with
-        | JsonValue.Record _ -> (prop "responsibilities" doc).IsSome || (prop "collaborators" doc).IsSome || (prop "meta" doc).IsSome
+        | JsonValue.Record _ -> (prop "responsibilities" doc).IsSome || (prop "collaborators" doc).IsSome || (appBlock doc).IsSome
         | _ -> false
 
     let private ofApp (doc: JsonValue) : App =
         App.ofDescriptors
-            [ match prop "meta" doc with
-              | Some m -> meta m
+            [ match appBlock doc with
+              | Some m -> appInfo m
               | None -> ()
               yield! items "responsibilities" doc |> List.map responsibility
               yield! items "collaborators" doc |> List.map collaborator ]
@@ -148,9 +172,9 @@ module Decode =
     let private ofDocument (doc: JsonValue) : Result<App list, string> =
         match prop "apps" doc with
         | Some (JsonValue.Array xs) when xs |> Array.forall isApp -> Ok (xs |> Array.toList |> List.map ofApp)
-        | Some _ -> Error "Not a haya describe document: every entry of 'apps' needs 'responsibilities', 'collaborators' or 'meta'"
+        | Some _ -> Error "Not a haya describe document: every entry of 'apps' needs 'responsibilities', 'collaborators' or 'app'"
         | None when isApp doc -> Ok [ ofApp doc ]
-        | None -> Error "Not a haya describe document: expected 'apps', 'responsibilities', 'collaborators' or 'meta'"
+        | None -> Error "Not a haya describe document: expected 'apps', 'responsibilities', 'collaborators' or 'app'"
 
     /// The apps of an already parsed describe document.
     let appsOfJson (doc: JsonValue) : Result<App list, string> = ofDocument doc
@@ -161,7 +185,7 @@ module Decode =
         let isYaml = lower.EndsWith ".yaml" || lower.EndsWith ".yml"
         try
             let doc = if isYaml then ofYaml (YamlValue.Parse text) else JsonValue.Parse text
-            ofDocument doc
+            appsOfJson doc
         with e -> Error $"Could not parse describe file {fileName}: {e.Message}"
 
     /// True when the path looks like a describe file rather than a solution or tsconfig.

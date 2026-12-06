@@ -24,8 +24,8 @@ The default output file is `./c4-system-context.mermaid` at every detail, so pas
 
 ## Make level 2 useful
 
-Level 2 draws each application inside its system, labelled with the `Technology` from its `Meta`, and shaped by its
-`Kind` (`Service`, `WebApp`, `Api`, `Worker`, `Database`, `Queue`). Set both on `Meta`; see the
+Level 2 draws each application inside its system, labelled with the `Technology` from its `App`, and shaped by its
+`Kind` (`Service`, `WebApp`, `Api`, `Worker`, `Database`, `Queue`). Set both on `App`; see the
 [attribute reference](../reference/attributes.md). Collaborator `Technology` and `Protocol` label the relationships.
 
 ## Draw the classes inside each application (level 3)
@@ -52,11 +52,14 @@ calls an unannotated service that calls an annotated gateway is drawn as control
 dependency injection registrations, reflection, message handlers and TypeScript free functions are not followed. See
 [ADR018](../adr/ADR018-component-dependencies.md).
 
-## Show the people who use a system
+## Show the users of a system
 
-Add a collaborator with `Kind = AppKind.Person` for each kind of user, `Upstream` when they use the application. Every
-level draws it as a person, outside the boundary when its `Relationship` is `External`, with a relationship to the system
-(level 1) or the application (level 2). See [People](../reference/attributes.md#people).
+Add a `[User]` for each kind of user: a person, an AI agent (`Kind = AppKind.Agent`) or a mobile app
+(`Kind = AppKind.MobileApp`). Every level draws it outside the boundary when its `Relationship` is `External`, with a relationship
+to the system (level 1) or the application (level 2), labelled with its `DataDescription`. A person is drawn as a person; an agent
+or a mobile app as a system with `[AI agent]` or `[Mobile app]` in its description, because Mermaid C4 has no shape for them.
+Put the `[User]` on the application's entry point to attach it to the application, or on a screen or controller to show where
+the interaction happens (level 3 draws the arrow from that class). See [User](../reference/attributes.md#user).
 
 ## Explore a large system interactively
 

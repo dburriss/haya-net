@@ -2,8 +2,8 @@ using Amazon.S3;
 using Haya;
 using ImageMagick;
 
-[assembly: Meta(
-    AppName = "ImageService",
+[assembly: App(
+    Name = "ImageService",
     Description = "Resizes and serves product images",
     System = "Catalog",
     Repository = "shop/imageservice",
@@ -48,7 +48,7 @@ public class ImageService(ImageStoreClient imageStore)
     Protocol = "S3",
     DataDescription = "Store images",
     Description = "Store for product images",
-    AppName = "ImageStore",
+    Name = "ImageStore",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/imagestore",

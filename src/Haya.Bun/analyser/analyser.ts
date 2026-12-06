@@ -1,6 +1,6 @@
 // Static analyser for TypeScript codebases: the counterpart of `Haya.Roslyn` (see ADR005).
 //
-// Reads `@Responsibility`, `@Collaborator` and `meta()` from the source with the TypeScript compiler API.
+// Reads `@Responsibility`, `@Collaborator`, `@User`, `@App` and `app()` (or the deprecated `meta()`) from the source with the TypeScript compiler API.
 // User code is never executed. Annotations are resolved by symbol (following import aliases) to a declaration
 // inside the `@haya/annotations` package, never by text matching.
 import ts from "typescript";
@@ -12,17 +12,21 @@ export const ANNOTATIONS_PACKAGE = "@haya/annotations";
 
 export type Direction = "Upstream" | "Downstream";
 export type Relationship = "Owned" | "Shared" | "Internal" | "External";
-export type AppKind = "Service" | "WebApp" | "Api" | "Worker" | "Database" | "Queue" | "Person";
+export type AppKind = "Service" | "WebApp" | "Api" | "Worker" | "Database" | "Queue" | "Person" | "Agent" | "MobileApp";
 
 const DIRECTIONS: readonly Direction[] = ["Upstream", "Downstream"];
 const RELATIONSHIPS: readonly Relationship[] = ["Owned", "Shared", "Internal", "External"];
-const APP_KINDS: readonly AppKind[] = ["Service", "WebApp", "Api", "Worker", "Database", "Queue", "Person"];
+const APP_KINDS: readonly AppKind[] = ["Service", "WebApp", "Api", "Worker", "Database", "Queue", "Person", "Agent", "MobileApp"];
 
 export interface ResponsibilityInfo {
   kind: "responsibility";
   description: string;
   componentName: string;
   componentSource: string;
+  /** The app named by an explicit `app` option (ADR027); "" when not given. */
+  app: string;
+  /** The package the class is in (see `projectOf`): groups descriptors while the apps are worked out, never written out. */
+  project: string;
 }
 
 export interface CollaboratorInfo {
@@ -32,20 +36,26 @@ export interface CollaboratorInfo {
   protocol: string;
   dataDescription: string;
   description: string;
-  appName: string;
+  name: string;
   system: string;
   relationship: Relationship;
   componentName: string;
   componentSource: string;
   repository: string;
   owner: string;
-  /** What the collaborator is; "Person" for a user. Unset is reported as "Unspecified". (Not `kind`: the discriminator.) */
+  /** What the collaborator is; for a user the kind of user ("Person" unless told otherwise). Unset is reported as "Unspecified". (Not `kind`: the discriminator.) */
   appKind: AppKind | "Unspecified";
+  /** True for a `@User` (ADR027): upstream, with no system; named by `name` alone. */
+  user: boolean;
+  /** The app named by an explicit `app` option (ADR027); "" when not given. */
+  app: string;
+  /** The package the class is in (see `projectOf`). */
+  project: string;
 }
 
-export interface MetaInfo {
-  kind: "meta";
-  appName: string;
+export interface AppInfo {
+  kind: "app";
+  name: string;
   description: string;
   system: string;
   repository: string;
@@ -55,9 +65,11 @@ export interface MetaInfo {
   appKind: AppKind | "Unspecified";
   lifecycle: string;
   tier: string;
+  /** The package the `@App` class or the `app()` call is in (see `projectOf`). */
+  project: string;
 }
 
-export type DescriptorInfo = ResponsibilityInfo | CollaboratorInfo | MetaInfo;
+export type DescriptorInfo = ResponsibilityInfo | CollaboratorInfo | AppInfo;
 
 export interface ParameterInfo {
   name: string;
@@ -131,22 +143,36 @@ export class AnalysisError extends Error {
 
 type OptionSpec = Record<string, { type: "string" | "Direction" | "Relationship" | "AppKind" }>;
 
-const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" } };
+const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, app: { type: "string" } };
 const COLLABORATOR_OPTIONS: OptionSpec = {
   direction: { type: "Direction" },
   technology: { type: "string" },
   protocol: { type: "string" },
   dataDescription: { type: "string" },
   description: { type: "string" },
-  appName: { type: "string" },
+  name: { type: "string" },
   system: { type: "string" },
   relationship: { type: "Relationship" },
   repository: { type: "string" },
   owner: { type: "string" },
   kind: { type: "AppKind" },
+  app: { type: "string" },
 };
-const META_OPTIONS: OptionSpec = {
-  appName: { type: "string" },
+/** `@User`: the options of a collaborator that apply to a user. A user is always upstream and has no system. */
+const USER_OPTIONS: OptionSpec = {
+  technology: { type: "string" },
+  protocol: { type: "string" },
+  dataDescription: { type: "string" },
+  description: { type: "string" },
+  name: { type: "string" },
+  relationship: { type: "Relationship" },
+  repository: { type: "string" },
+  owner: { type: "string" },
+  kind: { type: "AppKind" },
+  app: { type: "string" },
+};
+const APP_OPTIONS: OptionSpec = {
+  name: { type: "string" },
   owner: { type: "string" },
   description: { type: "string" },
   system: { type: "string" },
@@ -156,11 +182,17 @@ const META_OPTIONS: OptionSpec = {
   lifecycle: { type: "string" },
   tier: { type: "string" },
 };
+/** The deprecated `meta()`: the options of `app()`, with `appName` for `name`. */
+const META_OPTIONS: OptionSpec = { ...Object.fromEntries(Object.entries(APP_OPTIONS).filter(([k]) => k !== "name")), appName: { type: "string" } };
 
-type AnnotationName = "Responsibility" | "Collaborator" | "meta";
+/** `App` is the decorator on a class, `app` the top-level call (and `meta` its deprecated form). */
+type AnnotationName = "Responsibility" | "Collaborator" | "User" | "App" | "app" | "meta";
 const SPECS: Record<AnnotationName, OptionSpec> = {
   Responsibility: RESPONSIBILITY_OPTIONS,
   Collaborator: COLLABORATOR_OPTIONS,
+  User: USER_OPTIONS,
+  App: APP_OPTIONS,
+  app: APP_OPTIONS,
   meta: META_OPTIONS,
 };
 
@@ -200,6 +232,31 @@ const packageNameOf = (dir: string): string | undefined => {
   return name;
 };
 
+const packageDirCache = new Map<string, string | undefined>();
+
+/** The nearest folder at or above `dir` that holds `file`, or undefined. */
+const nearestDirWith = (dir: string, file: string): string | undefined => {
+  const key = `${file}\u0000${dir}`;
+  if (packageDirCache.has(key)) return packageDirCache.get(key);
+  const found = fs.existsSync(path.join(dir, file)) ? dir : path.dirname(dir) === dir ? undefined : nearestDirWith(path.dirname(dir), file);
+  packageDirCache.set(key, found);
+  return found;
+};
+
+/**
+ * The project a source file is in, as the folder of its package relative to `cwd` (`.` for the current folder): the nearest
+ * folder with a `package.json`, else the nearest with a `tsconfig.json`, else `fallback`. This is what a class's app is
+ * decided by (ADR027): the counterpart of the C# project.
+ */
+export const projectOf = (fileName: string, cwd: string, fallback: string): string => {
+  let real = fileName;
+  try { real = fs.realpathSync(fileName); } catch { /* an in-memory or missing file keeps its name */ }
+  const dir = path.dirname(real);
+  const found = nearestDirWith(dir, "package.json") ?? nearestDirWith(dir, "tsconfig.json") ?? fallback;
+  const relative = path.relative(fs.realpathSync(cwd), found).split(path.sep).join("/");
+  return relative === "" ? "." : relative;
+};
+
 const isHayaDeclaration = (decl: ts.Declaration): boolean =>
   packageNameOf(path.dirname(decl.getSourceFile().fileName)) === ANNOTATIONS_PACKAGE;
 
@@ -208,6 +265,9 @@ export const analyse = (inputPath: string, cwd: string): DescriptorInfo[] => ana
 
 /** Analyse the project and also collect each annotated class's public constructors and members (`--detail members`). */
 export const analyseWithMembers = (inputPath: string, cwd: string): Analysis => analyseProject(inputPath, cwd, true);
+
+/** The whole analysis, with members only when asked for: what the apps of the project are worked out from (ADR027). */
+export const analyseAll = (inputPath: string, cwd: string, withMembers: boolean): Analysis => analyseProject(inputPath, cwd, withMembers);
 
 /** Names the C# side leaves out as overrides of `System.Object`; their TypeScript counterparts. */
 const OBJECT_MEMBERS = new Set(["toString", "valueOf"]);
@@ -243,6 +303,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   };
   addReferences(parsed.projectReferences);
 
+  // the folder of the analysed tsconfig: the project of a file with no package.json or tsconfig.json above it
+  const rootDir = path.dirname(configPath);
   const program = ts.createProgram({ rootNames: [...rootNames], options: parsed.options });
   const checker = program.getTypeChecker();
   const problems: Problem[] = [];
@@ -266,6 +328,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   const DEFINERS: Record<string, AnnotationName> = {
     defineResponsibility: "Responsibility",
     defineCollaborator: "Collaborator",
+    defineUser: "User",
+    defineApp: "app",
     defineMeta: "meta",
   };
 
@@ -283,7 +347,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     const decls = sym?.declarations ?? [];
     if (!sym) return undefined;
     if (decls.some(isHayaDeclaration)) {
-      return sym.name === "Responsibility" || sym.name === "Collaborator" || sym.name === "meta"
+      return sym.name === "Responsibility" || sym.name === "Collaborator" || sym.name === "User" || sym.name === "App" || sym.name === "app" || sym.name === "meta"
         ? { name: sym.name, defaults: {}, custom: false }
         : undefined;
     }
@@ -322,10 +386,10 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   };
 
   /** Read the options object of an annotation call statically. Unset options are absent from the result. */
-  const readOptions = (call: ts.CallExpression, name: AnnotationName, label: string, allowMissing = false): Record<string, string> => {
+  const readOptions = (call: ts.CallExpression, name: AnnotationName, label: string, allowMissing = false, argIndex = 0): Record<string, string> => {
     const spec = SPECS[name];
     const result: Record<string, string> = {};
-    const arg = call.arguments[0];
+    const arg = call.arguments[argIndex];
     if (!arg) {
       if (!allowMissing) problemAt(call, `${label} requires an options object`);
       return result;
@@ -511,21 +575,89 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   const annotatedDecls = new Set<ts.Node>();
   const responsibilities: ResponsibilityInfo[] = [];
   const collaborators: CollaboratorInfo[] = [];
-  const metas: { node: ts.Node; info: MetaInfo }[] = [];
+  const apps: { node: ts.Node; info: AppInfo; call: boolean }[] = [];
+  const appInfoOf = (o: Record<string, string>, meta: boolean, project: string): AppInfo => ({
+    kind: "app",
+    // `meta()` spells the name `appName`
+    name: (meta ? o.appName : o.name) ?? "",
+    description: o.description ?? "",
+    system: o.system ?? "",
+    repository: o.repository ?? "",
+    owner: o.owner ?? "",
+    tech: o.technology ?? "",
+    appKind: (o.kind as AppKind | undefined) ?? "Unspecified",
+    lifecycle: o.lifecycle ?? "",
+    tier: o.tier ?? "",
+    project,
+  });
 
   const visit = (node: ts.Node, sf: ts.SourceFile): void => {
     if (ts.isClassDeclaration(node)) {
       const componentName = node.name?.text ?? "default";
       const componentSource = makeRelativePath(cwd, sf.fileName);
+      const project = projectOf(sf.fileName, cwd, rootDir);
       let annotated = false;
+      // ADR027: a user declared on the class that carries `@App` attaches to the app as a whole, so it names no class
+      const carriesApp = (ts.getDecorators(node) ?? []).some((d) => {
+        const c = ts.isCallExpression(d.expression) ? d.expression : undefined;
+        return annotationOf(c ? c.expression : d.expression)?.name === "App";
+      });
       for (const decorator of ts.getDecorators(node) ?? []) {
         const call = ts.isCallExpression(decorator.expression) ? decorator.expression : undefined;
         const annotation = annotationOf(call ? call.expression : decorator.expression);
         if (annotation === undefined) continue;
         const { name } = annotation;
         const written = call ? calleeName(call.expression)?.text ?? name : calleeName(decorator.expression)?.text ?? name;
-        if (name === "meta") {
-          problemAt(decorator, `${annotation.custom ? written : "meta"}() is a function call, not a decorator`);
+        if (name === "app" || name === "meta") {
+          problemAt(decorator, `${annotation.custom ? written : name}() is a function call, not a decorator`);
+          continue;
+        }
+        if (name === "App") {
+          // ADR027: the class is the entry point of an app. It is not a component by itself, so `annotated` stays as it is.
+          if (!call) {
+            problemAt(decorator, `@${written} must be called with an options object`);
+            continue;
+          }
+          apps.push({ node: decorator, info: appInfoOf(readOptions(call, name, `@${written}`), false, project), call: false });
+          continue;
+        }
+        if (name === "User") {
+          if (!call) {
+            problemAt(decorator, `@${written} must be called with a name`);
+            continue;
+          }
+          // `@User("Customer", { ... })`; the name may be left out of a custom annotation whose defaults give one: `@X({ ... })`
+          const first = call.arguments[0];
+          const named = first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first));
+          if (first !== undefined && !named && !ts.isObjectLiteralExpression(first)) {
+            problemAt(first, `@${written} needs the name of the user as a string literal`);
+            continue;
+          }
+          const typed = named ? { name: readString(first, "name") } : {};
+          const written_ = readOptions(call, name, `@${written}`, true, named ? 1 : 0);
+          const o = { ...annotation.defaults, ...(typed.name !== undefined ? { name: typed.name } : {}), ...written_ };
+          annotated = true;
+          // `system` and `direction` are not options of `@User`; the name is the one thing it must have
+          if ((o.name ?? "") === "") problemAt(decorator, `A user on ${carriesApp ? "an [App] class" : componentName} has no name`);
+          collaborators.push({
+            kind: "collaborator",
+            direction: "Upstream",
+            tech: o.technology ?? "",
+            protocol: o.protocol ?? "",
+            dataDescription: o.dataDescription ?? "",
+            description: o.description ?? "",
+            name: o.name ?? "",
+            system: "",
+            relationship: (o.relationship as Relationship | undefined) ?? "Internal",
+            componentName: carriesApp ? "" : componentName,
+            componentSource: carriesApp ? "" : componentSource,
+            repository: o.repository ?? "",
+            owner: o.owner ?? "",
+            appKind: (o.kind as AppKind | undefined) ?? "Person",
+            user: true,
+            app: o.app ?? "",
+            project,
+          });
           continue;
         }
         if (!call) {
@@ -535,7 +667,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         const o = { ...annotation.defaults, ...readOptions(call, name, `@${written}`, annotation.custom) };
         annotated = true;
         if (name === "Responsibility") {
-          responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource });
+          responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, app: o.app ?? "", project });
         } else {
           collaborators.push({
             kind: "collaborator",
@@ -544,7 +676,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
             protocol: o.protocol ?? "",
             dataDescription: o.dataDescription ?? "",
             description: o.description ?? "",
-            appName: o.appName ?? "",
+            name: o.name ?? "",
             system: o.system ?? "",
             relationship: (o.relationship as Relationship | undefined) ?? "Internal",
             componentName,
@@ -552,6 +684,10 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
             repository: o.repository ?? "",
             owner: o.owner ?? "",
             appKind: (o.kind as AppKind | undefined) ?? "Unspecified",
+            // a collaborator of kind Person is a user too (ADR027): it says what a collaborator may, and is not held to what `@User` may
+            user: o.kind === "Person",
+            app: o.app ?? "",
+            project,
           });
         }
       }
@@ -560,28 +696,14 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
       if (withMembers && annotated) annotatedDecls.add(node);
     } else if (withMembers && ts.isInterfaceDeclaration(node)) {
       typeDecls.push(node);
-    } else if (ts.isCallExpression(node) && annotationOf(node.expression)?.name === "meta") {
+    } else if (ts.isCallExpression(node) && (annotationOf(node.expression)?.name === "app" || annotationOf(node.expression)?.name === "meta")) {
       const annotation = annotationOf(node.expression)!;
-      const written = calleeName(node.expression)?.text ?? "meta";
+      const written = calleeName(node.expression)?.text ?? annotation.name;
       if (!(ts.isExpressionStatement(node.parent) && ts.isSourceFile(node.parent.parent))) {
         problemAt(node, `${written}() must be a top-level statement`);
       } else {
-        const o = { ...annotation.defaults, ...readOptions(node, "meta", `${written}()`, annotation.custom) };
-        metas.push({
-          node,
-          info: {
-            kind: "meta",
-            appName: o.appName ?? "",
-            description: o.description ?? "",
-            system: o.system ?? "",
-            repository: o.repository ?? "",
-            owner: o.owner ?? "",
-            tech: o.technology ?? "",
-            appKind: (o.kind as AppKind | undefined) ?? "Unspecified",
-            lifecycle: o.lifecycle ?? "",
-            tier: o.tier ?? "",
-          },
-        });
+        const o = { ...annotation.defaults, ...readOptions(node, annotation.name, `${written}()`, annotation.custom) };
+        apps.push({ node, info: appInfoOf(o, annotation.name === "meta", projectOf(node.getSourceFile().fileName, cwd, rootDir)), call: true });
       }
     }
     ts.forEachChild(node, (child) => visit(child, sf));
@@ -607,11 +729,15 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     visit(sf, sf);
   }
 
-  if (metas.length > 1) {
-    for (const m of metas.slice(1)) problemAt(m.node, "meta() can only be called once per project");
+  // the top-level `app()` is the app of its project, so it can be written once per project; `@App` on classes can be
+  // written as often as the project has apps (ADR027)
+  const called = new Set<string>();
+  for (const m of apps.filter((x) => x.call)) {
+    if (called.has(m.info.project)) problemAt(m.node, "app() can only be called once per project");
+    called.add(m.info.project);
   }
   if (problems.length > 0) throw new AnalysisError(problems);
 
   const typeGraph = withMembers ? typeGraphOf(typeDecls, annotatedDecls) : { nodes: [], edges: [] };
-  return { descriptors: [...responsibilities, ...collaborators, ...metas.map((m) => m.info)], components, typeGraph };
+  return { descriptors: [...responsibilities, ...collaborators, ...apps.map((m) => m.info)], components, typeGraph };
 };

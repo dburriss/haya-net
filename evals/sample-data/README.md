@@ -22,7 +22,7 @@ evals/sample-data/
     <App>/
       <App>.sln           this app alone. Haya treats one solution as one app
       <App>.csproj
-      <App>.cs            [assembly: Meta], the annotated classes
+      <App>.cs            [assembly: App], the annotated classes
       *.cs                domain, validation, contracts and the unannotated services
 ```
 
@@ -52,8 +52,8 @@ bun evals/sample-data/check.ts --system Ordering
 bun evals/sample-data/check.ts --tool <path>/Haya.Tool.dll
 ```
 
-It compares the apps, the meta fields (except `tech`), the responsibilities and the collaborators. It ignores `tech` in
-meta, `language`, members and constructors, and it normalises sources (the `evals/sample-data/` prefix is dropped and
+It compares the apps, the app fields (except `tech`), the responsibilities and the collaborators. It ignores `tech` in
+app, `language`, members and constructors, and it normalises sources (the `evals/sample-data/` prefix is dropped and
 `.ts` is read as `.cs`). It prints one line per system, with the differences under a failing one, and exits 1 when any
 system fails.
 
@@ -61,7 +61,7 @@ system fails.
 
 The describe files in `examples/org-explorer/describe/` describe the TypeScript twin, so 16 apps have a `tech` of Node.js,
 Next.js or React there (MobileBff, WebShop, eight Catalog apps, SmsGateway, EmailGateway, FraudModel, FraudCheck,
-PickingApp, EventCollector). The C# sample here is .NET, so those apps say `Technology = ".NET 10"` in `[Meta]`, which is
+PickingApp, EventCollector). The C# sample here is .NET, so those apps say `Technology = ".NET 10"` in `[App]`, which is
 true. `check.ts` ignores `tech` for this reason.
 
 For the evals this means: **the code is the source of truth for technology.** An agent and `haya` both read `.NET 10`
@@ -78,6 +78,6 @@ haya index $(find evals/sample-data -mindepth 3 -name '*.sln')
 
 ## Writing new sample code
 
-Follow `CONVENTIONS.md`. The short version: each app has an `[assembly: Meta]` copied from its describe file, annotated
+Follow `CONVENTIONS.md`. The short version: each app has an `[assembly: App]` copied from its describe file, annotated
 classes keep the describe file's `componentName`, a documented `via` chain is written as one class referencing the next
 (never a direct reference to the far end), and each app has 2 to 3 planted facts in its system's `FACTS.md`.

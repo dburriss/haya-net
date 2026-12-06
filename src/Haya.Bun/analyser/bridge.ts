@@ -2,6 +2,8 @@
 // Enums are ints in Fable output (see Haya.Core/Model.fs) and lists are fable-library lists.
 import {
   AppModule_ofDescriptors,
+  Partition_apps,
+  ProjectContent,
   AppModule_withComponents,
   AppModule_withLanguage,
   ComponentDetail,
@@ -10,9 +12,9 @@ import {
   type App,
   CollaboratorDescriptor,
   Descriptor_Collaborator,
-  Descriptor_Meta,
+  Descriptor_AppDecl,
   Descriptor_Responsibility,
-  MetaDescriptor,
+  AppDescriptor,
   ResponsibilityDescriptor,
   type Descriptor_$union,
 } from "../fable_output/Haya.Core/Model.ts";
@@ -40,12 +42,14 @@ const APP_KIND: Record<AppKind | "Unspecified", number> = {
   Database: 5,
   Queue: 6,
   Person: 7,
+  Agent: 8,
+  MobileApp: 9,
 };
 
 export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
   switch (d.kind) {
     case "responsibility":
-      return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource));
+      return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource, d.app));
     case "collaborator":
       return Descriptor_Collaborator(
         new CollaboratorDescriptor(
@@ -54,7 +58,7 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
           d.protocol,
           d.dataDescription,
           d.description,
-          d.appName,
+          d.name,
           d.system,
           RELATIONSHIP[d.relationship],
           d.componentName,
@@ -62,10 +66,12 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
           d.repository,
           d.owner,
           APP_KIND[d.appKind],
+          d.user,
+          d.app,
         ),
       );
-    case "meta":
-      return Descriptor_Meta(new MetaDescriptor(d.appName, d.description, d.system, d.repository, d.owner, d.tech, APP_KIND[d.appKind], d.lifecycle, d.tier));
+    case "app":
+      return Descriptor_AppDecl(new AppDescriptor(d.name, d.description, d.system, d.repository, d.owner, d.tech, APP_KIND[d.appKind], d.lifecycle, d.tier));
   }
 };
 
@@ -104,3 +110,27 @@ export const toFableApp = (ds: DescriptorInfo[], components: ComponentInfo[] = [
     withDependencies(components, typeGraph),
     AppModule_withLanguage(LANGUAGE_JAVASCRIPT, AppModule_ofDescriptors(toFableDescriptors(ds))),
   );
+
+/** What `toFableApps` found: the apps, in the order of `Haya.Core` (by name), and the problems met on the way. */
+export interface PartitionResult {
+  apps: App[];
+  /** Warnings and errors of working out which app each class belongs to (ADR027). An error stops the command. */
+  diagnostics: { isError: boolean; message: string }[];
+}
+
+/**
+ * The apps of one analysed project (ADR027): the descriptors are grouped by package and handed to `Partition.apps` in
+ * Haya.Core, the same rules the .NET tool uses for its projects. The type graph is walked over the whole analysis, so a
+ * class reaches the annotated classes behind it whichever package they are in; the partition then drops a dependency
+ * that crosses to another app.
+ */
+export const toFableApps = (analysis: Analysis): PartitionResult => {
+  const projects = [...new Set(analysis.descriptors.map((d) => d.project))].map(
+    (project) => new ProjectContent(project, toFableDescriptors(analysis.descriptors.filter((d) => d.project === project))),
+  );
+  const [partitioned, diagnostics] = Partition_apps(ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
+  return {
+    apps: Array.from(partitioned).map((p) => AppModule_withLanguage(LANGUAGE_JAVASCRIPT, p.App)),
+    diagnostics: Array.from(diagnostics).map((d) => ({ isError: d.IsError, message: d.Message })),
+  };
+};

@@ -9,7 +9,7 @@
 //                                        (<dir>/index.json, the `describe` apps that `haya find/app/...` answer from), not
 //                                        from the describe files. Proves every answer is derivable from the data Haya holds.
 //
-// Model: the 50 apps are the entries of meta (appName). A "dependency" is a collaborator with an appName that is itself one
+// Model: the 50 apps are the entries of the app block (name). A "dependency" is a collaborator with a name that is itself one
 // of the 50 apps: direction Downstream = this app depends on the other, Upstream = the other depends on this one. Persons
 // (kind Person) and external vendors (relationship External) are never apps. Collaborators that name an app which has no
 // entry of its own (TaxEngine, LegacyErp) are not apps and are ignored everywhere; no task has an answer that depends on them.
@@ -24,7 +24,9 @@ const apps = new Map<string, App>();
 const deps = new Map<string, Set<string>>(); // app -> apps it depends on
 const rdeps = new Map<string, Set<string>>(); // app -> apps that depend on it
 const consumes = new Map<string, Set<string>>(); // app -> queues it reads from (data description says consume/read)
-const persons = new Map<string, Set<string>>(); // app -> persons that use it
+const persons = new Map<string, Set<string>>(); // app -> users (people, agents, mobile apps) that use it
+// ADR027: a user has `user: true`; describe files written before that mark a person with `kind: Person`
+const isUser = (c: any): boolean => c.user === true || c.kind === "Person";
 
 {
   const docs: any[] = [];
@@ -40,22 +42,22 @@ const persons = new Map<string, Set<string>>(); // app -> persons that use it
     docs.push(...((f.endsWith(".json") ? JSON.parse(text) : (Bun as any).YAML.parse(text)).apps ?? []));
   }
   for (const a of docs) {
-    const m = a.meta;
-    apps.set(m.appName, { name: m.appName, system: m.system, owner: m.owner, kind: m.kind, tier: String(m.tier), lifecycle: m.lifecycle, tech: m.tech });
+    const m = a.app;
+    apps.set(m.name, { name: m.name, system: m.system, owner: m.owner, kind: m.kind, tier: String(m.tier), lifecycle: m.lifecycle, tech: m.tech });
   }
   // DANGLING_AS_APPS=1: also treat collaborators that have no entry of their own (TaxEngine, LegacyErp) as apps, with no owner,
   // tier, kind or lifecycle. Used only to find the tasks whose answer changes, i.e. whose prompt must say they are not apps.
   if (process.env.DANGLING_AS_APPS)
     for (const a of docs) for (const c of a.collaborators ?? [])
-      if (c.kind !== "Person" && c.appName && !apps.has(c.appName))
-        apps.set(c.appName, { name: c.appName, system: c.system ?? "", owner: "", kind: "", tier: "", lifecycle: "", tech: "" });
+      if (!isUser(c) && c.name && !apps.has(c.name))
+        apps.set(c.name, { name: c.name, system: c.system ?? "", owner: "", kind: "", tier: "", lifecycle: "", tech: "" });
   const put = (m: Map<string, Set<string>>, k: string, v: string) => { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(v); };
   for (const a of docs) {
-    const n = a.meta.appName;
+    const n = a.app.name;
     for (const c of a.collaborators ?? []) {
-      if (c.kind === "Person") { put(persons, n, c.name); continue; }
-      if (!c.appName || !apps.has(c.appName)) continue;
-      const [from, to] = c.direction === "Upstream" ? [c.appName, n] : [n, c.appName];
+      if (isUser(c)) { put(persons, n, c.name); continue; }
+      if (!c.name || !apps.has(c.name)) continue;
+      const [from, to] = c.direction === "Upstream" ? [c.name, n] : [n, c.name];
       put(deps, from, to);
       put(rdeps, to, from);
       if (apps.get(to)!.kind === "Queue" && /^(consume|read)/i.test(c.dataDescription ?? "")) put(consumes, from, to);

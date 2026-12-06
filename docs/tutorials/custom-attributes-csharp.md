@@ -9,10 +9,10 @@ repeating the same values on every class. It takes about ten minutes. You need a
 Suppose many classes call the same payments service:
 
 ```csharp
-[Collaborator(AppName = "Payments", System = "Acme", Protocol = "gRPC", DataDescription = "Charge a card")]
+[Collaborator(Name = "Payments", System = "Acme", Protocol = "gRPC", DataDescription = "Charge a card")]
 public class CheckoutHandler { }
 
-[Collaborator(AppName = "Payments", System = "Acme", Protocol = "gRPC", DataDescription = "Refund a payment")]
+[Collaborator(Name = "Payments", System = "Acme", Protocol = "gRPC", DataDescription = "Refund a payment")]
 public class RefundHandler { }
 ```
 
@@ -25,12 +25,12 @@ Add a class that derives from `CollaboratorAttribute`, and put `[CollaboratorDef
 ```csharp
 using Haya;
 
-[CollaboratorDefaults(AppName = "Payments", System = "Acme", Protocol = "gRPC")]
+[CollaboratorDefaults(Name = "Payments", System = "Acme", Protocol = "gRPC")]
 public class CallsPaymentsAttribute : CollaboratorAttribute { }
 ```
 
 `CollaboratorDefaults` accepts the same properties as `Collaborator`. There is one `*Defaults` attribute for each
-Haya attribute: `ResponsibilityDefaults`, `CollaboratorDefaults` and `MetaDefaults`.
+Haya attribute: `ResponsibilityDefaults`, `CollaboratorDefaults` and `AppDefaults`.
 
 ## 3. Use it
 
@@ -62,20 +62,20 @@ public class WebhookController { }
 
 `WebhookController` is reported with protocol `HTTPS`; everything else still comes from the defaults.
 
-## 6. Do the same for the assembly Meta
+## 6. Do the same for the assembly App
 
-Defaults work for `Meta` too, which is useful when every application in your organisation shares an owner and system:
+Defaults work for `App` too, which is useful when every application in your organisation shares an owner and system:
 
 ```csharp
-[MetaDefaults(Owner = "Acme Team", System = "Acme", Technology = ".NET 10")]
-public class AcmeMetaAttribute : MetaAttribute { }
+[AppDefaults(Owner = "Acme Team", System = "Acme", Technology = ".NET 10")]
+public class AcmeAppAttribute : AppAttribute { }
 ```
 
 ```csharp
-[assembly: AcmeMeta(AppName = "CheckoutApi", Kind = AppKind.Api)]
+[assembly: AcmeApp(Name = "CheckoutApi", Kind = AppKind.Api)]
 ```
 
-If the attribute lives in a namespace, qualify it in the assembly attribute, as in `[assembly: Acme.AcmeMeta(...)]`:
+If the attribute lives in a namespace, qualify it in the assembly attribute, as in `[assembly: Acme.AcmeApp(...)]`:
 assembly attributes are written before any `namespace` declaration.
 
 ## Share the attributes

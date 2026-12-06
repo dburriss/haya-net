@@ -19,5 +19,5 @@ module Naming =
     let mermaidId (name: string) =
         Regex.Replace(toKebabCase name, "[^a-z0-9]+", "_")
 
-    /// The identifier of a person: just their name, as a Mermaid alias, prefixed so it cannot clash with a system or app.
-    let personId (name: string) = mermaidId ("person " + name)
+    /// The identifier of a user: just its name, as a Mermaid alias, prefixed so it cannot clash with a system or app.
+    let userId (name: string) = mermaidId ("user " + name)

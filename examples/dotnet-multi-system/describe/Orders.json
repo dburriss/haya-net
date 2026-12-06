@@ -8,7 +8,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Place order",
           "description": "Customer facing web shop",
-          "appName": "Storefront",
+          "name": "Storefront",
           "system": "WebShop",
           "relationship": "Internal",
           "componentName": "OrdersController",
@@ -22,7 +22,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Request payment",
           "description": "Takes payments for orders",
-          "appName": "Payments",
+          "name": "Payments",
           "system": "Billing",
           "relationship": "Internal",
           "componentName": "PaymentsClient",
@@ -36,7 +36,7 @@
           "protocol": "MQTT",
           "dataDescription": "Ship order",
           "description": "Handles shipping of orders",
-          "appName": "Shipping Service",
+          "name": "Shipping Service",
           "system": "Logistics",
           "relationship": "Internal",
           "componentName": "ShippingPublisher",
@@ -45,8 +45,8 @@
           "owner": "Logistics Team"
         }
       ],
-      "meta": {
-        "appName": "Orders",
+      "app": {
+        "name": "Orders",
         "description": "Accepts and tracks customer orders",
         "system": "Ordering",
         "repository": "org/orders",
@@ -63,5 +63,5 @@
       ]
     }
   ],
-  "version": "0.2"
+  "version": "0.8"
 }

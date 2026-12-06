@@ -3,8 +3,8 @@ using Grpc.Net.Client;
 using Haya;
 using MongoDB.Driver;
 
-[assembly: Meta(
-    AppName = "CatalogApi",
+[assembly: App(
+    Name = "CatalogApi",
     Description = "Serves product data",
     System = "Catalog",
     Repository = "shop/catalogapi",
@@ -53,7 +53,7 @@ public class CatalogApi(CatalogDbClient catalogDb, ProductQuery products)
     Protocol = "MongoDB",
     DataDescription = "Read products",
     Description = "Store for products",
-    AppName = "CatalogDb",
+    Name = "CatalogDb",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/catalogdb",
@@ -80,7 +80,7 @@ public class CatalogDbClient(IMongoDatabase db)
     Protocol = "gRPC",
     DataDescription = "Prices",
     Description = "Works out the price of a product or basket",
-    AppName = "PricingService",
+    Name = "PricingService",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/pricingservice",
@@ -99,7 +99,7 @@ public class PricingServiceClient(GrpcChannel channel)
     Protocol = "HTTPS",
     DataDescription = "Availability",
     Description = "Reports what is in stock",
-    AppName = "StockLevels",
+    Name = "StockLevels",
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stocklevels",

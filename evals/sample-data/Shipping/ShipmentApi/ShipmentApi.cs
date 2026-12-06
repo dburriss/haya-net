@@ -3,8 +3,8 @@ using Confluent.Kafka;
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "ShipmentApi",
+[assembly: App(
+    Name = "ShipmentApi",
     Description = "Creates and tracks shipments",
     System = "Shipping",
     Repository = "shop/shipmentapi",
@@ -66,7 +66,7 @@ public class ShipmentApi(ShipmentDbClient shipmentDb, CarrierGatewayClient carri
     Protocol = "PostgreSQL",
     DataDescription = "Persist shipments",
     Description = "Store for shipments",
-    AppName = "ShipmentDb",
+    Name = "ShipmentDb",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/shipmentdb",
@@ -117,7 +117,7 @@ public class ShipmentDbClient(NpgsqlDataSource dataSource)
     Protocol = "HTTPS",
     DataDescription = "Book carrier",
     Description = "Books parcels with carriers",
-    AppName = "CarrierGateway",
+    Name = "CarrierGateway",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/carriergateway",
@@ -139,7 +139,7 @@ public class CarrierGatewayClient(HttpClient http)
     Protocol = "Kafka",
     DataDescription = "Consume orders",
     Description = "Stream of order lifecycle events",
-    AppName = "OrderEvents",
+    Name = "OrderEvents",
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",

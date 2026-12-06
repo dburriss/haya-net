@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const HAYA_ATTR = /^\s*(?:[A-Za-z_]+\s*:\s*)?(?:Haya\s*\.\s*)?(?:Meta|Responsibility|Collaborator)(?:Attribute)?\s*(?:\(|$)/s;
+const HAYA_ATTR = /^\s*(?:[A-Za-z_]+\s*:\s*)?(?:Haya\s*\.\s*)?(?:App|Meta|Responsibility|Collaborator)(?:Attribute)?\s*(?:\(|$)/s;
 const USING_HAYA = /^[ \t]*using[ \t]+Haya[ \t]*;[ \t]*\r?\n?/gm;
 
 /** If a string, char literal or comment starts at i, return the index just past it, else -1. */

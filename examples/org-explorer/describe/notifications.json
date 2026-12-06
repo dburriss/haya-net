@@ -8,7 +8,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Deliver email",
           "description": "Email delivery provider",
-          "appName": "",
+          "name": "",
           "system": "SendGrid",
           "relationship": "External",
           "componentName": "SendGridClient",
@@ -17,8 +17,8 @@
           "owner": ""
         }
       ],
-      "meta": {
-        "appName": "EmailGateway",
+      "app": {
+        "name": "EmailGateway",
         "description": "Sends email to customers",
         "system": "Notifications",
         "repository": "shop/emailgateway",
@@ -45,7 +45,7 @@
           "protocol": "HTTPS",
           "dataDescription": "Deliver sms",
           "description": "SMS delivery provider",
-          "appName": "",
+          "name": "",
           "system": "Twilio",
           "relationship": "External",
           "componentName": "TwilioClient",
@@ -54,8 +54,8 @@
           "owner": ""
         }
       ],
-      "meta": {
-        "appName": "SmsGateway",
+      "app": {
+        "name": "SmsGateway",
         "description": "Sends text messages to customers",
         "system": "Notifications",
         "repository": "shop/smsgateway",
@@ -76,5 +76,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.5"
+  "version": "0.8"
 }

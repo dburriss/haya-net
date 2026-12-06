@@ -5,24 +5,45 @@ open Haya.Core.Analysis
 
 module Diagram =
 
+    /// The Mermaid C4 shape of a user (ADR027). A person is a `Person`; Mermaid C4 has no shape for an AI agent or a mobile
+    /// app, so those are a `System` with the kind in the description. `External` users are the `_Ext` shapes.
+    let private userShape (kind: AppKind) (relationship: Relationship) =
+        let external = relationship = Relationship.External
+        match kind with
+        | AppKind.Agent | AppKind.MobileApp -> if external then "System_Ext" else "System"
+        | _ -> if external then "Person_Ext" else "Person"
+
+    /// The description of a user as it is drawn: an agent or a mobile app says what it is first.
+    let private userDescription (kind: AppKind) (description: string) =
+        let tag =
+            match kind with
+            | AppKind.Agent -> "[AI agent]"
+            | AppKind.MobileApp -> "[Mobile app]"
+            | _ -> ""
+        if tag = "" then description
+        elif description = "" then tag
+        else tag + " " + description
+
+    /// The users of the apps, one each (declarations of one name are one user, ADR027).
+    let private usersOf (collaborators: CollaboratorDescriptor list) =
+        Users.declarations collaborators |> List.map (fun (_, declared) -> Users.merge declared)
+
     /// C4 system context for all the apps. Apps are grouped by system; collaborators in another system
     /// become relationships (to a known system, or to an external/internal system declared from the collaborator).
     let sprintMermaidC4L1 (apps: App list) =
         let apps = apps |> List.map App.withDefaultSystems
-        let metas = apps |> List.map App.meta
+        let metas = apps |> List.map App.info
         let ownSystems = metas |> List.map (_.System) |> List.distinct
-        let isOther (x: CollaboratorDescriptor) = x.Kind <> AppKind.Person && x.System <> "" && not (List.contains x.System ownSystems)
+        let isOther (x: CollaboratorDescriptor) = not x.User && x.System <> "" && not (List.contains x.System ownSystems)
         let collaborators = apps |> List.collect (_.Collaborators)
-        // a person is known by name alone; one without a name cannot be drawn
-        let persons = collaborators
-                      |> List.filter (fun x -> x.Kind = AppKind.Person && x.AppName <> "")
-                      |> List.distinctBy (fun x -> String.toLower x.AppName)
-        let externalPersons = persons
+        // a user is known by name alone; one without a name cannot be drawn
+        let users = usersOf collaborators
+        let externalPersons = users
                               |> List.filter (fun x -> x.Relationship = Relationship.External)
-                              |> List.map (fun x -> $"Person_Ext({Naming.personId x.AppName}, {x.AppName}, \"{x.Description}\")")
-        let internalPersons = persons
+                              |> List.map (fun x -> $"{userShape x.Kind x.Relationship}({Naming.userId x.Name}, {x.Name}, \"{userDescription x.Kind x.Description}\")")
+        let internalPersons = users
                               |> List.filter (fun x -> x.Relationship <> Relationship.External)
-                              |> List.map (fun x -> $"  Person({Naming.personId x.AppName}, {x.AppName}, \"{x.Description}\")")
+                              |> List.map (fun x -> $"  {userShape x.Kind x.Relationship}({Naming.userId x.Name}, {x.Name}, \"{userDescription x.Kind x.Description}\")")
 
         let externalSystems = collaborators
                               |> List.filter (fun x -> x.Relationship = Relationship.External && isOther x)
@@ -43,19 +64,19 @@ module Diagram =
                               $"  System({String.toLower system}, {system}, \"{description}\")")
         let relationships = apps
                             |> List.collect (fun app ->
-                                let meta = App.meta app
+                                let meta = App.info app
                                 let toSystems =
                                     app.Collaborators
-                                    |> List.filter (fun x -> x.Kind <> AppKind.Person && x.System <> meta.System && x.System <> "")
+                                    |> List.filter (fun x -> not x.User && x.System <> meta.System && x.System <> "")
                                     |> List.map (fun x ->
                                         if x.Direction = Direction.Upstream then
                                             $"Rel({String.toLower x.System}, {String.toLower meta.System}, \"{x.DataDescription}\")"
                                         else $"Rel({String.toLower meta.System}, {String.toLower x.System}, \"{x.DataDescription}\")")
                                 let toPersons =
                                     app.Collaborators
-                                    |> List.filter (fun x -> x.Kind = AppKind.Person && x.AppName <> "" && meta.System <> "")
+                                    |> List.filter (fun x -> x.User && x.Name <> "" && meta.System <> "")
                                     |> List.map (fun x ->
-                                        let person = Naming.personId x.AppName
+                                        let person = Naming.userId x.Name
                                         if x.Direction = Direction.Upstream then
                                             $"Rel({person}, {String.toLower meta.System}, \"{x.DataDescription}\")"
                                         else $"Rel({String.toLower meta.System}, {person}, \"{x.DataDescription}\")")
@@ -93,30 +114,27 @@ module Diagram =
     let sprintMermaidC4L2 (apps: App list) =
         let apps = apps |> List.map App.withDefaultSystems
         // apps without a meta (or app name) have no identity, so they cannot be a container
-        let ownApps = apps |> List.choose (fun a -> a.Meta |> Option.filter (fun m -> m.AppName <> "") |> Option.map (fun m -> m, a))
+        let ownApps = apps |> List.choose (fun a -> a.Info |> Option.filter (fun m -> m.Name <> "") |> Option.map (fun m -> m, a))
         let ownSystems = ownApps |> List.map (fun (m, _) -> m.System) |> List.distinct
         let containerId (system: string) (appName: string) = Naming.mermaidId (Naming.createName system appName)
         let sameKey (system: string) (appName: string) = String.toLower system + "/" + String.toLower appName
-        let ownKeys = ownApps |> List.map (fun (m, _) -> sameKey m.System m.AppName)
+        let ownKeys = ownApps |> List.map (fun (m, _) -> sameKey m.System m.Name)
 
         // collaborators in one of our systems (or without any system) that name an app
         let isOwnSystem (c: CollaboratorDescriptor) =
-            c.Kind <> AppKind.Person && c.AppName <> "" && (c.System = "" || List.contains c.System ownSystems)
+            not c.User && c.Name <> "" && (c.System = "" || List.contains c.System ownSystems)
         let collaborators = ownApps |> List.collect (fun (_, a) -> a.Collaborators)
         let declaredHere =
             collaborators
             |> List.filter isOwnSystem
-            |> List.filter (fun c -> not (List.contains (sameKey c.System c.AppName) ownKeys))
-            |> List.distinctBy (fun c -> sameKey c.System c.AppName)
+            |> List.filter (fun c -> not (List.contains (sameKey c.System c.Name) ownKeys))
+            |> List.distinctBy (fun c -> sameKey c.System c.Name)
         let otherSystems =
             collaborators
-            |> List.filter (fun c -> c.Kind <> AppKind.Person && c.System <> "" && not (List.contains c.System ownSystems))
+            |> List.filter (fun c -> not c.User && c.System <> "" && not (List.contains c.System ownSystems))
             |> List.distinctBy (_.System)
-        // a person is known by name alone, whatever system the collaborator names; one without a name cannot be drawn
-        let persons =
-            collaborators
-            |> List.filter (fun c -> c.Kind = AppKind.Person && c.AppName <> "")
-            |> List.distinctBy (fun c -> String.toLower c.AppName)
+        // a user is known by name alone; one without a name cannot be drawn
+        let users = usersOf collaborators
 
         let element (kind: AppKind) (system: string) (name: string) (tech: string) (description: string) =
             let shape =
@@ -127,8 +145,8 @@ module Diagram =
             $"{shape}({containerId system name}, \"{name}\", \"{tech}\", \"{description}\")"
 
         let containersOf (system: string) =
-            let own = ownApps |> List.filter (fun (m, _) -> m.System = system) |> List.map (fun (m, _) -> element m.Kind m.System m.AppName m.Tech m.Description)
-            let declared = declaredHere |> List.filter (fun c -> c.System = system) |> List.map (fun c -> element AppKind.Unspecified c.System c.AppName c.Tech c.Description)
+            let own = ownApps |> List.filter (fun (m, _) -> m.System = system) |> List.map (fun (m, _) -> element m.Kind m.System m.Name m.Tech m.Description)
+            let declared = declaredHere |> List.filter (fun c -> c.System = system) |> List.map (fun c -> element AppKind.Unspecified c.System c.Name c.Tech c.Description)
             own @ declared
         // a collaborator without a system in an app that has one is already defaulted, so "" means we have no systems at all
         let systemsToDraw = (ownSystems @ (declaredHere |> List.map (_.System))) |> List.distinct
@@ -146,21 +164,20 @@ module Diagram =
                 $"{shape}({Naming.mermaidId c.System}, \"{c.System}\", \"{c.Description}\")")
 
         let personElements =
-            persons
+            users
             |> List.map (fun c ->
-                let shape = if c.Relationship = Relationship.External then "Person_Ext" else "Person"
-                $"{shape}({Naming.personId c.AppName}, \"{c.AppName}\", \"{c.Description}\")")
+                $"{userShape c.Kind c.Relationship}({Naming.userId c.Name}, \"{c.Name}\", \"{userDescription c.Kind c.Description}\")")
 
         // the id a collaborator is drawn as, if it is drawn at all
         let targetOf (c: CollaboratorDescriptor) =
-            if c.Kind = AppKind.Person then (if c.AppName <> "" then Some (Naming.personId c.AppName) else None)
-            elif isOwnSystem c then Some (containerId c.System c.AppName)
+            if c.User then (if c.Name <> "" then Some (Naming.userId c.Name) else None)
+            elif isOwnSystem c then Some (containerId c.System c.Name)
             elif c.System <> "" then Some (Naming.mermaidId c.System)
             else None
         let relationships =
             ownApps
             |> List.collect (fun (m, a) ->
-                let self = containerId m.System m.AppName
+                let self = containerId m.System m.Name
                 a.Collaborators
                 |> List.choose (fun c ->
                     targetOf c
@@ -276,10 +293,9 @@ module Diagram =
                 $"{shape}({n.Id}, \"{n.Name}\", \"{n.Description}\")")
         let persons =
             g.Nodes
-            |> List.filter (fun n -> n.Kind = Graph.NodeKind.Person)
+            |> List.filter (fun n -> n.Kind = Graph.NodeKind.User)
             |> List.map (fun n ->
-                let shape = if n.Relationship = Relationship.External then "Person_Ext" else "Person"
-                $"{shape}({n.Id}, \"{n.Name}\", \"{n.Description}\")")
+                $"{userShape n.AppKind n.Relationship}({n.Id}, \"{n.Name}\", \"{userDescription n.AppKind n.Description}\")")
 
         // one app: its name; several: their systems, as in the container diagram
         let title =

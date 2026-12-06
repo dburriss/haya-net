@@ -9,10 +9,10 @@ Haya (see [Getting started with TypeScript](getting-started-typescript.md)).
 Suppose many classes call the same payments service:
 
 ```ts
-@Collaborator({ appName: "Payments", system: "Acme", protocol: "gRPC", dataDescription: "Charge a card" })
+@Collaborator({ name: "Payments", system: "Acme", protocol: "gRPC", dataDescription: "Charge a card" })
 export class CheckoutHandler {}
 
-@Collaborator({ appName: "Payments", system: "Acme", protocol: "gRPC", dataDescription: "Refund a payment" })
+@Collaborator({ name: "Payments", system: "Acme", protocol: "gRPC", dataDescription: "Refund a payment" })
 export class RefundHandler {}
 ```
 
@@ -26,12 +26,12 @@ the options to bake in. Put it in any file, for example `src/annotations.ts`:
 ```ts
 import { defineCollaborator } from "@haya/annotations";
 
-export const CallsPayments = defineCollaborator({ appName: "Payments", system: "Acme", protocol: "gRPC" });
+export const CallsPayments = defineCollaborator({ name: "Payments", system: "Acme", protocol: "gRPC" });
 ```
 
 It has to be a `const` initialised directly with the `define...` call, and the options have to be static (the same
 rules as for the annotations themselves), because Haya reads it from the source without running your code.
-There is one function for each annotation: `defineResponsibility`, `defineCollaborator` and `defineMeta`.
+There is one function for each annotation: `defineResponsibility`, `defineCollaborator` and `defineApp`.
 
 ## 3. Use it
 
@@ -45,7 +45,7 @@ export class CheckoutHandler {}
 export class RefundHandler {}
 ```
 
-Because `appName` is already a default, it is no longer required: your editor only asks for what is missing.
+Because `name` is already a default, it is no longer required: your editor only asks for what is missing.
 When the defaults cover everything required you can even write `@CallsPayments()`.
 
 ## 4. Generate the document
@@ -66,23 +66,23 @@ An option written where you use the annotation wins over the default:
 export class WebhookController {}
 ```
 
-## 6. Do the same for meta
+## 6. Do the same for the app
 
-`defineMeta` is useful when every application in your organisation shares an owner and system:
+`defineApp` is useful when every application in your organisation shares an owner and system:
 
 ```ts
-export const acmeMeta = defineMeta({ owner: "Acme Team", system: "Acme", technology: "Bun / TypeScript" });
+export const acmeApp = defineApp({ owner: "Acme Team", system: "Acme", technology: "Bun / TypeScript" });
 ```
 
 ```ts
 import { AppKind } from "@haya/annotations";
-import { acmeMeta } from "./annotations";
+import { acmeApp } from "./annotations";
 
-acmeMeta({ appName: "CheckoutApi", kind: AppKind.Api });
+acmeApp({ name: "CheckoutApi", kind: AppKind.Api });
 ```
 
-Call it once, at the top level, in place of `meta()`. A project can only have one meta, so a custom meta and a plain
-`meta()` call together are an error.
+Call it once, at the top level, in place of `app()`. The top-level call is the app of its package, which can have only one, so a
+custom app and a plain `app()` call together are an error. (The `@App` decorator cannot be wrapped with `defineApp` yet.)
 
 ## Share the annotations
 

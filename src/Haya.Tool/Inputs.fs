@@ -17,10 +17,10 @@ module Inputs =
         { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false }
 
     /// The merged apps, and the type graph of each analysed solution as (app name, nodes, edges). The app name is the one
-    /// in the app's Meta, or "" when it has none. A describe file has no type graph.
+    /// in the app's `App`, or "" when it has none. A describe file has no type graph.
     type Loaded = { Apps: App list; TypeGraphs: (string * TypeNode list * TypeEdge list) list }
 
-    /// The apps of one input: a haya describe file (json/yaml) or an analysed solution (one app).
+    /// The apps of one input: a haya describe file (json/yaml) or an analysed solution (one app, or several: ADR027).
     let private loadOne (options: AnalysisOptions) (currentDirectory: string) (path: string) : Task<Result<App list * (string * TypeNode list * TypeEdge list) list, string>> = task {
         if not (IO.fileExists path) then return Error $"Input not found: {path}"
         elif Decode.isDescribeFile path then
@@ -35,12 +35,27 @@ module Inputs =
                 match analysis.Dependencies with
                 | Some d -> printfn "Dependencies: %d types, %d edges in %d ms" d.Types d.Edges d.Milliseconds
                 | None -> ()
-            let app = App.ofDescriptors analysis.Descriptors |> App.withLanguage Language.DotNet |> App.withComponents analysis.Components
+            // ADR027: one analysis can hold several apps. Which app a class belongs to is worked out in Haya.Core.
+            let partitioned, partitionDiagnostics = Partition.apps analysis.Projects analysis.Components
+            let diagnostics = analysis.Diagnostics @ partitionDiagnostics
+            for d in diagnostics do
+                eprintfn "%s: %s" (if d.IsError then "Error" else "Warning") d.Message
+            if diagnostics |> List.exists (_.IsError) then
+                return Error (diagnostics |> List.filter (_.IsError) |> List.map (_.Message) |> String.concat "\n")
+            else
+            let apps = partitioned |> List.map (fun p -> p.App |> App.withLanguage Language.DotNet)
+            // the type graph of the solution, shared out by project: a node is in the app of its project (the key starts
+            // with the assembly name), so the types of a project that declares no app go with the app they joined
             let graphs =
                 match analysis.TypeGraph with
-                | Some (nodes, edges) -> [ (match app.Meta with Some m -> m.AppName | None -> ""), nodes, edges ]
+                | Some (nodes, edges) ->
+                    [ for p in partitioned do
+                        let name = match p.App.Info with Some m -> m.Name | None -> ""
+                        let mine = nodes |> List.filter (fun n -> p.Projects |> List.exists (fun project -> n.Key.StartsWith (project + "::")))
+                        let keys = mine |> List.map (_.Key) |> Set.ofList
+                        yield name, mine, edges |> List.filter (fun e -> keys.Contains e.From) ]
                 | None -> []
-            return Ok ([ app ], graphs)
+            return Ok (apps, graphs)
     }
 
     /// Loads every input and merges them into one system (warnings about conflicts go to stderr).

@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "OrderEvents",
+[assembly: App(
+    Name = "OrderEvents",
     Description = "Stream of order lifecycle events",
     System = "Ordering",
     Repository = "shop/orderevents",

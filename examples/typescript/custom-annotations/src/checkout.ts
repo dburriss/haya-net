@@ -1,8 +1,8 @@
 import { AppKind, Collaborator, Direction, Relationship, Responsibility } from "@haya/annotations";
-import { CallsPayments, acmeMeta } from "./annotations.ts";
+import { CallsPayments, acmeApp } from "./annotations.ts";
 
-acmeMeta({
-  appName: "CheckoutApi",
+acmeApp({
+  name: "CheckoutApi",
   description: "Handles checkout for a shopping cart",
   kind: AppKind.Api,
 });
@@ -10,7 +10,7 @@ acmeMeta({
 @Responsibility({ description: "Takes payment for an order" })
 export class PayForOrder {}
 
-// owner, system, technology and appName come from CallsPayments; only what differs is written here.
+// owner, system, technology and name come from CallsPayments; only what differs is written here.
 @CallsPayments({ dataDescription: "Charge a card" })
 export class CardCharger {}
 
@@ -20,7 +20,7 @@ export class PaymentWebhook {}
 
 // Plain annotations still work next to custom ones.
 @Collaborator({
-  appName: "Shipping Service",
+  name: "Shipping Service",
   system: "Shipping",
   relationship: Relationship.External,
   description: "Handles shipping of orders",

@@ -8,9 +8,12 @@ open Microsoft.CodeAnalysis
 open Haya
 open Haya.Core.Analysis
 
+// `MetaAttribute` is deprecated (ADR027) but still read as an `App` declared on the assembly.
+#nowarn "44"
+
 /// Builds Haya descriptors from the Haya attributes found in a C# solution with Roslyn.
 module Descriptors =
-    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<MetaAttribute>.FullName]
+    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName]
     let makeRelativePath (baseDir: string) (targetPath: string) =
         let baseUri = Uri(baseDir.TrimEnd('/') + "/")
         let targetUri = Uri(targetPath)
@@ -39,83 +42,108 @@ module Descriptors =
                     Description = description
                     ComponentName = symbol.Name
                     ComponentSource = componentSource rootPath symbol
+                    App = map |> Map.tryFind "App" |> Option.defaultValue ""
                 }
             ) |> Some
         else
             None
     let private parseEnum<'a> (value: string) = Enum.Parse(typeof<'a>, value) :?> 'a
     
-    let (|IsCollaborator|_|) (rootPath: string) (symbol: ISymbol) =
+    /// A `[User]`, or an attribute derived from it, is a collaborator that is a user (ADR027): upstream, a person unless told
+    /// otherwise, and named by its constructor argument or `Name`. On a class that carries `[App]` it attaches to the app
+    /// as a whole, so it names no class (and the class is not a component for it). A plain `[Collaborator]` of kind
+    /// `Person` is a user too, and says what it likes: it is as a collaborator was before `User` existed.
+    /// Each collaborator attribute on the symbol as a descriptor, with whether it was written with `User` (or one derived from it).
+    let private readCollaborators (rootPath: string) (symbol: ISymbol) : (bool * CollaboratorDescriptor) list =
         let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<CollaboratorAttribute>.FullName]
+        let carriesApp =
+            not (symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName] |> List.isEmpty)
         if attrs |> List.isEmpty |> not then
             attrs |> List.map (fun attr ->
-                let map = namedArguments typeof<CollaboratorDefaultsAttribute>.FullName attr
-                let direction = map |> Map.tryFind "Direction" |> Option.map parseEnum<Direction> |> Option.defaultValue Direction.Downstream
+                let isUser = Roslyn.isAttributeOf typeof<UserAttribute>.FullName attr
+                let map =
+                    if isUser then namedArguments typeof<UserDefaultsAttribute>.FullName attr
+                    else namedArguments typeof<CollaboratorDefaultsAttribute>.FullName attr
+                let direction =
+                    map |> Map.tryFind "Direction" |> Option.map parseEnum<Direction>
+                    |> Option.defaultValue (if isUser then Direction.Upstream else Direction.Downstream)
                 let tech = map |> Map.tryFind "Technology" |> Option.defaultValue "" 
                 let protocol = map |> Map.tryFind "Protocol" |> Option.defaultValue "" 
                 let dataDescription = map |> Map.tryFind "DataDescription" |> Option.defaultValue ""
                 let description = map |> Map.tryFind "Description" |> Option.defaultValue ""
-                let appName = map |> Map.tryFind "AppName" |> Option.defaultValue ""
+                let ctorName =
+                    if isUser && attr.ConstructorArguments.Length > 0 then (match attr.ConstructorArguments.[0].Value with :? string as n -> n | _ -> "")
+                    else ""
+                let name = if ctorName <> "" then ctorName else map |> Map.tryFind "Name" |> Option.defaultValue ""
                 let system = map |> Map.tryFind "System" |> Option.defaultValue ""
                 let relationship = map |> Map.tryFind "Relationship" |> Option.map parseEnum<Relationship>|> Option.defaultValue Relationship.Internal
                 let repository = map |> Map.tryFind "Repository" |> Option.defaultValue ""
                 let owner = map |> Map.tryFind "Owner" |> Option.defaultValue ""
-                let kind = map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind> |> Option.defaultValue AppKind.Unspecified
-                Collaborator {
+                let kind =
+                    map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind>
+                    |> Option.defaultValue (if isUser then AppKind.Person else AppKind.Unspecified)
+                let onApp = isUser && carriesApp
+                isUser, {
                     Direction = direction
                     Tech = tech
                     Protocol = protocol 
                     DataDescription = dataDescription
                     Description = description
-                    AppName = appName
+                    Name = name
                     System = system
                     Relationship = relationship
-                    ComponentName = symbol.Name
-                    ComponentSource = componentSource rootPath symbol
+                    ComponentName = if onApp then "" else symbol.Name
+                    ComponentSource = if onApp then "" else componentSource rootPath symbol
                     Repository = repository
                     Owner = owner
                     Kind = kind
+                    User = isUser || kind = AppKind.Person
+                    App = map |> Map.tryFind "App" |> Option.defaultValue ""
                 }
-            ) |> Some
-        else
-            None
+            )
+        else []
     
-    let (|IsMeta|_|) (symbol: ISymbol) =
-        if symbol.Kind = SymbolKind.Assembly then
-            let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<MetaAttribute>.FullName]
-            // printfn "Meta Attrs %A" attrs
-            if attrs |> List.isEmpty |> not then
-                attrs |> List.map (fun attr ->
-                    let map = namedArguments typeof<MetaDefaultsAttribute>.FullName attr
-                    let appName = map |> Map.tryFind "AppName" |> Option.defaultValue ""
-                    let description = map |> Map.tryFind "Description" |> Option.defaultValue ""
-                    let owner = map |> Map.tryFind "Owner" |> Option.defaultValue ""
-                    let system = map |> Map.tryFind "System" |> Option.defaultValue ""
-                    let repository = map |> Map.tryFind "Repository" |> Option.defaultValue ""
-                    let tech = map |> Map.tryFind "Technology" |> Option.defaultValue ""
-                    let kind = map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind> |> Option.defaultValue AppKind.Unspecified
-                    let lifecycle = map |> Map.tryFind "Lifecycle" |> Option.defaultValue ""
-                    let tier = map |> Map.tryFind "Tier" |> Option.defaultValue ""
-                    Meta {
-                        AppName = appName
-                        Description = description
-                        System = system
-                        Repository = repository
-                        Owner = owner
-                        Tech = tech
-                        Kind = kind
-                        Lifecycle = lifecycle
-                        Tier = tier
+    let (|IsCollaborator|_|) (rootPath: string) (symbol: ISymbol) =
+        match readCollaborators rootPath symbol with
+        | [] -> None
+        | xs -> xs |> List.map (snd >> Collaborator) |> Some
+
+    /// What is wrong with the declarations made with `User` on the symbol (ADR027). A plain `Collaborator` of kind `Person`
+    /// is not checked: it may say what a collaborator may.
+    let userProblems (rootPath: string) (symbol: ISymbol) : Diagnostic list =
+        readCollaborators rootPath symbol |> List.filter fst |> List.collect (snd >> UserDeclaration.problems)
+
+    /// An `[App]` or the deprecated `[Meta]` (and attributes derived from them) on an assembly or on a class (ADR027).
+    /// `Meta` spells the name `AppName`; both give the same `AppDecl`.
+    let (|IsApp|_|) (symbol: ISymbol) =
+        if symbol.Kind = SymbolKind.Assembly || symbol.Kind = SymbolKind.NamedType then
+            let attributes = symbol.GetAttributes()
+            let fromApp = attributes |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName] |> List.map (fun attr -> "Name", namedArguments typeof<AppDefaultsAttribute>.FullName attr)
+            let fromMeta = attributes |> Roslyn.filterAttributes [typeof<MetaAttribute>.FullName] |> List.map (fun attr -> "AppName", namedArguments typeof<MetaDefaultsAttribute>.FullName attr)
+            match fromApp @ fromMeta with
+            | [] -> None // no attributes
+            | declared ->
+                declared |> List.map (fun (nameKey, map) ->
+                    let get key = map |> Map.tryFind key |> Option.defaultValue ""
+                    AppDecl {
+                        Name = get nameKey
+                        Description = get "Description"
+                        System = get "System"
+                        Repository = get "Repository"
+                        Owner = get "Owner"
+                        Tech = get "Technology"
+                        Kind = map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind> |> Option.defaultValue AppKind.Unspecified
+                        Lifecycle = get "Lifecycle"
+                        Tier = get "Tier"
                     }
                 ) |> Some
-            else None // no attributes
-        else None // not an assembly
-    
+        else None // neither an assembly nor a class
+
     let mapDescriptors (rootPath: string) (symbol: ISymbol) =
         // A symbol may carry several Haya attributes (e.g. Responsibility and Collaborator): collect all of them.
         [ match symbol with IsResponsibility rootPath xs -> yield! xs | _ -> ()
           match symbol with IsCollaborator rootPath xs -> yield! xs | _ -> ()
-          match symbol with IsMeta xs -> yield! xs | _ -> () ]
+          match symbol with IsApp xs -> yield! xs | _ -> () ]
     
     /// Descriptors of an analysed solution, and the compiled-reference types they were partly built from
     /// (assembly name, type name), so a caller can report them.
@@ -123,8 +151,13 @@ module Descriptors =
     /// `Dependencies`: with members, the size of the type graph and the time spent building and walking it (ADR018).
     type Analysis =
         { Descriptors: Descriptor list
+          /// The same descriptors by project (the assembly name), in the order they were found: what `Partition.apps` works
+          /// the apps out from (ADR027). Types from compiled references are a project of their own, named by their assembly.
+          Projects: ProjectContent list
           Components: ComponentDetail list
           Referenced: (string * string) list
+          /// What is wrong with the declarations made with `User` (ADR027), for the caller to report.
+          Diagnostics: Diagnostic list
           Dependencies: {| Types: int; Edges: int; Milliseconds: int64 |} option
           /// The type graph (every class and interface declared in the source), when it was built: at `Members` or `TypeGraph`.
           TypeGraph: (TypeNode list * TypeEdge list) option }
@@ -133,7 +166,7 @@ module Descriptors =
     /// dependencies (and so the type graph). `TypeGraph`: the type graph on its own, without the component details.
     type AnalysisDepth = { Members: bool; TypeGraph: bool }
 
-    /// The class carries a `[Responsibility]` or `[Collaborator]` (an assembly's `[Meta]` is not a class).
+    /// The class carries a `[Responsibility]` or `[Collaborator]` (an assembly's `[App]` is not a class).
     let private isAnnotatedClass (symbol: ISymbol) =
         match symbol with
         | :? INamedTypeSymbol as t ->
@@ -160,13 +193,25 @@ module Descriptors =
             let! classes = attributeNames |> sequentially (fun n -> Roslyn.findClassesWithAttribute n solution)
             let! meta = attributeNames |> sequentially (fun n -> Roslyn.findAllAssembliesWithAttribute n solution)
             let! referenced = attributeNames |> sequentially (fun n -> Roslyn.findReferencedTypesWithAttribute n references solution)
+            // the project a symbol is in: the assembly name (an assembly symbol is its own)
+            let projectOf (s: ISymbol) =
+                match s with
+                | :? IAssemblySymbol as a -> a.Name
+                | _ -> s.ContainingAssembly.Name
             let toDescriptors (symbols: ISymbol list seq) =
                 // the same symbol is found once per attribute name searched: map each only once
-                symbols |> Seq.concat |> Seq.distinctBy (fun s -> s.ToDisplayString(), s.Kind) |> Seq.toList |> List.collect (mapDescriptors rootPath)
+                symbols |> Seq.concat |> Seq.distinctBy (fun s -> s.ToDisplayString(), s.Kind) |> Seq.toList
+                |> List.collect (fun s -> mapDescriptors rootPath s |> List.map (fun d -> projectOf s, d))
             let referencedTypes =
                 referenced |> Seq.concat |> Seq.distinctBy (fun (a, t) -> a.Name, t.ToDisplayString()) |> Seq.toList
-            // Only the types: an assembly-level Meta of a package describes another app, so it is never read.
-            let fromReferences = referencedTypes |> List.collect (fun (_, t) -> mapDescriptors rootPath t)
+            // Only the responsibilities and collaborators of the types: an `App` of a package (on its assembly or a class)
+            // describes another app, so it is never read.
+            let fromReferences =
+                referencedTypes
+                |> List.collect (fun (a, t) ->
+                    mapDescriptors rootPath t
+                    |> List.filter (function AppDecl _ -> false | _ -> true)
+                    |> List.map (fun d -> a.Name, d))
             let components =
                 if not depth.Members then [] else
                 (classes |> Seq.concat |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
@@ -185,9 +230,21 @@ module Descriptors =
                     else
                         return components, None, Some (nodes, edges)
                 }
-            return { Descriptors = toDescriptors classes @ fromReferences @ toDescriptors meta
+            let found = toDescriptors classes @ fromReferences @ toDescriptors meta
+            let userDiagnostics =
+                (Seq.concat classes |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
+                |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
+                |> List.collect (userProblems rootPath)
+            let projects =
+                found
+                |> List.map fst
+                |> List.distinct
+                |> List.map (fun project -> { Project = project; Descriptors = found |> List.filter (fun (p, _) -> p = project) |> List.map snd })
+            return { Descriptors = found |> List.map snd
+                     Projects = projects
                      Components = components
                      Referenced = referencedTypes |> List.map (fun (a, t) -> a.Name, t.ToDisplayString())
+                     Diagnostics = userDiagnostics
                      Dependencies = stats
                      TypeGraph = graph }
         }

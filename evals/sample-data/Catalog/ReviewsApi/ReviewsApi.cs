@@ -1,8 +1,8 @@
 using Haya;
 using MongoDB.Driver;
 
-[assembly: Meta(
-    AppName = "ReviewsApi",
+[assembly: App(
+    Name = "ReviewsApi",
     Description = "Customer product reviews",
     System = "Catalog",
     Repository = "shop/reviewsapi",
@@ -61,7 +61,7 @@ public class ReviewsApi(ReviewsDbClient reviewsDb)
     Protocol = "MongoDB",
     DataDescription = "Persist reviews",
     Description = "Store for reviews",
-    AppName = "ReviewsDb",
+    Name = "ReviewsDb",
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/reviewsdb",

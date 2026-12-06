@@ -3,7 +3,7 @@
 //
 // No dependencies, no Haya code: it reads the files under evals/sample-data (regex over the C# and JSON text) and
 // recomputes each task's answer from them, including the architecture step (owner, kind, lifecycle, tier, who calls whom),
-// read from the [assembly: Meta] and [Collaborator] attributes as text.
+// read from the [assembly: App] and [Collaborator] attributes as text.
 //
 //   bun evals/code-check.ts --validate        every expect is true in the code; the architecture is untouched; exit 1 otherwise
 //   bun evals/code-check.ts --validate --arch also run evals/sample-data/check.ts (describe vs examples/org-explorer; needs a built Haya.Tool)
@@ -47,10 +47,10 @@ function meta(app: string): Meta {
   const hit = metaCache.get(app);
   if (hit) return hit;
   const text = read(appFile(app));
-  const block = /\[assembly:\s*Meta\(([\s\S]*?)\)\]/.exec(text)?.[1] ?? "";
+  const block = /\[assembly:\s*App\(([\s\S]*?)\)\]/.exec(text)?.[1] ?? "";
   const str = (k: string) => new RegExp(`${k}\\s*=\\s*"([^"]*)"`).exec(block)?.[1] ?? "";
   const kind = /Kind\s*=\s*AppKind\.(\w+)/.exec(block)?.[1] ?? "";
-  const collaborators = [...text.matchAll(/\[Collaborator\(([\s\S]*?)\)\]/g)].map((m) => /AppName\s*=\s*"([^"]*)"/.exec(m[1])?.[1] ?? "");
+  const collaborators = [...text.matchAll(/\[Collaborator\(([\s\S]*?)\)\]/g)].map((m) => /Name\s*=\s*"([^"]*)"/.exec(m[1])?.[1] ?? "");
   const m = { app, system: systemOf(app), owner: str("Owner"), kind, lifecycle: str("Lifecycle"), tier: str("Tier"), description: str("Description"), collaborators };
   metaCache.set(app, m);
   return m;
@@ -434,7 +434,7 @@ function git(args: string[]): string {
 
 function archGuard(): string[] {
   const problems: string[] = [];
-  const attr = /\[(Meta|Responsibility|Collaborator|assembly)\b/;
+  const attr = /\[(App|Meta|Responsibility|Collaborator|assembly)\b/;
   // 1. no attribute line added or removed in the working tree
   for (const l of git(["diff", "-U0", "--", "evals/sample-data/*.cs"]).split("\n"))
     if (/^[+-][^+-]/.test(l) && attr.test(l)) problems.push(`attribute line in diff: ${l}`);

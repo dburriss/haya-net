@@ -7,15 +7,15 @@ apps:
         protocol: PostgreSQL
         dataDescription: Hold stock
         description: Store for stock
-        appName: StockDb
+        name: StockDb
         system: Warehouse
         relationship: Internal
         componentName: StockDbClient
         componentSource: Warehouse/StockReservation/StockReservation.cs
         repository: shop/stockdb
         owner: Warehouse team
-    meta:
-      appName: StockReservation
+    app:
+      name: StockReservation
       description: Holds stock for orders
       system: Warehouse
       repository: shop/stockreservation
@@ -38,15 +38,15 @@ apps:
         protocol: PostgreSQL
         dataDescription: Read stock
         description: Store for stock
-        appName: StockDb
+        name: StockDb
         system: Warehouse
         relationship: Internal
         componentName: StockDbClient
         componentSource: Warehouse/StockLevels/StockLevels.cs
         repository: shop/stockdb
         owner: Warehouse team
-    meta:
-      appName: StockLevels
+    app:
+      name: StockLevels
       description: Reports what is in stock
       system: Warehouse
       repository: shop/stocklevels
@@ -63,8 +63,8 @@ apps:
     language: dotnet
   -
     collaborators: []
-    meta:
-      appName: StockDb
+    app:
+      name: StockDb
       description: Store for stock
       system: Warehouse
       repository: shop/stockdb
@@ -86,7 +86,7 @@ apps:
         protocol: HTTPS
         dataDescription: Find stock
         description: Reports what is in stock
-        appName: StockLevels
+        name: StockLevels
         system: Warehouse
         relationship: Internal
         componentName: StockLevelsClient
@@ -99,7 +99,7 @@ apps:
         protocol: HTTPS
         dataDescription: Confirm picked
         description: Creates and tracks shipments
-        appName: ShipmentApi
+        name: ShipmentApi
         system: Shipping
         relationship: Internal
         componentName: ShipmentApiClient
@@ -112,7 +112,7 @@ apps:
         protocol: ''
         dataDescription: Picks orders
         description: Picks and packs orders on the warehouse floor
-        appName: Picker
+        name: Picker
         system: ''
         relationship: Internal
         componentName: PickingScreen
@@ -120,8 +120,9 @@ apps:
         repository: ''
         owner: ''
         kind: Person
-    meta:
-      appName: PickingApp
+        user: true
+    app:
+      name: PickingApp
       description: Used by pickers on the warehouse floor
       system: Warehouse
       repository: shop/pickingapp
@@ -137,4 +138,4 @@ apps:
         componentSource: Warehouse/PickingApp/PickingApp.ts
     language: javascript
 detail: apps
-version: '0.5'
+version: '0.8'

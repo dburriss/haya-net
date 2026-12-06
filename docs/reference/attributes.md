@@ -1,26 +1,33 @@
 # Attributes and annotations reference
 
-Haya has three annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
-`@Responsibility`, `@Collaborator` and `meta()` from `@haya/annotations`. TypeScript option names are the camelCase
-form of the C# property names (`AppName` becomes `appName`).
+Haya has four annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
+`@Responsibility`, `@Collaborator`, `@User` and `@App` (or `app()`) from `@haya/annotations`. TypeScript option names are the camelCase
+form of the C# property names (`Technology` becomes `technology`).
 
 | | C# | TypeScript |
 | --- | --- | --- |
-| Meta | `[assembly: Meta(...)]`, once per assembly | `meta({...})`, top-level call, once per project |
+| App | `[App(...)]` on a class, once per application; or `[assembly: App(...)]` for a project with one | `@App({...})` class decorator, once per application; or `app({...})`, a top-level call, for a package with one |
 | Responsibility | `[Responsibility(...)]` on a class or struct, repeatable | `@Responsibility({...})` class decorator, repeatable |
 | Collaborator | `[Collaborator(...)]` on a class or struct, repeatable | `@Collaborator({...})` class decorator, repeatable |
+| User | `[User("name", ...)]` on a class or struct, repeatable | `@User("name", {...})` class decorator, repeatable |
 
 TypeScript values must be static: string literals, template literals without substitutions, and `Direction.*`,
 `Relationship.*` and `AppKind.*` members. Anything else is an error with file and line. The C# analyser reads named
 arguments only.
 
-## Meta
+## App
 
-The application represented by the codebase.
+An application: who it is and what it is for. Put it on the application's entry point class (`Program.cs`, `index.ts`). A
+solution can hold several applications, one per project, and a project can hold several too. [Which application a class
+belongs to](#which-application-a-class-belongs-to) is worked out from where it is.
+
+> **Deprecated: `Meta`.** `Meta` was renamed to `App`, and its `AppName` property to `Name` ([ADR027](../adr/ADR027-app-and-user-attributes.md)).
+> `[assembly: Meta(AppName = ...)]` (TypeScript: `meta({ appName: ... })`, `defineMeta`) still works and means the same as
+> `App`, but the C# compiler warns that it is obsolete. It will be removed in a later version.
 
 | Property | Required (TS) | Description |
 | --- | --- | --- |
-| `AppName` | yes | Name of the application. |
+| `Name` | yes | Name of the application. |
 | `Description` | | What the application does. |
 | `System` | | The system the application belongs to. |
 | `Repository` | | VCS repository of the codebase. |
@@ -38,18 +45,53 @@ The application represented by the codebase.
 | `Worker` | A background worker or job that does not serve requests |
 | `Database` | A data store |
 | `Queue` | A message queue or broker |
-| `Person` | A person who uses, or is used by, the application. Only meaningful on a [collaborator](#collaborator). |
+| `Person` | A person who uses the application. The default kind of a [user](#user). |
+| `Agent` | An AI agent. As a [user](#user) it is an agent that calls the application; as an app it is an agent you build. |
+| `MobileApp` | A mobile app. As a [user](#user) it is a client of the application with no system of its own; as an app it is one you build. |
 
 ```csharp
-[assembly: Meta(AppName = "CheckoutApi", Description = "Handles payment for a cart", System = "HayaEcomm",
+[assembly: App(Name = "CheckoutApi", Description = "Handles payment for a cart", System = "HayaEcomm",
     Repository = "dburriss/haya-net", Technology = ".NET 10 / ASP.NET Core", Kind = AppKind.Api,
     Lifecycle = "production", Tier = "1")]
 ```
 
 ```ts
-meta({ appName: "CheckoutApi", description: "Handles payment for a cart", system: "HayaEcomm",
+app({ name: "CheckoutApi", description: "Handles payment for a cart", system: "HayaEcomm",
        technology: "Bun / TypeScript", kind: AppKind.Api, lifecycle: "production", tier: "1" });
 ```
+
+On a class, in either language:
+
+```csharp
+[App(Name = "PaymentsApi", System = "Ordering", Kind = AppKind.Api)]
+public class PaymentsApi;
+```
+
+```ts
+@App({ name: "PaymentsApi", system: "Ordering", kind: AppKind.Api })
+export class PaymentsApi {}
+```
+
+A class that carries only `[App]` is the entry point, not a component: it does not appear in the component diagram. The
+assembly-level form (and the top-level `app()` call) is the shorthand for a project with one application; it is the app of
+that project, and `app()` can be called once per package.
+
+### Which application a class belongs to
+
+A responsibility or collaborator belongs to the application declared in its own project (C#: the assembly; TypeScript: the
+nearest folder with a `package.json`, else a `tsconfig.json`). The rules, in order:
+
+1. **An explicit `App`** on the attribute (TypeScript: `app`) names the application, in this project or another:
+   `[Responsibility(Description = "...", App = "ReceiptWorker")]`. A name that is not declared is a warning, and the class stays
+   with its project's application.
+2. **The project's own application**, when it declares one.
+3. **The only application of the solution**, when the project declares none and the solution has exactly one. This keeps a web
+   project with its libraries one application.
+4. **No application at all**: when none is declared anywhere, everything is one application with no details.
+
+A class that cannot be placed (its project declares several applications, or declares none while the solution has several, and
+it names none) is a warning that names the class and the choices, and is left out. Two applications with the same name are an
+error. The applications are listed ordered by name.
 
 ## Responsibility
 
@@ -58,6 +100,7 @@ A use case, feature or capability of the application.
 | Property | Required (TS) | Description |
 | --- | --- | --- |
 | `Description` | yes | What the responsibility is. |
+| `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 ```csharp
 [Responsibility(Description = "Handles order processing")]
@@ -70,20 +113,21 @@ Another application or system this application interacts with.
 
 | Property | Required (TS) | Default | Description |
 | --- | --- | --- | --- |
-| `AppName` | yes | | Name of the collaborator application. |
+| `Name` | yes | | Name of the collaborator application. |
 | `System` | | the owning app's system (`External` for external relationships) | System the collaborator belongs to. |
 | `Description` | | | What the collaborator does. |
 | `Direction` | | `Downstream` | See below. |
 | `Relationship` | | `Internal` | See below. |
-| `Kind` | | unspecified | An `AppKind` saying what the collaborator is. Use `Person` for a user: see [People](#people). |
-| `Technology` | | | Technology of the **collaborator** (contrast `Meta.Technology`, which is this application's). |
+| `Kind` | | unspecified | An `AppKind` saying what the collaborator is. `Person` makes it a user, as [`User`](#user) does, but it keeps what a collaborator may say (a `Direction`, a `System`); `User` is the shorter and stricter form. `Agent` and `MobileApp` here are applications, not users. |
+| `Technology` | | | Technology of the **collaborator** (contrast `App.Technology`, which is this application's). |
 | `Protocol` | | C#: `"HTTPS"` attribute default, but an unset value is analysed as `""` | How the two communicate, e.g. `HTTPS`, `MQTT`. |
 | `DataDescription` | | | The data exchanged. |
 | `Repository` | | | VCS repository of the collaborator. |
 | `Owner` | | | Owner of the collaborator. |
+| `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 ```csharp
-[Collaborator(AppName = "Shipping Service", System = "Shipping", Relationship = Relationship.Internal,
+[Collaborator(Name = "Shipping Service", System = "Shipping", Relationship = Relationship.Internal,
     Direction = Direction.Downstream, Description = "Handles shipping of orders", DataDescription = "Ship order")]
 public class ShippingService { }
 ```
@@ -104,46 +148,73 @@ public class ShippingService { }
 | `Internal` | The collaborator is part of the same system. |
 | `External` | The collaborator is part of a different system or organisation. |
 
-`Relationship` says where the collaborator sits. What it is, an application or a person, is its `Kind`.
+`Relationship` says where the collaborator sits. What it is, an application, an agent or a mobile app, is its `Kind`.
 
-### People
+## User
 
-A collaborator with `Kind = AppKind.Person` is a person, not an application. A person has no application of its own, so
-it has no `Meta`: it exists only as a collaborator.
+Whoever or whatever uses the application: a person, an AI agent or a mobile app. A user is a collaborator preset: it takes the
+collaborator's properties, with the direction always `Upstream` and a `Kind` of `Person` unless you say otherwise. A user has no
+application of its own, so it has no `App` and belongs to no system.
 
 ```csharp
-[Collaborator(AppName = "Customer", Kind = AppKind.Person, Relationship = Relationship.External,
-    Direction = Direction.Upstream, Description = "Pays for the items in their cart", DataDescription = "Pays for an order")]
-public class CustomerPayment { }
+[User("Customer", Relationship = Relationship.External, Description = "Pays for the items in their cart",
+    DataDescription = "Uses the payments API")]
+[User("Shopper App", Kind = AppKind.MobileApp, Relationship = Relationship.External,
+    Description = "iOS and Android app of the shop", DataDescription = "Checks out a cart")]
+[User("Support Agent", Kind = AppKind.Agent, Description = "LLM agent that helps the support team",
+    Protocol = "MCP", DataDescription = "Refunds an order")]
+public class PaymentsController { }
 ```
 
 ```ts
-@Collaborator({ appName: "Customer", kind: AppKind.Person, relationship: Relationship.External,
-  direction: Direction.Upstream, description: "Pays for the items in their cart", dataDescription: "Pays for an order" })
-export class CustomerPayment {}
+@User("Customer", { relationship: Relationship.External, description: "Pays for the items in their cart",
+  dataDescription: "Uses the payments API" })
+@User("Support Agent", { kind: AppKind.Agent, description: "LLM agent that helps the support team",
+  protocol: "MCP", dataDescription: "Refunds an order" })
+export class PaymentsController {}
 ```
 
-- Name the person with `AppName`. `System` is ignored: a person does not belong to a system.
-- `Relationship` is `External` for a person outside the organisation (a customer) and `Internal` for one inside it (a support agent).
-- `Direction` is `Upstream` when the person uses the application, `Downstream` when the application notifies them.
-- Persons are matched by name, ignoring case, so several applications naming `Customer` share one person.
-- A collaborator without an `AppName` is ignored.
-- Persons are drawn in the diagrams and the explorer. They are left out of the Backstage and Datadog output, which have no
-  matching entity.
+| Property | Required (TS) | Default | Description |
+| --- | --- | --- | --- |
+| `Name` | yes | | Name of the user. C#: the constructor argument, `[User("Customer")]`, or `Name = "Customer"`. TypeScript: the first argument. |
+| `Kind` | | `Person` | `Person`, `Agent` or `MobileApp`. |
+| `Description` | | | Who or what the user is. This is the user's own description, shown on its node. |
+| `DataDescription` | | | The arrow: what the user sends or does. Labels the relationship in the diagrams, like any collaborator's. |
+| `Relationship` | | `Internal` | `External` for a user outside the organisation (a customer), `Internal` for one inside it (support staff). |
+| `Protocol` | | | How the user talks to the application, e.g. `HTTPS`, `MCP`. |
+| `Technology` | | | What the user is built with, e.g. `Swift / Kotlin`. |
+| `Repository`, `Owner` | | | As on a collaborator. |
+| `App` | | the application of its project | The application the user uses: see [which application a class belongs to](#which-application-a-class-belongs-to). |
+
+- **Where it goes.** On any class. On a screen or a controller it says where the interaction happens, and the class is the
+  component the user attaches to. On the class that carries `[App]` it attaches to the application as a whole, and the class
+  is not a component for it.
+- **One user per name.** A user is matched by name, ignoring case, so declarations on several classes, or in several
+  applications, are one user with one node and one relationship per declaring class. Its description is the first one in
+  source order (file, then declaration order). Two declarations that give different descriptions are a warning.
+- **`System` and `Direction`** have no meaning for a `User`: the analyser rejects them with an error, and a `User` without a
+  name is an error too. A plain `[Collaborator(Kind = AppKind.Person)]` is also a user, and is not held to this: it says what a
+  collaborator may, so a person the application notifies is `Direction = Downstream` on a collaborator of kind `Person`.
+  `User` is the shorter form for the usual case, an upstream user.
+- **Drawing.** A person is drawn as `Person` (`Person_Ext` when external). Mermaid C4 has no shape for an agent or a mobile app,
+  so those are drawn as `System` (`System_Ext` when external) with `[AI agent]` or `[Mobile app]` first in the description.
+  The explorer draws the three kinds with their own glyph and lists them under Users.
+- Users are left out of the Backstage and Datadog output, which have no matching entity.
 
 ## Custom attributes with defaults (C#)
 
-Derive from `ResponsibilityAttribute`, `CollaboratorAttribute` or `MetaAttribute` to create your own attribute, and put
+Derive from `ResponsibilityAttribute`, `CollaboratorAttribute` or `AppAttribute` to create your own attribute, and put
 the matching defaults attribute on it to bake in values:
 
 | Base attribute | Defaults attribute | Properties |
 | --- | --- | --- |
 | `Responsibility` | `ResponsibilityDefaults` | Same as `Responsibility`. |
 | `Collaborator` | `CollaboratorDefaults` | Same as `Collaborator`. |
-| `Meta` | `MetaDefaults` | Same as `Meta`. |
+| `User` | `UserDefaults` | `Name`, `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `Technology`, `Repository`, `Owner`, `App`. |
+| `App` | `AppDefaults` | Same as `App`. |
 
 ```csharp
-[CollaboratorDefaults(AppName = "Payments", System = "Acme", Protocol = "gRPC")]
+[CollaboratorDefaults(Name = "Payments", System = "Acme", Protocol = "gRPC")]
 public class CallsPaymentsAttribute : CollaboratorAttribute { }
 
 [CallsPayments(DataDescription = "Charge a card")]
@@ -157,21 +228,22 @@ public class CheckoutHandler { }
 - Custom attributes can be defined in the analysed source or in a compiled assembly (for example a NuGet package).
 - TypeScript has [an equivalent](#custom-annotations-with-defaults-typescript).
 - A custom attribute without a defaults attribute is still recognised; it simply has no defaults.
-- The defaults attribute is not itself reported as a responsibility, collaborator or meta.
+- The defaults attribute is not itself reported as a responsibility, collaborator, user or app.
 
 ## Custom annotations with defaults (TypeScript)
 
-TypeScript has no attribute inheritance, so a custom annotation is declared with one of three functions from
+TypeScript has no attribute inheritance, so a custom annotation is declared with one of four functions from
 `@haya/annotations`:
 
 | Annotation | Declare with | Used as |
 | --- | --- | --- |
 | `@Responsibility` | `defineResponsibility({...})` | class decorator |
 | `@Collaborator` | `defineCollaborator({...})` | class decorator |
-| `meta()` | `defineMeta({...})` | top-level call, once per project |
+| `@User` | `defineUser({...})` | class decorator; a `name` in the defaults makes the name argument optional |
+| `app()` | `defineApp({...})` | top-level call, once per package |
 
 ```ts
-export const CallsPayments = defineCollaborator({ appName: "Payments", system: "Acme", protocol: "gRPC" });
+export const CallsPayments = defineCollaborator({ name: "Payments", system: "Acme", protocol: "gRPC" });
 
 @CallsPayments({ dataDescription: "Charge a card" })
 export class CheckoutHandler {}
@@ -183,7 +255,7 @@ export class CheckoutHandler {}
 - The `define...` call must be the initialiser of a `const` and its options must be static, with the same rules as the
   annotations. Anything else is reported with file and line, once, at the `define...` call.
 - It may be declared in another file or in a linked workspace package, and imported (also under another name).
-- A custom `meta` counts as the project's single `meta`.
+- A custom `app` counts as the project's single `app`.
 - A function you wrote yourself that calls `Collaborator(...)` is not recognised; use `defineCollaborator`.
 - Declarations that only exist as compiled `.d.ts` files (a package installed from a registry) do not work: TypeScript
   does not keep the options in declaration files.

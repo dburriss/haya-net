@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Haya;
 
-[assembly: Meta(
-    AppName = "PickingApp",
+[assembly: App(
+    Name = "PickingApp",
     Description = "Used by pickers on the warehouse floor",
     System = "Warehouse",
     Repository = "shop/pickingapp",
@@ -57,7 +57,7 @@ public class PickingApp(StockLevelsClient stockLevels, ShipmentApiClient shipmen
     Protocol = "HTTPS",
     DataDescription = "Find stock",
     Description = "Reports what is in stock",
-    AppName = "StockLevels",
+    Name = "StockLevels",
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stocklevels",
@@ -90,7 +90,7 @@ public class StockLevelsClient(HttpClient http)
     Protocol = "HTTPS",
     DataDescription = "Confirm picked",
     Description = "Creates and tracks shipments",
-    AppName = "ShipmentApi",
+    Name = "ShipmentApi",
     System = "Shipping",
     Relationship = Relationship.Internal,
     Repository = "shop/shipmentapi",
@@ -120,16 +120,12 @@ public class ShipmentApiClient(HttpClient http)
     }
 }
 
-[Collaborator(
-    Direction = Direction.Upstream,
+[User("Picker",
     Technology = "",
     Protocol = "",
     DataDescription = "Picks orders",
     Description = "Picks and packs orders on the warehouse floor",
-    AppName = "Picker",
-    System = "",
-    Relationship = Relationship.Internal,
-    Kind = AppKind.Person)]
+    Relationship = Relationship.Internal)]
 public class PickingScreen
 {
     public PickScan Read(string barcode, string pickerId)

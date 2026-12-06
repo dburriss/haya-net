@@ -7,15 +7,15 @@ apps:
         protocol: HTTPS
         dataDescription: Place order
         description: Accepts and tracks customer orders
-        appName: Orders
+        name: Orders
         system: Ordering
         relationship: Internal
         componentName: OrdersClient
         componentSource: storefront/src/storefront.ts
         repository: org/orders
         owner: Ordering Team
-    meta:
-      appName: Storefront
+    app:
+      name: Storefront
       description: Customer facing web shop
       system: WebShop
       repository: org/storefront
@@ -27,4 +27,4 @@ apps:
         description: Shows the catalog and takes checkout requests
         componentName: CheckoutPage
         componentSource: storefront/src/storefront.ts
-version: '0.2'
+version: '0.8'

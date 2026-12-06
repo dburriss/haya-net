@@ -17,7 +17,7 @@ let platformReferences =
     |> Array.map (fun p -> MetadataReference.CreateFromFile p :> MetadataReference)
     |> Array.toList
 
-let hayaReference = MetadataReference.CreateFromFile(typeof<MetaAttribute>.Assembly.Location) :> MetadataReference
+let hayaReference = MetadataReference.CreateFromFile(typeof<AppAttribute>.Assembly.Location) :> MetadataReference
 
 /// Compile `source` to a DLL and return it as a metadata reference; `withHaya` = whether it references Haya.
 let compileLibrary (assemblyName: string) (withHaya: bool) (source: string) : MetadataReference =
@@ -53,3 +53,24 @@ let analyseWithMembers (members: bool) (options: Roslyn.ReferenceOptions) (extra
 /// Analyse `source` as the only document of a C# project (which references Haya and `extraReferences`).
 let analyseWith (options: Roslyn.ReferenceOptions) (extraReferences: MetadataReference list) (source: string) =
     analyseWithMembers false options extraReferences source
+
+/// Analyse several C# projects of one solution: each `(assemblyName, source)` is the only document of its own project (all
+/// reference Haya). With `members`, also collect the constructors and public members of the annotated classes.
+let analyseProjects (members: bool) (projects: (string * string) list) =
+    let workspace = new AdhocWorkspace()
+    let solution =
+        projects
+        |> List.fold (fun (solution: Solution) (assemblyName, source) ->
+            let projectId = ProjectId.CreateNewId()
+            let projectInfo =
+                ProjectInfo.Create(projectId, VersionStamp.Create(), assemblyName, assemblyName, LanguageNames.CSharp)
+                    .WithMetadataReferences(platformReferences @ [ hayaReference ])
+            solution
+                .AddProject(projectInfo)
+                .AddDocument(
+                    DocumentInfo.Create(
+                        DocumentId.CreateNewId projectId, $"{assemblyName}.cs", null, SourceCodeKind.Regular,
+                        TextLoader.From(TextAndVersion.Create(SourceText.From source, VersionStamp.Create())),
+                        filePath = $"/virtual/{assemblyName}.cs"))) workspace.CurrentSolution
+    Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false } Roslyn.ReferenceOptions.none "/virtual" Descriptors.attributeNames solution
+    |> Async.AwaitTask |> Async.RunSynchronously

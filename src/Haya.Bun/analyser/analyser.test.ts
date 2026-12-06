@@ -2,8 +2,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { AnalysisError, analyse, analyseWithMembers, type CollaboratorInfo, type DescriptorInfo } from "./analyser.ts";
-import { toFableApp } from "./bridge.ts";
+import { AnalysisError, analyse, analyseAll, analyseWithMembers, type CollaboratorInfo, type DescriptorInfo } from "./analyser.ts";
+import { toFableApp, toFableApps } from "./bridge.ts";
+import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 
 const annotations = resolve(import.meta.dir, "../../Haya.TypeScript");
 const roots: string[] = [];
@@ -28,8 +29,8 @@ const project = (files: Record<string, string>): string => {
 
 afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
-const imports = `import { AppKind, Collaborator, Direction, meta, Relationship, Responsibility } from "@haya/annotations";\n`;
-const definers = `import { AppKind, Direction, Relationship, defineCollaborator, defineMeta, defineResponsibility, meta } from "@haya/annotations";\n`;
+const imports = `import { AppKind, Collaborator, Direction, app, Relationship, Responsibility } from "@haya/annotations";\n`;
+const definers = `import { AppKind, Direction, Relationship, defineCollaborator, defineApp, defineResponsibility, app } from "@haya/annotations";\n`;
 const problemsOf = (root: string): string[] => {
   try {
     analyse(root, root);
@@ -41,53 +42,119 @@ const problemsOf = (root: string): string[] => {
 };
 
 describe("analyse", () => {
-  test("reads responsibilities, collaborators and meta with defaults", () => {
+  test("reads responsibilities, collaborators and app with defaults", () => {
     const root = project({
       "src/a.ts":
         imports +
-        `meta({ appName: "App", system: "Sys" });
+        `app({ name: "App", system: "Sys" });
 @Responsibility({ description: "Does things" })
-@Collaborator({ appName: "Other", direction: Direction.Upstream, relationship: Relationship.External, technology: "Go", description: \`tpl\` })
+@Collaborator({ name: "Other", direction: Direction.Upstream, relationship: Relationship.External, technology: "Go", description: \`tpl\` })
 export class Thing {}
-@Collaborator({ appName: "Plain" })
+@Collaborator({ name: "Plain" })
 export class Plain {}
-@Collaborator({ appName: "Customer", direction: Direction.Upstream, relationship: Relationship.External, kind: AppKind.Person })
+@Collaborator({ name: "Customer", direction: Direction.Upstream, relationship: Relationship.External, kind: AppKind.Person })
 export class Shopper {}`,
     });
     const ds = analyse(root, root);
-    expect(ds.map((d) => d.kind)).toEqual(["responsibility", "collaborator", "collaborator", "collaborator", "meta"]);
-    expect(ds[0]).toEqual({ kind: "responsibility", description: "Does things", componentName: "Thing", componentSource: "src/a.ts" });
+    expect(ds.map((d) => d.kind)).toEqual(["responsibility", "collaborator", "collaborator", "collaborator", "app"]);
+    expect(ds[0]).toEqual({ kind: "responsibility", description: "Does things", componentName: "Thing", componentSource: "src/a.ts", app: "", project: "." });
     const other = ds[1] as CollaboratorInfo;
-    expect(other).toMatchObject({ appName: "Other", direction: "Upstream", relationship: "External", tech: "Go", description: "tpl", protocol: "", owner: "" });
+    expect(other).toMatchObject({ name: "Other", direction: "Upstream", relationship: "External", tech: "Go", description: "tpl", protocol: "", owner: "" });
     // unset properties default like Haya.Roslyn: "", Downstream, Internal
-    expect(ds[2]).toMatchObject({ appName: "Plain", direction: "Downstream", relationship: "Internal", tech: "", protocol: "", appKind: "Unspecified" });
+    expect(ds[2]).toMatchObject({ name: "Plain", direction: "Downstream", relationship: "Internal", tech: "", protocol: "", appKind: "Unspecified" });
     // a person: what the collaborator is, separate from where it sits (relationship)
-    expect(ds[3]).toMatchObject({ appName: "Customer", direction: "Upstream", relationship: "External", appKind: "Person" });
-    expect(ds[4]).toEqual({ kind: "meta", appName: "App", description: "", system: "Sys", repository: "", owner: "", tech: "", appKind: "Unspecified", lifecycle: "", tier: "" });
+    expect(ds[3]).toMatchObject({ name: "Customer", direction: "Upstream", relationship: "External", appKind: "Person" });
+    expect(ds[4]).toEqual({ kind: "app", name: "App", description: "", system: "Sys", repository: "", owner: "", tech: "", appKind: "Unspecified", lifecycle: "", tier: "", project: "." });
   });
 
-  test("reads lifecycle and tier of meta", () => {
-    const root = project({ "src/a.ts": imports + `meta({ appName: "App", lifecycle: "production", tier: "1" });` });
-    expect(analyse(root, root)[0]).toMatchObject({ kind: "meta", lifecycle: "production", tier: "1" });
+  test("reads @User: upstream, a person unless told otherwise, named by the first argument", () => {
+    const root = project({
+      "src/a.ts":
+        `import { App, AppKind, Collaborator, Relationship, User } from "@haya/annotations";
+@App({ name: "Web", system: "Shop" })
+@User("Customer", { relationship: Relationship.External, description: "Pays", dataDescription: "Uses the web" })
+export class WebApp {}
+@User("Shopper App", { kind: AppKind.MobileApp, dataDescription: "Checks out" })
+@User("Support Agent", { kind: AppKind.Agent, protocol: "MCP" })
+@Collaborator({ name: "Db", system: "Shop" })
+export class Screen {}
+@User("Visitor")
+export class Landing {}`,
+    });
+    const cs = analyse(root, root).filter((d): d is CollaboratorInfo => d.kind === "collaborator");
+    const get = (name: string) => cs.find((c) => c.name === name)!;
+    expect(get("Customer")).toMatchObject({ user: true, direction: "Upstream", appKind: "Person", relationship: "External", description: "Pays", dataDescription: "Uses the web", system: "" });
+    expect(get("Shopper App")).toMatchObject({ user: true, appKind: "MobileApp", dataDescription: "Checks out", relationship: "Internal" });
+    expect(get("Support Agent")).toMatchObject({ user: true, appKind: "Agent", protocol: "MCP" });
+    expect(get("Visitor")).toMatchObject({ user: true, appKind: "Person", description: "", componentName: "Landing" });
+    expect(get("Db")).toMatchObject({ user: false, direction: "Downstream", appKind: "Unspecified" });
+    // on the class that carries @App it attaches to the app as a whole: no class; on another class, that class
+    expect(get("Customer")).toMatchObject({ componentName: "", componentSource: "" });
+    expect(get("Shopper App")).toMatchObject({ componentName: "Screen", componentSource: "src/a.ts" });
   });
 
-  test("reads technology and kind of meta", () => {
-    const root = project({ "src/a.ts": imports + `meta({ appName: "App", technology: "Bun", kind: AppKind.Database });` });
-    expect(analyse(root, root)[0]).toMatchObject({ kind: "meta", tech: "Bun", appKind: "Database" });
+  test("a @User cannot name a system or a direction, and needs a static name", () => {
+    const withSystem = project({ "src/a.ts": `import { User } from "@haya/annotations";\n@User("X", { system: "S" })\nexport class A {}` });
+    expect(problemsOf(withSystem)[0]).toMatch(/Unknown option 'system' for @User/);
+    const withDirection = project({ "src/a.ts": `import { Direction, User } from "@haya/annotations";\n@User("X", { direction: Direction.Downstream } as any)\nexport class A {}` });
+    expect(problemsOf(withDirection).some((p) => /Unknown option 'direction' for @User|options must be an object literal/.test(p))).toBe(true);
+    const computed = project({ "src/a.ts": `import { User } from "@haya/annotations";\nconst n = "X";\n@User(n)\nexport class A {}` });
+    expect(problemsOf(computed)[0]).toMatch(/needs the name of the user as a string literal/);
+  });
+
+  test("defineUser makes a custom user with defaults, the name given by the defaults or at the usage site", () => {
+    const root = project({
+      "src/a.ts":
+        `import { AppKind, Relationship, User, defineUser } from "@haya/annotations";
+export const SupportAgent = defineUser({ name: "Support Agent", kind: AppKind.Agent, relationship: Relationship.Internal, protocol: "MCP" });
+export const AnyAgent = defineUser({ kind: AppKind.Agent });
+@SupportAgent({ dataDescription: "refunds" })
+export class Console {}
+@AnyAgent("Triage Agent", { dataDescription: "labels" })
+export class Triage {}`,
+    });
+    const cs = analyse(root, root).filter((d): d is CollaboratorInfo => d.kind === "collaborator");
+    expect(cs[0]).toMatchObject({ name: "Support Agent", user: true, appKind: "Agent", protocol: "MCP", dataDescription: "refunds", componentName: "Console" });
+    expect(cs[1]).toMatchObject({ name: "Triage Agent", user: true, appKind: "Agent", dataDescription: "labels", componentName: "Triage" });
+  });
+
+  test("the deprecated meta() is read like app(), with appName for name", () => {
+    const old = project({ "src/a.ts": `import { meta } from "@haya/annotations";\nmeta({ appName: "Shop", system: "Sys", technology: "Bun", tier: "1" });` });
+    const current = project({ "src/a.ts": imports + `app({ name: "Shop", system: "Sys", technology: "Bun", tier: "1" });` });
+    expect(analyse(old, old)).toEqual(analyse(current, current));
+    expect(analyse(old, old)[0]).toMatchObject({ kind: "app", name: "Shop", system: "Sys", tech: "Bun", tier: "1" });
+    // defineMeta is the deprecated defineApp
+    const custom = project({
+      "src/a.ts": `import { defineMeta } from "@haya/annotations";\nexport const acme = defineMeta({ owner: "Acme Team" });\nacme({ appName: "Shop" });`,
+    });
+    expect(analyse(custom, custom)[0]).toMatchObject({ kind: "app", name: "Shop", owner: "Acme Team" });
+    // one app per project, whichever way it is written
+    const both = project({ "src/a.ts": imports.replace("app,", "app, meta,") + `app({ name: "one" });\nmeta({ appName: "two" });` });
+    expect(problemsOf(both).some((p) => /app\(\) can only be called once per project/.test(p))).toBe(true);
+  });
+
+  test("reads lifecycle and tier of app", () => {
+    const root = project({ "src/a.ts": imports + `app({ name: "App", lifecycle: "production", tier: "1" });` });
+    expect(analyse(root, root)[0]).toMatchObject({ kind: "app", lifecycle: "production", tier: "1" });
+  });
+
+  test("reads technology and kind of app", () => {
+    const root = project({ "src/a.ts": imports + `app({ name: "App", technology: "Bun", kind: AppKind.Database });` });
+    expect(analyse(root, root)[0]).toMatchObject({ kind: "app", tech: "Bun", appKind: "Database" });
   });
 
   test("a kind that is not an AppKind member is an error", () => {
-    const root = project({ "src/a.ts": imports + `meta({ appName: "App", kind: "Database" });` });
+    const root = project({ "src/a.ts": imports + `app({ name: "App", kind: "Database" });` });
     expect(problemsOf(root)[0]).toMatch(/^src\/a\.ts:2:\d+ 'kind' must be a AppKind member/);
   });
 
-  test("orders responsibilities, then collaborators, then meta; files by path; repeated decorators in source order", () => {
+  test("orders responsibilities, then collaborators, then app; files by path; repeated decorators in source order", () => {
     const root = project({
-      "src/b.ts": imports + `@Collaborator({ appName: "B1" })\n@Collaborator({ appName: "B2" })\n@Responsibility({ description: "rb" })\nexport class B {}`,
-      "src/a.ts": imports + `meta({ appName: "M" });\n@Responsibility({ description: "ra" })\nexport class A {}\n@Collaborator({ appName: "A1" })\nexport class A2 {}`,
+      "src/b.ts": imports + `@Collaborator({ name: "B1" })\n@Collaborator({ name: "B2" })\n@Responsibility({ description: "rb" })\nexport class B {}`,
+      "src/a.ts": imports + `app({ name: "M" });\n@Responsibility({ description: "ra" })\nexport class A {}\n@Collaborator({ name: "A1" })\nexport class A2 {}`,
     });
     const ds = analyse(root, root);
-    const label = (d: DescriptorInfo) => (d.kind === "responsibility" ? `R:${d.description}` : d.kind === "collaborator" ? `C:${d.appName}` : `M:${d.appName}`);
+    const label = (d: DescriptorInfo) => (d.kind === "responsibility" ? `R:${d.description}` : d.kind === "collaborator" ? `C:${d.name}` : `M:${d.name}`);
     expect(ds.map(label)).toEqual(["R:ra", "R:rb", "C:A1", "C:B1", "C:B2", "M:M"]);
   });
 
@@ -97,12 +164,12 @@ export class Shopper {}`,
       "src/a.ts": `import { Responsibility as R } from "@haya/annotations";\nimport * as haya from "@haya/annotations";
 @R({ description: "aliased" })
 export class A {}
-@haya.Collaborator({ appName: "ns" })
+@haya.Collaborator({ name: "ns" })
 export class B {}`,
       "src/b.ts": `import { Responsibility } from "./fake.ts";\n@Responsibility({ description: "not haya" })\nexport class C {}`,
     });
     const ds = analyse(root, root);
-    expect(ds.map((d) => d.kind === "responsibility" ? d.description : d.kind === "collaborator" ? d.appName : "")).toEqual(["aliased", "ns"]);
+    expect(ds.map((d) => d.kind === "responsibility" ? d.description : d.kind === "collaborator" ? d.name : "")).toEqual(["aliased", "ns"]);
   });
 
   test("ComponentSource is relative to the current directory with forward slashes", () => {
@@ -130,17 +197,17 @@ describe("non-static values", () => {
         `const text = "x";
 @Responsibility({ description: text })
 export class A {}
-@Collaborator({ appName: \`a\${text}\` })
+@Collaborator({ name: \`a\${text}\` })
 export class B {}
 const dir = Direction.Upstream;
-@Collaborator({ appName: "c", direction: dir })
+@Collaborator({ name: "c", direction: dir })
 export class C {}`,
     });
     const problems = problemsOf(root);
     expect(problems).toHaveLength(3);
     expect(problems[0]).toMatch(/^src\/a\.ts:3:32 'description' must be a string literal/);
-    expect(problems[1]).toMatch(/^src\/a\.ts:5:26 'appName' must be a string literal/);
-    expect(problems[2]).toMatch(/^src\/a\.ts:8:42 'direction' must be a Direction member/);
+    expect(problems[1]).toMatch(/^src\/a\.ts:5:23 'name' must be a string literal/);
+    expect(problems[2]).toMatch(/^src\/a\.ts:8:39 'direction' must be a Direction member/);
   });
 
   test("spread, shorthand, computed names, non-object arguments and unknown options are errors", () => {
@@ -171,19 +238,19 @@ export class E {}`,
   });
 
   test("a string where an enum is expected is rejected", () => {
-    const root = project({ "src/a.ts": imports + `// @ts-ignore\n@Collaborator({ appName: "a", relationship: "External" })\nexport class A {}` });
+    const root = project({ "src/a.ts": imports + `// @ts-ignore\n@Collaborator({ name: "a", relationship: "External" })\nexport class A {}` });
     expect(problemsOf(root)[0]).toMatch(/^src\/a\.ts:3:\d+ 'relationship' must be a Relationship member/);
   });
 });
 
-describe("meta", () => {
+describe("app", () => {
   test("must be top level and called once", () => {
     const root = project({
-      "src/a.ts": imports + `meta({ appName: "one" });\nmeta({ appName: "two" });\nfunction f() { meta({ appName: "nested" }); }`,
+      "src/a.ts": imports + `app({ name: "one" });\napp({ name: "two" });\nfunction f() { app({ name: "nested" }); }`,
     });
     const problems = problemsOf(root);
-    expect(problems.some((p) => /^src\/a\.ts:4:\d+ meta\(\) must be a top-level statement/.test(p))).toBe(true);
-    expect(problems.some((p) => /^src\/a\.ts:3:\d+ meta\(\) can only be called once per project/.test(p))).toBe(true);
+    expect(problems.some((p) => /^src\/a\.ts:4:\d+ app\(\) must be a top-level statement/.test(p))).toBe(true);
+    expect(problems.some((p) => /^src\/a\.ts:3:\d+ app\(\) can only be called once per project/.test(p))).toBe(true);
   });
 });
 
@@ -197,15 +264,15 @@ describe("input", () => {
   });
 });
 
-// Annotations split over several packages: `api` holds meta() and a @Responsibility, `adapters` a @Collaborator.
+// Annotations split over several packages: `api` holds app() and a @Responsibility, `adapters` a @Collaborator.
 describe("multiple packages", () => {
   const compilerOptions = { target: "ES2022", module: "ESNext", moduleResolution: "bundler", allowImportingTsExtensions: true, strict: true };
   const adapterSource =
-    imports + `@Collaborator({ appName: "Visa", relationship: Relationship.External })\nexport class VisaAdapter {}\n`;
+    imports + `@Collaborator({ name: "Visa", relationship: Relationship.External })\nexport class VisaAdapter {}\n`;
   const apiSource = (from: string) =>
     imports +
     `import { VisaAdapter } from "${from}";
-meta({ appName: "PaymentsApi" });
+app({ name: "PaymentsApi" });
 @Responsibility({ description: "Orchestrates payments" })
 export class PayUsecase { adapter = new VisaAdapter(); }\n`;
 
@@ -239,13 +306,13 @@ export class PayUsecase { adapter = new VisaAdapter(); }\n`;
     }
     return root;
   };
-  const names = (d: DescriptorInfo[]) => d.flatMap((x) => (x.kind === "meta" ? [] : [x.componentName])).sort();
+  const names = (d: DescriptorInfo[]) => d.flatMap((x) => (x.kind === "app" ? [] : [x.componentName])).sort();
 
   test("collaborator in another package is found via a relative import", () => {
     const root = monorepo("relative");
     const found = analyse(join(root, "api"), root);
     expect(names(found)).toEqual(["PayUsecase", "VisaAdapter"]);
-    expect(found.filter((x) => x.kind === "meta")).toHaveLength(1);
+    expect(found.filter((x) => x.kind === "app")).toHaveLength(1);
   });
 
   test("collaborator in another package is found when one tsconfig covers both", () => {
@@ -269,25 +336,25 @@ describe("custom annotations with defaults", () => {
     const root = project({
       "src/a.ts":
         definers +
-        `export const CallsPayments = defineCollaborator({ appName: "Payments", protocol: "gRPC", system: "Acme", direction: Direction.Upstream, relationship: Relationship.External });
+        `export const CallsPayments = defineCollaborator({ name: "Payments", protocol: "gRPC", system: "Acme", direction: Direction.Upstream, relationship: Relationship.External });
 @CallsPayments({ dataDescription: "charge" })
 export class OrderService {}
-@CallsPayments({ appName: "Refunds", direction: Direction.Downstream })
+@CallsPayments({ name: "Refunds", direction: Direction.Downstream })
 export class RefundService {}`,
     });
     const ds = analyse(root, root);
     expect(ds[0]).toMatchObject({
-      kind: "collaborator", appName: "Payments", protocol: "gRPC", system: "Acme", direction: "Upstream",
+      kind: "collaborator", name: "Payments", protocol: "gRPC", system: "Acme", direction: "Upstream",
       relationship: "External", dataDescription: "charge", componentName: "OrderService",
     });
-    expect(ds[1]).toMatchObject({ appName: "Refunds", protocol: "gRPC", direction: "Downstream", componentName: "RefundService" });
+    expect(ds[1]).toMatchObject({ name: "Refunds", protocol: "gRPC", direction: "Downstream", componentName: "RefundService" });
   });
 
   test("the options argument can be left out when the defaults cover what is required", () => {
     const root = project({
-      "src/a.ts": definers + `export const CallsPayments = defineCollaborator({ appName: "Payments" });\n@CallsPayments()\nexport class A {}`,
+      "src/a.ts": definers + `export const CallsPayments = defineCollaborator({ name: "Payments" });\n@CallsPayments()\nexport class A {}`,
     });
-    expect(analyse(root, root)[0]).toMatchObject({ kind: "collaborator", appName: "Payments", componentName: "A" });
+    expect(analyse(root, root)[0]).toMatchObject({ kind: "collaborator", name: "Payments", componentName: "A" });
   });
 
   test("a custom responsibility applies its defaults", () => {
@@ -298,28 +365,28 @@ export class RefundService {}`,
     expect(ds.map((d) => (d as { description: string }).description)).toEqual(["Place orders", "Other"]);
   });
 
-  test("a custom meta applies its defaults and counts as the one meta of the project", () => {
+  test("a custom app applies its defaults and counts as the one app of the project", () => {
     const root = project({
       "src/a.ts":
         definers +
-        `export const acmeMeta = defineMeta({ owner: "Acme Team", system: "Acme", kind: AppKind.Api, technology: "Bun" });
-acmeMeta({ appName: "Shop" });`,
+        `export const acmeApp = defineApp({ owner: "Acme Team", system: "Acme", kind: AppKind.Api, technology: "Bun" });
+acmeApp({ name: "Shop" });`,
     });
     expect(analyse(root, root)).toEqual([
-      { kind: "meta", appName: "Shop", description: "", system: "Acme", repository: "", owner: "Acme Team", tech: "Bun", appKind: "Api", lifecycle: "", tier: "" },
+      { kind: "app", name: "Shop", description: "", system: "Acme", repository: "", owner: "Acme Team", tech: "Bun", appKind: "Api", lifecycle: "", tier: "", project: "." },
     ]);
     const two = project({
-      "src/a.ts": definers + `export const acmeMeta = defineMeta({ owner: "Acme Team" });\nacmeMeta({ appName: "one" });\nmeta({ appName: "two" });`,
+      "src/a.ts": definers + `export const acmeApp = defineApp({ owner: "Acme Team" });\nacmeApp({ name: "one" });\napp({ name: "two" });`,
     });
-    expect(problemsOf(two).some((p) => /^src\/a\.ts:4:\d+ meta\(\) can only be called once per project/.test(p))).toBe(true);
+    expect(problemsOf(two).some((p) => /^src\/a\.ts:4:\d+ app\(\) can only be called once per project/.test(p))).toBe(true);
   });
 
   test("a custom annotation defined in another file is found through an import (and an alias)", () => {
     const root = project({
-      "src/annotations.ts": definers + `export const CallsPayments = defineCollaborator({ appName: "Payments", protocol: "gRPC" });`,
+      "src/annotations.ts": definers + `export const CallsPayments = defineCollaborator({ name: "Payments", protocol: "gRPC" });`,
       "src/a.ts": `import { CallsPayments as Pays } from "./annotations";\n@Pays({ dataDescription: "charge" })\nexport class A {}`,
     });
-    expect(analyse(root, root)[0]).toMatchObject({ appName: "Payments", protocol: "gRPC", dataDescription: "charge", componentName: "A" });
+    expect(analyse(root, root)[0]).toMatchObject({ name: "Payments", protocol: "gRPC", dataDescription: "charge", componentName: "A" });
   });
 
   test("a custom annotation defined in another package is found by name", () => {
@@ -332,24 +399,24 @@ acmeMeta({ appName: "Shop" });`,
     mkdirSync(join(real, "node_modules/@haya"), { recursive: true });
     symlinkSync(annotations, join(real, "node_modules/@haya/annotations"));
     writeFileSync(join(real, "package.json"), '{"name":"@acme/annotations","type":"module","main":"./index.ts","types":"./index.ts"}');
-    writeFileSync(join(real, "index.ts"), `import { defineCollaborator } from "@haya/annotations";\nexport const CallsPayments = defineCollaborator({ appName: "Payments", system: "Acme" });`);
+    writeFileSync(join(real, "index.ts"), `import { defineCollaborator } from "@haya/annotations";\nexport const CallsPayments = defineCollaborator({ name: "Payments", system: "Acme" });`);
     mkdirSync(join(root, "node_modules/@acme"), { recursive: true });
     symlinkSync(real, join(root, "node_modules/@acme/annotations"));
-    expect(analyse(root, root)[0]).toMatchObject({ appName: "Payments", system: "Acme", dataDescription: "charge", componentName: "A" });
+    expect(analyse(root, root)[0]).toMatchObject({ name: "Payments", system: "Acme", dataDescription: "charge", componentName: "A" });
   });
 
   test("non-static defaults are reported once, at the define call", () => {
     const root = project({
-      "src/a.ts": definers + `const name = "x";\nexport const C = defineCollaborator({ appName: name });\n@C()\nexport class A {}\n@C()\nexport class B {}`,
+      "src/a.ts": definers + `const name = "x";\nexport const C = defineCollaborator({ name: name });\n@C()\nexport class A {}\n@C()\nexport class B {}`,
     });
     const problems = problemsOf(root);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^src\/a\.ts:3:\d+ 'appName' must be a string literal/);
+    expect(problems[0]).toMatch(/^src\/a\.ts:3:\d+ 'name' must be a string literal/);
   });
 
   test("a wrapper that is not a define* call is ignored, as before", () => {
     const root = project({
-      "src/a.ts": imports + `export const Mine = (o: { appName: string }) => Collaborator({ appName: o.appName });\n@Mine({ appName: "X" })\nexport class A {}`,
+      "src/a.ts": imports + `export const Mine = (o: { name: string }) => Collaborator({ name: o.name });\n@Mine({ name: "X" })\nexport class A {}`,
     });
     expect(analyse(root, root)).toEqual([]);
   });
@@ -495,5 +562,114 @@ describe("dependencies", () => {
       "PaymentsController -> CreditCardPaymentUsecase []",
       "PaymentsController -> VisaPaymentService [PaymentService, CardGateway]",
     ]);
+  });
+});
+
+describe("several apps (ADR027)", () => {
+  const appImports = `import { App, AppKind, Collaborator, Responsibility, app } from "@haya/annotations";\n`;
+  const appsOf = (root: string) => toFableApps(analyseAll(root, root, false));
+  const appNames = (root: string) => appsOf(root).apps.map((a) => (a.Info === undefined ? "" : unwrapOption(a.Info).Name));
+
+  test("@App on a class declares an app, and the class is not a component", () => {
+    const root = project({
+      "src/main.ts": appImports + `@App({ name: "Shop", system: "Sys", kind: AppKind.Api })\nexport class Main {}\n@Responsibility({ description: "Sells" })\nexport class Sales {}`,
+    });
+    const ds = analyse(root, root);
+    expect(ds.filter((d) => d.kind === "app")).toMatchObject([{ name: "Shop", system: "Sys", appKind: "Api", project: "." }]);
+    // the entry point carries no responsibility or collaborator: only Sales is a class of the app
+    expect(ds.flatMap((d) => (d.kind === "app" ? [] : [d.componentName]))).toEqual(["Sales"]);
+    const { apps, diagnostics } = appsOf(root);
+    expect(diagnostics).toEqual([]);
+    expect(apps).toHaveLength(1);
+  });
+
+  test("a package with its own package.json is its own project", () => {
+    const root = project({
+      "src/api/main.ts": appImports + `@App({ name: "Api" })\nexport class Main {}\n@Responsibility({ description: "Serves" })\nexport class Serve {}`,
+      "src/worker/package.json": '{"name":"worker"}',
+      "src/worker/main.ts": appImports + `@App({ name: "Worker" })\nexport class Main {}\n@Responsibility({ description: "Works" })\nexport class Work {}`,
+    });
+    const ds = analyse(root, root);
+    expect(ds.filter((d) => d.kind === "responsibility").map((d) => [d.componentName, d.project])).toEqual([["Serve", "."], ["Work", "src/worker"]]);
+    const { apps, diagnostics } = appsOf(root);
+    expect(diagnostics).toEqual([]);
+    expect(appNames(root)).toEqual(["Api", "Worker"]);
+    expect(apps.map((a) => Array.from(a.Responsibilities).map((r) => r.ComponentName))).toEqual([["Serve"], ["Work"]]);
+  });
+
+  test("a package without an app joins the only app of the project", () => {
+    const root = project({
+      "src/main.ts": appImports + `@App({ name: "Api" })\nexport class Main {}`,
+      "src/lib/package.json": '{"name":"lib"}',
+      "src/lib/gateway.ts": appImports + `@Collaborator({ name: "Visa" })\nexport class VisaGateway {}`,
+    });
+    const { apps, diagnostics } = appsOf(root);
+    expect(diagnostics).toEqual([]);
+    expect(apps).toHaveLength(1);
+    expect(Array.from(apps[0].Collaborators).map((c) => c.Name)).toEqual(["Visa"]);
+  });
+
+  test("several apps in one package: an explicit app option places a class, an unplaced one is a warning", () => {
+    const root = project({
+      "src/main.ts":
+        appImports +
+        `@App({ name: "Api" })\nexport class ApiMain {}\n@App({ name: "Worker" })\nexport class WorkerMain {}
+@Responsibility({ description: "Serves", app: "Api" })\nexport class Serve {}
+@Responsibility({ description: "Works", app: "Worker" })\nexport class Work {}
+@Responsibility({ description: "Lost" })\nexport class Lost {}`,
+    });
+    const { apps, diagnostics } = appsOf(root);
+    expect(apps.map((a) => Array.from(a.Responsibilities).map((r) => r.ComponentName))).toEqual([["Serve"], ["Work"]]);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].isError).toBe(false);
+    expect(diagnostics[0].message).toMatch(/Lost is left out.*declares several apps \('Api', 'Worker'\)/);
+  });
+
+  test("a collaborator of kind Person is a user too, with the direction and system it says; Agent and MobileApp stay applications", () => {
+    const root = project({
+      "src/main.ts":
+        `import { App, AppKind, Collaborator, Direction, User } from "@haya/annotations";
+@App({ name: "Shop", system: "Sys" })
+@User("Customer", { description: "Pays" })
+export class Main {}
+@User("Support Agent", { kind: AppKind.Agent })
+@Collaborator({ name: "Pager", kind: AppKind.Person, direction: Direction.Downstream, system: "Ops" })
+@Collaborator({ name: "Shopper App", kind: AppKind.MobileApp })
+export class Screen {}`,
+    });
+    const { apps, diagnostics } = appsOf(root);
+    expect(diagnostics.filter((d) => d.isError)).toEqual([]);
+    const collaborators = Array.from(apps[0].Collaborators);
+    expect(collaborators.filter((c) => c.User).map((c) => c.Name)).toEqual(["Customer", "Support Agent", "Pager"]);
+    const pager = collaborators.find((c) => c.Name === "Pager")!;
+    expect(pager.Direction).toBe(2); // downstream (2), as written
+    expect(collaborators.find((c) => c.Name === "Shopper App")!.User).toBe(false);
+  });
+
+  test("two apps with the same name are an error", () => {
+    const root = project({
+      "src/main.ts": appImports + `@App({ name: "Api" })\nexport class One {}\n@App({ name: "api" })\nexport class Two {}`,
+    });
+    const { diagnostics } = appsOf(root);
+    expect(diagnostics.filter((d) => d.isError).map((d) => d.message)).toEqual(["The app 'api' is declared twice in ."]);
+  });
+
+  test("the top-level app() can be written once per package, @App as often as there are apps", () => {
+    const root = project({
+      "src/a.ts": appImports + `app({ name: "One" });`,
+      "src/b.ts": appImports + `app({ name: "Two" });`,
+    });
+    expect(problemsOf(root).some((p) => /^src\/b\.ts:2:\d+ app\(\) can only be called once per project/.test(p))).toBe(true);
+  });
+
+  test("a dependency that crosses to another app is dropped", () => {
+    const root = project({
+      "src/api/main.ts": appImports + `import { Work } from "../worker/work";\n@App({ name: "Api" })\nexport class Main {}\n@Responsibility({ description: "Serves" })\nexport class Serve { constructor(private w: Work) {} }`,
+      "src/worker/package.json": '{"name":"worker"}',
+      "src/worker/main.ts": appImports + `@App({ name: "Worker" })\nexport class WMain {}`,
+      "src/worker/work.ts": appImports + `@Responsibility({ description: "Works" })\nexport class Work {}`,
+    });
+    const { apps } = toFableApps(analyseAll(root, root, true));
+    expect(apps.map((a) => Array.from(a.Components).map((c) => [c.Name, Array.from(c.Dependencies).length]))).toEqual([[["Serve", 0]], [["Work", 0]]]);
   });
 });

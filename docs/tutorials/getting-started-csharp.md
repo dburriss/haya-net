@@ -26,8 +26,8 @@ Add this to any `.cs` file, for example `Haya.cs`:
 
 ```csharp
 using Haya;
-[assembly: Meta(
-    AppName = "CheckoutApi",
+[assembly: App(
+    Name = "CheckoutApi",
     Description = "Handles processing payment for a shopping cart",
     System = "HayaEcomm",
     Technology = ".NET 10 / ASP.NET Core",
@@ -38,7 +38,7 @@ namespace Example;
 [Responsibility(Description = "Handles order processing")]
 public class CreditCardPaymentUsecase { }
 
-[Collaborator(AppName = "Checkout",
+[Collaborator(Name = "Checkout",
     Relationship = Relationship.Internal,
     Direction = Direction.Upstream,
     System = "WebShop",

@@ -5,5 +5,5 @@ public class Lonely { }
 
 // A class carrying both attributes must yield one responsibility and one collaborator (regression test).
 [Responsibility(Description = "Does both")]
-[Collaborator(Description = "Also collaborates", AppName = "Elsewhere")]
+[Collaborator(Description = "Also collaborates", Name = "Elsewhere")]
 public class Both { }

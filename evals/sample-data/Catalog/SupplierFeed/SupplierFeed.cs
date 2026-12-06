@@ -1,7 +1,7 @@
 using Haya;
 
-[assembly: Meta(
-    AppName = "SupplierFeed",
+[assembly: App(
+    Name = "SupplierFeed",
     Description = "Receives the nightly supplier file",
     System = "Catalog",
     Repository = "shop/supplierfeed",

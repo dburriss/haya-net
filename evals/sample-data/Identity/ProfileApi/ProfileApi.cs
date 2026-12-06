@@ -1,8 +1,8 @@
 using Haya;
 using Npgsql;
 
-[assembly: Meta(
-    AppName = "ProfileApi",
+[assembly: App(
+    Name = "ProfileApi",
     Description = "Customer profiles and preferences",
     System = "Identity",
     Repository = "shop/profileapi",
@@ -47,7 +47,7 @@ public class ProfileApi(UserDbClient users)
     Protocol = "PostgreSQL",
     DataDescription = "Read profiles",
     Description = "Store for customer accounts",
-    AppName = "UserDb",
+    Name = "UserDb",
     System = "Identity",
     Relationship = Relationship.Internal,
     Repository = "shop/userdb",

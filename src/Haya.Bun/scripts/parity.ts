@@ -148,8 +148,9 @@ const sameMembers = (text: string) =>
     // yaml
     .replace(/^(\s*type: )(.*)$/gm, (_, a, t) => a + csharpType(t))
     .replace(/(kind: (?:Method|Property|Field|Event)\s*\n\s*name: )(\w)/g, (_, a, c) => a + c.toUpperCase());
-// The same comparison on a pair of example projects. `tsPath` -> `netPath` and the language are the only substitutions.
-const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: string, tsPath: string, netPath: string) => {
+// The same comparison on a pair of example projects. `tsPath` -> `netPath` (and the `more` pairs, for the files of a second
+// app) and the language are the only substitutions.
+const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: string, tsPath: string, netPath: string, more: [string, string][] = []) => {
   for (const { file, args } of cases) {
     const label = prefix + file;
     const net = join(out, "net-" + label);
@@ -157,10 +158,13 @@ const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: 
     const withOut = (a: string[], o: string) => a.map((x) => (x === file ? o : x));
     run(["dotnet", "run", "--no-build", "--project", tool, "--", ...withOut(args, net), sln], dotnetDir);
     run(["bun", "run", hayaTs, ...withOut(args, bun), "."], tsDir);
-    check(label, net, sameMembers(sameLanguage(readFileSync(bun, "utf8").replaceAll(tsPath, netPath))));
+    const mapped = [[tsPath, netPath], ...more].reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(bun, "utf8"));
+    check(label, net, sameMembers(sameLanguage(mapped)));
   }
 };
-compareExamples("", dotnetCwd, dotnetSln, tsCwd, "src/ecomm.ts", "HayaEcomm.cs");
+// The example has two apps (ADR027): PaymentsApi in the Example project and the root package, ReceiptWorker in the
+// Example.Worker project and in the src/worker package. The worker's files are the second path pair.
+compareExamples("", dotnetCwd, dotnetSln, tsCwd, "src/ecomm.ts", "HayaEcomm.cs", [["src/worker/worker.ts", "../Example.Worker/Worker.cs"]]);
 // Custom attributes / annotations with defaults (examples/dotnet-custom-attributes, examples/typescript/custom-annotations)
 compareExamples(
   "custom-",
