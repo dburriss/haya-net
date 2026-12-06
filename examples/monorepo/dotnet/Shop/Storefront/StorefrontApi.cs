@@ -1,0 +1,24 @@
+using Haya;
+
+namespace Shop.Storefront;
+
+// One project, three apps. Each app is declared with `[App]` on a class (ADR027). A project that declares several apps cannot
+// guess which one a class belongs to, so every attribute below names its app with `App = "..."`.
+//
+// This is the customer-facing API. A `User` on the class that carries `[App]` attaches to the app as a whole.
+[App(
+    Name = "StorefrontApi",
+    Description = "Serves the web shop and the shopper app",
+    System = "Shop",
+    Owner = "Storefront Team",
+    Repository = "org/shop",
+    Technology = ".NET 10 / ASP.NET Core",
+    Kind = AppKind.Api,
+    Lifecycle = "production",
+    Tier = "1")]
+[User("Customer",
+    App = "StorefrontApi",
+    Relationship = Relationship.External,
+    Description = "Buys from the web shop",
+    DataDescription = "Browses and buys")]
+public class StorefrontApi;

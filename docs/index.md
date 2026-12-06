@@ -18,6 +18,7 @@ Pick the page that matches what you are doing right now.
 - [Publish to a Backstage catalog](how-to/publish-to-backstage.md)
 - [Publish to the Datadog Software Catalog](how-to/publish-to-datadog.md)
 - [Document several systems together](how-to/document-multiple-systems.md)
+- [Document several apps in one project](how-to/document-several-apps-in-one-project.md): a monorepo, one `App` per entry point
 - [Include attributes from referenced packages](how-to/include-referenced-packages.md)
 - [Enable shell completion](how-to/enable-shell-completion.md): Tab for commands and the names of apps, systems and owners
 - [Configure Haya](how-to/configure-haya.md): keep flags in `.haya/config.json`

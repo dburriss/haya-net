@@ -212,3 +212,114 @@ let ``The example's apps describe, draw and list as separate apps`` () =
     Assert.Contains("\"ReceiptWorker\"", diagram)
     // PaymentsApi publishes to the worker in the same solution
     Assert.Contains("Payment completed", diagram)
+
+// ---- The monorepo example: several apps in one project ---------------------------------------------------------------
+
+/// The monorepo example solution: one project, three apps, every class naming its app with `App =`.
+let private monorepo =
+    task {
+        let! sln = "../../../../../examples/monorepo/dotnet/Monorepo.sln" |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
+        return! sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+    } |> Async.AwaitTask |> Async.RunSynchronously
+
+let private monorepoApps, private monorepoDiagnostics = Partition.apps monorepo.Projects monorepo.Components
+
+let private monorepoApp (name: string) =
+    monorepoApps |> List.find (fun a -> (App.info a.App).Name = name)
+
+let private responsibilitiesOf (a: PartitionedApp) = a.App.Responsibilities |> List.map (_.ComponentName)
+let private componentsOf (a: PartitionedApp) = a.App.Components |> List.map (_.Name)
+
+[<Fact>]
+let ``Monorepo: one project holds three apps and nothing is left out`` () =
+    Assert.Equal(1, monorepo.Projects.Length)
+    Assert.Empty monorepoDiagnostics
+    Assert.Equal<string list>([ "AdminPortal"; "OrderWorker"; "StorefrontApi" ], names monorepoApps)
+    let kinds = monorepoApps |> List.map (fun a -> (App.info a.App).Kind)
+    Assert.Equal<AppKind list>([ AppKind.WebApp; AppKind.Worker; AppKind.Api ], kinds)
+
+[<Fact>]
+let ``Monorepo: each class is in the app its attribute names`` () =
+    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService" ], responsibilitiesOf (monorepoApp "StorefrontApi"))
+    Assert.Equal<string list>([ "ShipmentBooker" ], responsibilitiesOf (monorepoApp "OrderWorker"))
+    Assert.Equal<string list>([ "RefundsPage"; "AuditLog" ], responsibilitiesOf (monorepoApp "AdminPortal"))
+    let collaborators (name: string) = (monorepoApp name).App.Collaborators |> List.map (_.Name)
+    Assert.Equal<string list>([ "Parcel Carrier" ], collaborators "OrderWorker")
+    // the order is the order of the source (file path, then position), not the order the file system listed the files in:
+    // AdminPortal.cs comes before RefundsPage.cs, though a directory listing may give them the other way round
+    Assert.Equal<string list>([ "Support Agent"; "StorefrontApi" ], collaborators "AdminPortal")
+    Assert.Equal<string list>([ "Shopper App"; "Payment Provider"; "OrderWorker"; "Customer" ], collaborators "StorefrontApi")
+    // the explicit name has done its work and is not kept
+    Assert.All(monorepoApps |> List.collect (fun a -> a.App.Collaborators), fun c -> Assert.Equal("", c.App))
+
+[<Fact>]
+let ``Monorepo: users of each kind attach to the app they name`` () =
+    let user (app: string) (name: string) = (monorepoApp app).App.Collaborators |> List.find (fun c -> c.Name = name)
+    let customer = user "StorefrontApi" "Customer"
+    Assert.True customer.User
+    Assert.Equal(AppKind.Person, customer.Kind)
+    Assert.Equal(Relationship.External, customer.Relationship)
+    // on the class that carries `[App]`, so it attaches to the app as a whole
+    Assert.Equal("", customer.ComponentName)
+    let shopper = user "StorefrontApi" "Shopper App"
+    Assert.True shopper.User
+    Assert.Equal(AppKind.MobileApp, shopper.Kind)
+    Assert.Equal("BasketController", shopper.ComponentName)
+    let agent = user "AdminPortal" "Support Agent"
+    Assert.True agent.User
+    Assert.Equal(AppKind.Agent, agent.Kind)
+    Assert.Equal(Relationship.Internal, agent.Relationship)
+    Assert.Equal(Direction.Upstream, agent.Direction)
+
+[<Fact>]
+let ``Monorepo: a class that names two apps is a component of both, with a responsibility each`` () =
+    let described (app: string) =
+        (monorepoApp app).App.Responsibilities |> List.find (fun r -> r.ComponentName = "AuditLog") |> _.Description
+    Assert.Equal("Records what customers do", described "StorefrontApi")
+    Assert.Equal("Records what the support team does", described "AdminPortal")
+    Assert.Contains("AuditLog", componentsOf (monorepoApp "StorefrontApi"))
+    Assert.Contains("AuditLog", componentsOf (monorepoApp "AdminPortal"))
+    Assert.DoesNotContain("AuditLog", componentsOf (monorepoApp "OrderWorker"))
+
+[<Fact>]
+let ``Monorepo: components and their dependencies stay within their own app`` () =
+    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService" ], componentsOf (monorepoApp "StorefrontApi"))
+    Assert.Equal<string list>([ "ShipmentBooker" ], componentsOf (monorepoApp "OrderWorker"))
+    Assert.Equal<string list>([ "RefundsPage"; "AuditLog" ], componentsOf (monorepoApp "AdminPortal"))
+    // the classes that carry only `[App]` (and a `[User]`) are no components of any app
+    let entryPoints = [ "StorefrontApi"; "OrderWorker"; "AdminPortal" ]
+    Assert.DoesNotContain(monorepoApps |> List.collect componentsOf, fun name -> List.contains name entryPoints)
+    let basket = (monorepoApp "StorefrontApi").App.Components |> List.find (fun c -> c.Name = "BasketController")
+    Assert.Equal<string list>([ "CheckoutService" ], basket.Dependencies |> List.map (_.Name))
+
+[<Fact>]
+let ``Monorepo: the apps reach each other inside the one system`` () =
+    let graph = Graph.ofApps Detail.Apps (monorepoApps |> List.map (_.App))
+    let edge (from: string) (``to``: string) = graph.Edges |> List.exists (fun e -> e.From = from && e.To = ``to``)
+    let id (name: string) = graph.Nodes |> List.find (fun n -> n.Name = name && n.Kind = Graph.NodeKind.App) |> _.Id
+    Assert.True(edge (id "StorefrontApi") (id "OrderWorker"), "StorefrontApi publishes to OrderWorker")
+    Assert.True(edge (id "AdminPortal") (id "StorefrontApi"), "AdminPortal calls StorefrontApi")
+
+[<Fact>]
+let ``Monorepo: a class that names no app is left out with a warning that lists the apps`` () =
+    // the same shape as the example, in memory: one project, three apps, one class that forgot `App =`
+    let source = """
+using Haya;
+[App(Name = "StorefrontApi", System = "Shop")] public class StorefrontApi { }
+[App(Name = "OrderWorker", System = "Shop")] public class OrderWorker { }
+[App(Name = "AdminPortal", System = "Shop")] public class AdminPortal { }
+[Responsibility(App = "OrderWorker", Description = "Books")] public class Booker { }
+[Responsibility(Description = "Forgot")] public class Forgotten { }
+[User("Customer", Description = "Buys")] public class Screen { }
+"""
+    let analysis = analyseProjects false [ "Shop", source ]
+    let apps, diagnostics = Partition.apps analysis.Projects analysis.Components
+    Assert.Equal<string list>([ "AdminPortal"; "OrderWorker"; "StorefrontApi" ], names apps)
+    Assert.Equal<string list>([ "Booker" ], apps |> List.collect classes)
+    Assert.All(diagnostics, fun d -> Assert.False d.IsError)
+    Assert.Equal(2, diagnostics.Length)
+    // the warning names the class and every app of the project to choose from
+    Assert.Contains(diagnostics, fun d ->
+        d.Message.Contains "Forgotten is left out"
+        && [ "AdminPortal"; "OrderWorker"; "StorefrontApi" ] |> List.forall (fun app -> d.Message.Contains $"'{app}'"))
+    Assert.Contains(diagnostics, fun d -> d.Message.Contains "Screen is left out")

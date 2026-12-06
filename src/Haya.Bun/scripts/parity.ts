@@ -1,9 +1,9 @@
 // Parity check: runs the .NET tool (Haya.Tool) on examples/dotnet and the Bun CLI on examples/typescript/example (and the
-// custom attribute examples next to them),
+// custom attribute examples next to them, and the monorepo example),
 // then diffs every output. The source path and the language the tools stamp are the only substitutions.
 // Each tool runs from its own example directory, because ComponentSource is relative to the current directory.
 //
-//   bun run parity            # needs the .NET SDK (the baseline) and `bun install` in examples/typescript/example and examples/typescript/custom-annotations
+//   bun run parity            # needs the .NET SDK (the baseline) and `bun install` in examples/typescript/example, examples/typescript/custom-annotations and examples/monorepo/typescript
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -86,7 +86,7 @@ const orgCases: { file: string; args: string[] }[] = [
 ];
 
 let failed = 0;
-const total = cases.length * 2 + multiCases.length + orgCases.length;
+const total = cases.length * 3 + multiCases.length + orgCases.length;
 // (the configuration cases below are counted as they run)
 const check = (file: string, net: string, actual: string) => {
   const expected = readFileSync(net, "utf8");
@@ -165,6 +165,24 @@ const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: 
 // The example has two apps (ADR027): PaymentsApi in the Example project and the root package, ReceiptWorker in the
 // Example.Worker project and in the src/worker package. The worker's files are the second path pair.
 compareExamples("", dotnetCwd, dotnetSln, tsCwd, "src/ecomm.ts", "HayaEcomm.cs", [["src/worker/worker.ts", "../Example.Worker/Worker.cs"]]);
+// One project (one package) hosting three apps, each class naming its app with `App =` (examples/monorepo). The .NET tool runs
+// from the Shop project folder, so its component sources are relative to that, like the TypeScript tool's to its package.
+compareExamples(
+  "monorepo-",
+  join(repo, "examples/monorepo/dotnet/Shop"),
+  join(repo, "examples/monorepo/dotnet/Monorepo.sln"),
+  join(repo, "examples/monorepo/typescript"),
+  "src/storefront/basket-controller.ts",
+  "Storefront/BasketController.cs",
+  [
+    ["src/storefront/checkout-service.ts", "Storefront/CheckoutService.cs"],
+    ["src/storefront/storefront-api.ts", "Storefront/StorefrontApi.cs"],
+    ["src/fulfilment/order-worker.ts", "Fulfilment/OrderWorker.cs"],
+    ["src/admin/admin-portal.ts", "Admin/AdminPortal.cs"],
+    ["src/admin/refunds-page.ts", "Admin/RefundsPage.cs"],
+    ["src/shared/audit-log.ts", "Shared/AuditLog.cs"],
+  ],
+);
 // Custom attributes / annotations with defaults (examples/dotnet-custom-attributes, examples/typescript/custom-annotations)
 compareExamples(
   "custom-",

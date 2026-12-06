@@ -673,3 +673,34 @@ export class Screen {}`,
     expect(apps.map((a) => Array.from(a.Components).map((c) => [c.Name, Array.from(c.Dependencies).length]))).toEqual([[["Serve", 0]], [["Work", 0]]]);
   });
 });
+
+describe("the monorepo example: one package, several apps (ADR027)", () => {
+  // examples/monorepo/typescript is one package (one package.json) with three @App classes. Every decorator names its app.
+  const root = resolve(import.meta.dir, "../../../examples/monorepo/typescript");
+  const { apps, diagnostics } = toFableApps(analyseAll(root, root, true));
+  const app = (name: string) => apps.find((a) => unwrapOption(a.Info!).Name === name)!;
+  const names = (xs: Iterable<{ ComponentName: string }>) => Array.from(xs).map((x) => x.ComponentName);
+
+  test("three apps, nothing left out", () => {
+    expect(diagnostics).toEqual([]);
+    expect(apps.map((a) => unwrapOption(a.Info!).Name)).toEqual(["AdminPortal", "OrderWorker", "StorefrontApi"]);
+  });
+
+  test("each class is in the app its decorator names", () => {
+    expect(names(app("StorefrontApi").Responsibilities)).toEqual(["AuditLog", "BasketController", "CheckoutService"]);
+    expect(names(app("OrderWorker").Responsibilities)).toEqual(["ShipmentBooker"]);
+    expect(names(app("AdminPortal").Responsibilities)).toEqual(["RefundsPage", "AuditLog"]);
+    // a class that names two apps is a component of both
+    const components = (name: string) => Array.from(app(name).Components).map((c) => c.Name);
+    expect(components("StorefrontApi")).toContain("AuditLog");
+    expect(components("AdminPortal")).toContain("AuditLog");
+    expect(components("OrderWorker")).not.toContain("AuditLog");
+  });
+
+  test("users of each kind attach to the app they name", () => {
+    const users = (name: string) => Array.from(app(name).Collaborators).filter((c) => c.User).map((c) => [c.Name, c.ComponentName]);
+    expect(users("StorefrontApi")).toEqual([["Shopper App", "BasketController"], ["Customer", ""]]);
+    expect(users("AdminPortal")).toEqual([["Support Agent", ""]]);
+    expect(users("OrderWorker")).toEqual([]);
+  });
+});

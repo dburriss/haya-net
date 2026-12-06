@@ -51,6 +51,23 @@ Run `generate.sh` in either folder. The two sets of describe files hold the same
 identical. Orders also depends on a Shipping service that has no describe file, so it appears as a stub in the Backstage
 catalog and as an extra system in the diagram. Describe files and solutions or projects can be mixed in one call.
 
+## Several apps in one project
+
+[monorepo](monorepo) is one project (one assembly, one package) that holds three apps: `StorefrontApi`, `OrderWorker` and
+`AdminPortal`, all in the system `Shop`. Each app is declared with `App` on a class, and every other class names its app with
+`App = "..."`. The example also has users of each kind (a customer, a shopper app and a support agent), apps that call each
+other, and a class that belongs to two apps.
+
+| Language | Annotations | Generated CRC |
+| --- | --- | --- |
+| C# | [Shop](monorepo/dotnet/Shop) (`Monorepo.sln`) | [CRC.md](monorepo/dotnet/Shop/CRC.md) |
+| TypeScript | [src](monorepo/typescript/src) | [CRC.md](monorepo/typescript/CRC.md) |
+
+Generate each `CRC.md` as above: `haya crc -cc ../Monorepo.sln` from `monorepo/dotnet/Shop`, and
+`bun run ../../../src/Haya.Bun/haya.ts crc -cc .` from `monorepo/typescript` (after `bun install`). `bun run parity` compares
+the two (`Storefront/BasketController.cs` becomes `src/storefront/basket-controller.ts`, and so on). See
+[Document several apps in one project](../docs/how-to/document-several-apps-in-one-project.md).
+
 ## Org-wide example
 
 [org-explorer](org-explorer) has nine systems, described by separate teams in a mix of JSON and YAML, merged in one

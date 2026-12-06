@@ -38,4 +38,5 @@ and a project can declare several. A class belongs to the application of its own
 `App =`: see [which application a class belongs to](../reference/attributes.md#which-application-a-class-belongs-to) and
 [ADR027](../adr/ADR027-app-and-user-attributes.md). Describe files let you gather more into one system, merged by system
 plus app name. See [ADR006](../adr/ADR006-multi-app-system-model.md) and the
-[how-to](../how-to/document-multiple-systems.md).
+[how-to](../how-to/document-multiple-systems.md). Several applications in one project: see
+[Document several apps in one project](../how-to/document-several-apps-in-one-project.md).

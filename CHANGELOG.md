@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exactly like `App` (with `AppName`/`appName` for the name) and will be removed in a later version.
 
 ### Added
+- A [monorepo example](examples/monorepo), in C# and TypeScript: one project holding three apps (`StorefrontApi`, `OrderWorker` and
+  `AdminPortal`), each class naming its app with `App =`, with users of each kind, apps that call each other, and a class that belongs
+  to two apps. `bun run parity` compares the two. New how-to:
+  [Document several apps in one project](docs/how-to/document-several-apps-in-one-project.md).
 - `User` (C# `[User("Customer", ...)]`, TypeScript `@User("Customer", {...})`): whoever or whatever uses an application, as a collaborator
   preset that is always upstream and has no system. `Kind` is `Person` (the default), and the new `AppKind.Agent` (an AI agent) and
   `AppKind.MobileApp`. It goes on any class: on a screen or controller it attaches to that class, on the class that carries `[App]` to the
@@ -62,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Fixed
+- The classes of a C# project are read in the order of the source (file path, then position in the file), not in the order the file
+  system listed the files. With several files in a project, `describe`, `crc` and the diagrams could list an app's classes in a
+  different order on another machine, and differently from the TypeScript tool.
 - Query commands and `haya mcp` resolve an id without its kind prefix: `ordering_orders_db` works like `app:ordering_orders_db` (also `sys:` and `type:`). The whole slug must match, an exact name still wins over a bare id, and printed ids keep their prefix.
 - `haya mcp`: `find` lists without terms: `entity=app` (or any kind) or a filter alone lists everything that matches, `*` counts as no terms, and a truncated list says how to see the rest. Before, `terms` was required and agents got "No matches." when they tried `*`.
 

@@ -47,6 +47,8 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\examples\dotnet\Example\Example.csproj" />
+      <!-- built (and restored) for MultiAppTests to open Monorepo.sln, but not referenced: the in-memory tests read every referenced assembly -->
+      <ProjectReference Include="..\..\examples\monorepo\dotnet\Shop\Shop.csproj" ReferenceOutputAssembly="false" />
       <ProjectReference Include="..\..\src\Haya.Cli\Haya.Cli.fsproj" />
       <ProjectReference Include="..\..\src\Haya.Core\Haya.Core.fsproj" />
       <ProjectReference Include="..\..\src\Haya.Roslyn\Haya.Roslyn.fsproj" />

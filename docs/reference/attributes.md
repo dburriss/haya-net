@@ -93,6 +93,9 @@ A class that cannot be placed (its project declares several applications, or dec
 it names none) is a warning that names the class and the choices, and is left out. Two applications with the same name are an
 error. The applications are listed ordered by name.
 
+For a project that holds several applications, see [Document several apps in one project](../how-to/document-several-apps-in-one-project.md)
+and the [monorepo example](../../examples/monorepo).
+
 ## Responsibility
 
 A use case, feature or capability of the application.

@@ -47,7 +47,7 @@ Start with the tutorial for your stack:
 - [Custom C# attributes](docs/tutorials/custom-attributes-csharp.md)
 - [Custom TypeScript annotations](docs/tutorials/custom-attributes-typescript.md)
 
-See the annotated [C# example](examples/dotnet/Example/HayaEcomm.cs) and its [generated CRC](examples/dotnet/Example/CRC.md).
+See the annotated [C# example](examples/dotnet/Example/HayaEcomm.cs) and its [generated CRC](examples/dotnet/Example/CRC.md). For several apps in one project, see the [monorepo example](examples/monorepo).
 
 ## What it does
 
