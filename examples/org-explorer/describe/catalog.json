@@ -43,6 +43,22 @@
           "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
           "repository": "shop/stocklevels",
           "owner": "Warehouse team"
+        },
+        {
+          "direction": "Upstream",
+          "tech": "LLM",
+          "protocol": "HTTPS",
+          "dataDescription": "Looks up products",
+          "description": "A partner's LLM assistant that answers shoppers' product questions",
+          "name": "Shopping Assistant",
+          "system": "",
+          "relationship": "External",
+          "componentName": "AssistantController",
+          "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
+          "repository": "",
+          "owner": "",
+          "kind": "Agent",
+          "user": true
         }
       ],
       "components": [

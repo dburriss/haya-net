@@ -44,10 +44,10 @@
   tier: medium
   subtype: people
   prompt: >-
-    Which apps are used directly by a person (a customer, a picker, ...) rather than only by other apps? People
-    themselves are not apps.
+    Which apps are used directly by a user (a person such as a customer or a picker, a mobile app, or an AI agent)
+    rather than only by other apps? Users are not apps.
   format: apps
-  expect: { apps: [MobileBff, PickingApp, WebShop] }
+  expect: { apps: [CatalogApi, MobileBff, PickingApp, RefundService, ReportingUi, WebShop] }
 
 - id: M05
   kind: system

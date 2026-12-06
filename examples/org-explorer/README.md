@@ -1,8 +1,9 @@
 # Org-wide explorer example
 
 Nine systems of an imaginary company (Storefront, Ordering, Billing, Catalog, Warehouse, Shipping, Notifications, Identity
-and Analytics) shown as one graph, with the people who use them: a customer of the storefront and a picker in the
-warehouse (users, `user: true` with `kind: Person`). It is too big for a readable level 2 Mermaid diagram, which is what the
+and Analytics) shown as one graph, with the users of its apps (`user: true`, as `User` declares them): people (a customer of
+the storefront, a picker in the warehouse, an analyst), a mobile app (the shopper app), and AI agents (a support agent that
+issues refunds, a reporting agent, and a partner's shopping assistant), each with its own `kind` (`Person`, `MobileApp`, `Agent`). It is too big for a readable level 2 Mermaid diagram, which is what the
 [interactive explorer](https://dburriss.github.io/haya-net/) is for.
 
 Each team publishes the describe file for its own system (`haya describe -o describe/orders.yaml Orders/Orders.sln` in its

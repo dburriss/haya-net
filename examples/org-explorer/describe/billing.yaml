@@ -401,6 +401,21 @@ apps:
         componentSource: Billing/RefundService/RefundService.cs
         repository: shop/ledgerservice
         owner: Billing team
+      -
+        direction: Upstream
+        tech: LLM
+        protocol: HTTPS
+        dataDescription: Issues refunds
+        description: LLM agent that handles refund requests from customers
+        name: Support Agent
+        system: ''
+        relationship: Internal
+        componentName: RefundsController
+        componentSource: Billing/RefundService/RefundService.cs
+        repository: ''
+        owner: ''
+        kind: Agent
+        user: true
     components:
       -
         constructors:

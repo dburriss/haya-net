@@ -187,6 +187,22 @@
           "owner": "",
           "kind": "Person",
           "user": true
+        },
+        {
+          "direction": "Upstream",
+          "tech": "iOS / Android",
+          "protocol": "HTTPS",
+          "dataDescription": "Browses and checks out",
+          "description": "iOS and Android app for shoppers",
+          "name": "Shopper App",
+          "system": "",
+          "relationship": "External",
+          "componentName": "ShopperAppController",
+          "componentSource": "Storefront/MobileBff/MobileBff.ts",
+          "repository": "",
+          "owner": "",
+          "kind": "MobileApp",
+          "user": true
         }
       ],
       "app": {

@@ -88,6 +88,36 @@ apps:
         componentSource: Analytics/ReportingUi/ReportingUi.cs
         repository: shop/datawarehouse
         owner: Analytics team
+      -
+        direction: Upstream
+        tech: ''
+        protocol: HTTPS
+        dataDescription: Reads reports
+        description: Reads the sales and stock reports
+        name: Analyst
+        system: ''
+        relationship: Internal
+        componentName: ReportsPage
+        componentSource: Analytics/ReportingUi/ReportingUi.ts
+        repository: ''
+        owner: ''
+        kind: Person
+        user: true
+      -
+        direction: Upstream
+        tech: LLM
+        protocol: HTTPS
+        dataDescription: Pulls weekly figures
+        description: LLM agent that summarises the weekly numbers
+        name: Reporting Agent
+        system: ''
+        relationship: Internal
+        componentName: SummaryJob
+        componentSource: Analytics/ReportingUi/ReportingUi.ts
+        repository: ''
+        owner: ''
+        kind: Agent
+        user: true
     app:
       name: ReportingUi
       description: Dashboards for the business
