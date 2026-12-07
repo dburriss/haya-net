@@ -20,7 +20,7 @@ namespace Shop.Storefront;
     Direction = Direction.Downstream,
     Protocol = "AMQP",
     DataDescription = "Order placed")]
-public class CheckoutService
+public class CheckoutService(PriceList prices)
 {
-    public Task<bool> Place(string basketId, string cardToken, int amountInCents) => Task.FromResult(amountInCents > 0);
+    public Task<bool> Place(string basketId, string cardToken, int amountInCents) => Task.FromResult(prices.Total(amountInCents) > 0);
 }

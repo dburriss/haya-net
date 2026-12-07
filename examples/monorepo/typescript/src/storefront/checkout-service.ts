@@ -1,4 +1,5 @@
 import { Collaborator, Direction, Relationship, Responsibility } from "@haya/annotations";
+import { PriceList } from "./pricing-rules.ts";
 
 @Responsibility({ app: "StorefrontApi", description: "Turns a basket into a paid order" })
 @Collaborator({
@@ -23,7 +24,9 @@ import { Collaborator, Direction, Relationship, Responsibility } from "@haya/ann
   dataDescription: "Order placed",
 })
 export class CheckoutService {
+  constructor(private readonly prices: PriceList) {}
+
   place(basketId: string, cardToken: string, amountInCents: number): Promise<boolean> {
-    return Promise.resolve(amountInCents > 0);
+    return Promise.resolve(this.prices.total(amountInCents) > 0);
   }
 }

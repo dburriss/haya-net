@@ -1,0 +1,3 @@
+# In examples/, `haya` runs the .NET tool built from this repository (see scripts/bin/haya).
+[env]
+_.path = ["{{config_root}}/../scripts/bin"]

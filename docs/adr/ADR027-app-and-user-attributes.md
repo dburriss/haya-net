@@ -39,7 +39,11 @@ Haya is at v0 and in beta, so these can be fixed now, in one breaking change, wi
   that declares none (a web project with its libraries stays one app, as it is today); and when no app is declared anywhere,
   one app with empty details, as today. A class that cannot be placed is a warning that names the class and the apps, and is
   left out: its project declares several apps and it names none, or its project declares none and the solution has several.
-  An explicit name that is not declared is a warning, and the class stays with its project's app. Two apps with the same name
+  An explicit name that is not declared is a warning, and the class stays with its project's app.
+  (Amended: a class that cannot be placed that way is not left out at once. It belongs to every app whose classes reach it,
+  directly or through other such classes or types without an attribute, along the dependencies of ADR018; the classes that
+  carry `[App]` and the classes placed by the rules above are where the walk starts, and it stops at a class of another app.
+  It is left out, with the warning, only when no app reaches it.) Two apps with the same name
   are an error, whether in one project or two, not a merge: the first is the app. The apps come out ordered by name.
 - **Where the rule lives.** In `Haya.Core`, once, so both analysers agree: an analyser reports what each project or package
   holds (`ProjectContent`: an identity and its descriptors; the identity is not a field of the descriptors and is never written
@@ -47,8 +51,12 @@ Haya is at v0 and in beta, so these can be fixed now, in one breaking change, wi
   the diagnostics. The explicit name is a field of the responsibility and collaborator descriptors, cleared once the descriptor
   is in its app, and is not written to describe files. A component goes with the app that owns its class, and a dependency on a
   class of another app is dropped (a dependency is within one app, ADR018). The cache keeps one type graph per app.
-- **Not a component.** A class that carries `[App]` is the app's entry point and is not drawn as a component by itself. A class
-  that also carries `[Responsibility]` or `[Collaborator]` is a component for those, as before.
+- **A class of the app.** (Amended: first decided as "not a component".) A class that carries `[App]` is a component of its app
+  in the model (`App.Components`, so in `describe --detail members`) even when it carries nothing else, and it is where the walk
+  that places the classes naming no app starts. A `[User]` on it still attaches to the app as a whole (it names no class), and, in
+  a project with several apps, to the app the class declares. The graph, the diagrams, the CRC document and the cache's types are
+  built from responsibilities and collaborators, so the class is not drawn, not a CRC section and not listed by `type ls`:
+  an entry point has nothing to say there.
 - `Haya.Core` gets what the model already has room for: the descriptor case `Meta` becomes `AppDecl of AppDescriptor` (a case
   named `App` would hide the `App` module), `App.Meta` becomes `App.Info`, and the analysers return a list of `App` per
   solution instead of one. `Graph.fs` already resolves a list of apps, so it changes little.
@@ -103,6 +111,10 @@ Haya is at v0 and in beta, so these can be fixed now, in one breaking change, wi
   writes the new keys.
 
 ### Consequences
+- **Placing by reference, implemented.** `ProjectContent` carries two more things: `AppClasses` (the classes that carry `[App]`,
+  by app) and `Uses` (which annotated class reaches which). `Partition.apps` also reads the components' own `Dependencies`. When a
+  solution declares several apps the analysers walk the dependencies whatever the depth, so `describe` does not depend on
+  `--detail`; the components themselves are still only in the result at `--detail components` and `members`.
 - **A breaking change for every user, softened for `Meta`.** `Meta` keeps working, with a deprecation warning. Everything
   else is breaking: `AppName` on `Collaborator` becomes `Name`, and the `describe`
   JSON key `appName` becomes `name`, so documents and tools that read them break. There are no aliases for these, and the

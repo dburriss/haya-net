@@ -1,7 +1,7 @@
 import { App, AppKind, Relationship, User } from "@haya/annotations";
 
 // One package, three apps. Each app is declared with `@App` on a class (ADR027). A package that declares several apps cannot
-// guess which one a class belongs to, so every decorator below names its app with `app: "..."`.
+// guess which one a class belongs to, so a class names its app with `app: "..."`, or is placed by what reaches it (PricingRules).
 //
 // This is the customer-facing API. A `@User` on the class that carries `@App` attaches to the app as a whole.
 @App({
