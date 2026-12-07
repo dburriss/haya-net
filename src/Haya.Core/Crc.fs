@@ -29,6 +29,16 @@ module Crc =
         |> Markdown.addHeading level "Collaborators"
         |> Markdown.addTable ["Collaborator"; "Component"; "Description" ] (app.Collaborators |> List.map collaboratorRow)
 
+    /// The "Noteworthy components" table (ADR028). Nothing when the app has no `[Important]` class, so documents without
+    /// one are unchanged.
+    let internal buildImportantsForMd (level: int) (app: App) doc =
+        if app.Importants.IsEmpty then doc
+        else
+            doc
+            |> Markdown.addBlankLine
+            |> Markdown.addHeading level "Noteworthy components"
+            |> Markdown.addTable ["Component"; "Description"] (app.Importants |> List.map (fun i -> [componentCell i.ComponentName i.ComponentSource; i.Description]))
+
     let internal mermaidC4Level1 (apps: App list) doc =
         let diagram = Diagram.sprintMermaidC4L1 apps
         doc |> Markdown.addCode (Some "mermaid") diagram
@@ -45,6 +55,7 @@ module Crc =
             |> buildResponsibilitiesForMd 2 app
             |> Markdown.addBlankLine
             |> buildCollaboratorsForMd 2 app
+            |> buildImportantsForMd 2 app
             |> Markdown.addBlankLine
         | _ ->
             apps
@@ -55,6 +66,7 @@ module Crc =
                 |> buildResponsibilitiesForMd 3 app
                 |> Markdown.addBlankLine
                 |> buildCollaboratorsForMd 3 app
+                |> buildImportantsForMd 3 app
                 |> Markdown.addBlankLine) doc
 
     let sprintMarkdown cmd (apps: App list) =

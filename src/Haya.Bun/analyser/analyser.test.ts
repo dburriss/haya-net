@@ -29,8 +29,8 @@ const project = (files: Record<string, string>): string => {
 
 afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
-const imports = `import { AppKind, Collaborator, Direction, app, Relationship, Responsibility } from "@haya/annotations";\n`;
-const definers = `import { AppKind, Direction, Relationship, defineCollaborator, defineApp, defineResponsibility, app } from "@haya/annotations";\n`;
+const imports = `import { AppKind, Collaborator, Direction, Important, app, Relationship, Responsibility } from "@haya/annotations";\n`;
+const definers = `import { AppKind, Direction, Relationship, defineCollaborator, defineApp, defineResponsibility, defineImportant, app } from "@haya/annotations";\n`;
 const problemsOf = (root: string): string[] => {
   try {
     analyse(root, root);
@@ -148,14 +148,28 @@ export class Triage {}`,
     expect(problemsOf(root)[0]).toMatch(/^src\/a\.ts:2:\d+ 'kind' must be a AppKind member/);
   });
 
-  test("orders responsibilities, then collaborators, then app; files by path; repeated decorators in source order", () => {
+  test("reads the description and app of @Important", () => {
+    const root = project({ "src/a.ts": imports + `@Important({ description: "Core rule", app: "Web" })\nexport class Rule {}` });
+    expect(analyse(root, root)[0]).toEqual({ kind: "important", description: "Core rule", componentName: "Rule", componentSource: "src/a.ts", app: "Web", project: "." });
+  });
+
+  test("a custom important applies its defaults", () => {
     const root = project({
-      "src/b.ts": imports + `@Collaborator({ name: "B1" })\n@Collaborator({ name: "B2" })\n@Responsibility({ description: "rb" })\nexport class B {}`,
-      "src/a.ts": imports + `app({ name: "M" });\n@Responsibility({ description: "ra" })\nexport class A {}\n@Collaborator({ name: "A1" })\nexport class A2 {}`,
+      "src/a.ts": definers + `export const Key = defineImportant({ description: "Key class" });\n@Key()\nexport class A {}\n@Key({ description: "Other" })\nexport class B {}`,
     });
     const ds = analyse(root, root);
-    const label = (d: DescriptorInfo) => (d.kind === "responsibility" ? `R:${d.description}` : d.kind === "collaborator" ? `C:${d.name}` : `M:${d.name}`);
-    expect(ds.map(label)).toEqual(["R:ra", "R:rb", "C:A1", "C:B1", "C:B2", "M:M"]);
+    expect(ds.map((d) => d.kind)).toEqual(["important", "important"]);
+    expect(ds.map((d) => (d as { description: string }).description)).toEqual(["Key class", "Other"]);
+  });
+
+  test("orders responsibilities, then collaborators, then importants, then app; files by path; repeated decorators in source order", () => {
+    const root = project({
+      "src/b.ts": imports + `@Collaborator({ name: "B1" })\n@Collaborator({ name: "B2" })\n@Responsibility({ description: "rb" })\nexport class B {}\n@Important({ description: "ib" })\nexport class B2 {}`,
+      "src/a.ts": imports + `app({ name: "M" });\n@Responsibility({ description: "ra" })\nexport class A {}\n@Collaborator({ name: "A1" })\nexport class A2 {}\n@Important({ description: "ia" })\nexport class A3 {}`,
+    });
+    const ds = analyse(root, root);
+    const label = (d: DescriptorInfo) => (d.kind === "responsibility" ? `R:${d.description}` : d.kind === "collaborator" ? `C:${d.name}` : d.kind === "important" ? `I:${d.description}` : `M:${d.name}`);
+    expect(ds.map(label)).toEqual(["R:ra", "R:rb", "C:A1", "C:B1", "C:B2", "I:ia", "I:ib", "M:M"]);
   });
 
   test("resolves by symbol: import aliases and namespace imports work, same-named functions elsewhere are ignored", () => {
@@ -570,7 +584,7 @@ describe("several apps (ADR027)", () => {
   const appsOf = (root: string) => toFableApps(analyseAll(root, root, false));
   const appNames = (root: string) => appsOf(root).apps.map((a) => (a.Info === undefined ? "" : unwrapOption(a.Info).Name));
 
-  test("@App on a class declares an app, and the class is not a component", () => {
+  test("@App on a class declares an app, and the class is a component of it", () => {
     const root = project({
       "src/main.ts": appImports + `@App({ name: "Shop", system: "Sys", kind: AppKind.Api })\nexport class Main {}\n@Responsibility({ description: "Sells" })\nexport class Sales {}`,
     });
@@ -662,6 +676,73 @@ export class Screen {}`,
     expect(problemsOf(root).some((p) => /^src\/b\.ts:2:\d+ app\(\) can only be called once per project/.test(p))).toBe(true);
   });
 
+  describe("a class that names no app is placed by what reaches it", () => {
+    const imports = `import { App, Important, Responsibility, User } from "@haya/annotations";\n`;
+    const shop = (extra: string) =>
+      project({
+        "src/shop.ts":
+          imports +
+          `@App({ name: "Web", system: "Shop" })\n@User("Customer", { description: "Buys", dataDescription: "Browses" })\nexport class WebApp {}\n` +
+          `@App({ name: "Jobs", system: "Shop" })\nexport class JobsApp {}\n` +
+          extra,
+      });
+    const responsibilities = (a: { Responsibilities: Iterable<{ ComponentName: string }> }) =>
+      Array.from(a.Responsibilities).map((r) => r.ComponentName).sort();
+    const appByName = (apps: { Info?: unknown }[], name: string) => apps.find((a) => unwrapOption(a.Info as never).Name === name)!;
+
+    test.each([false, true])("through classes without attributes, and a user on an App class, with members %p", (members) => {
+      const root = shop(
+        `@Responsibility({ app: "Web", description: "Takes orders" })\nexport class Orders { constructor(private p: Pricing) {} }\n` +
+          `export class Pricing { constructor(private t: TaxTable) {} }\n` +
+          `export class TaxTable { constructor(private l: Ledger) {} }\n` +
+          `@Responsibility({ description: "Keeps the books" })\nexport class Ledger {}\n` +
+          `@Responsibility({ description: "Nobody uses it" })\nexport class Orphan {}\n`,
+      );
+      const { apps, diagnostics } = toFableApps(analyseAll(root, root, members));
+      const web = appByName(apps as never, "Web") as never as (typeof apps)[number];
+      const jobs = appByName(apps as never, "Jobs") as never as (typeof apps)[number];
+      expect(responsibilities(web)).toEqual(["Ledger", "Orders"]);
+      expect(responsibilities(jobs)).toEqual([]);
+      expect(diagnostics.map((d) => d.message).filter((m) => m.includes("Orphan is left out"))).toHaveLength(1);
+      expect(diagnostics).toHaveLength(1);
+      // the user on the App class goes with that class's own app although the package declares two
+      expect(Array.from(web.Collaborators).map((c) => c.Name)).toEqual(["Customer"]);
+      if (members) {
+        expect(Array.from(web.Components).map((c) => c.Name).sort()).toEqual(["Ledger", "Orders", "WebApp"]);
+        expect(Array.from(jobs.Components).map((c) => c.Name)).toEqual(["JobsApp"]);
+      } else {
+        expect(Array.from(web.Components)).toEqual([]);
+      }
+    });
+
+    test("an @Important-only class is annotated and placed by reachability", () => {
+      const root = shop(
+        `@Responsibility({ app: "Web", description: "Takes orders" })\nexport class Orders { constructor(private r: Rules) {} }\n` +
+          `@Important({ description: "Prices everything" })\nexport class Rules {}\n`,
+      );
+      const { apps, diagnostics } = toFableApps(analyseAll(root, root, true));
+      expect(diagnostics).toEqual([]);
+      const web = appByName(apps as never, "Web") as never as (typeof apps)[number];
+      const jobs = appByName(apps as never, "Jobs") as never as (typeof apps)[number];
+      expect(Array.from(web.Importants).map((i) => i.ComponentName)).toEqual(["Rules"]);
+      expect(Array.from(jobs.Importants)).toEqual([]);
+      expect(Array.from(web.Components).map((c) => c.Name).sort()).toEqual(["Orders", "Rules", "WebApp"]);
+    });
+
+    test("a class reached by two apps belongs to both, and a cycle is walked once", () => {
+      const root = shop(
+        `@Responsibility({ app: "Web", description: "Takes orders" })\nexport class Orders { constructor(private a: Audit) {} }\n` +
+          `@Responsibility({ app: "Jobs", description: "Sends mail" })\nexport class Mailer { constructor(private a: Audit) {} }\n` +
+          `@Responsibility({ description: "Records" })\nexport class Audit { constructor(private o: Other) {} }\n` +
+          `@Responsibility({ description: "Other" })\nexport class Other { constructor(private a: Audit) {} }\n`,
+      );
+      const { apps, diagnostics } = toFableApps(analyseAll(root, root, false));
+      expect(diagnostics).toEqual([]);
+      expect(responsibilities(appByName(apps as never, "Web") as never)).toEqual(["Audit", "Orders", "Other"]);
+      expect(responsibilities(appByName(apps as never, "Jobs") as never)).toEqual(["Audit", "Mailer", "Other"]);
+    });
+  });
+
   test("a dependency that crosses to another app is dropped", () => {
     const root = project({
       "src/api/main.ts": appImports + `import { Work } from "../worker/work";\n@App({ name: "Api" })\nexport class Main {}\n@Responsibility({ description: "Serves" })\nexport class Serve { constructor(private w: Work) {} }`,
@@ -670,7 +751,10 @@ export class Screen {}`,
       "src/worker/work.ts": appImports + `@Responsibility({ description: "Works" })\nexport class Work {}`,
     });
     const { apps } = toFableApps(analyseAll(root, root, true));
-    expect(apps.map((a) => Array.from(a.Components).map((c) => [c.Name, Array.from(c.Dependencies).length]))).toEqual([[["Serve", 0]], [["Work", 0]]]);
+    expect(apps.map((a) => Array.from(a.Components).map((c) => [c.Name, Array.from(c.Dependencies).length]))).toEqual([
+      [["Main", 0], ["Serve", 0]],
+      [["WMain", 0], ["Work", 0]],
+    ]);
   });
 });
 
@@ -686,8 +770,8 @@ describe("the monorepo example: one package, several apps (ADR027)", () => {
     expect(apps.map((a) => unwrapOption(a.Info!).Name)).toEqual(["AdminPortal", "OrderWorker", "StorefrontApi"]);
   });
 
-  test("each class is in the app its decorator names", () => {
-    expect(names(app("StorefrontApi").Responsibilities)).toEqual(["AuditLog", "BasketController", "CheckoutService"]);
+  test("each class is in the app its decorator names, or the app that reaches it", () => {
+    expect(names(app("StorefrontApi").Responsibilities)).toEqual(["AuditLog", "BasketController", "CheckoutService", "PricingRules"]);
     expect(names(app("OrderWorker").Responsibilities)).toEqual(["ShipmentBooker"]);
     expect(names(app("AdminPortal").Responsibilities)).toEqual(["RefundsPage", "AuditLog"]);
     // a class that names two apps is a component of both

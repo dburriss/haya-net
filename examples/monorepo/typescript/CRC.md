@@ -41,6 +41,7 @@ This document describes the components, responsibilities, and collaborators for 
 |Records what customers do|[AuditLog](src/shared/audit-log.ts)|
 |Keeps a customer's basket|[BasketController](src/storefront/basket-controller.ts)|
 |Turns a basket into a paid order|[CheckoutService](src/storefront/checkout-service.ts)|
+|Prices a basket: discounts and delivery costs|[PricingRules](src/storefront/pricing-rules.ts)|
 
 ### Collaborators
 
@@ -50,6 +51,12 @@ This document describes the components, responsibilities, and collaborators for 
 |Payment Provider|[CheckoutService](src/storefront/checkout-service.ts)|Charges cards|
 |OrderWorker|[CheckoutService](src/storefront/checkout-service.ts)||
 |Customer||Buys from the web shop|
+
+### Noteworthy components
+
+|Component|Description|
+|---|---|
+|[DiscountCodes](src/storefront/discount-codes.ts)|A code that is applied twice is refunded twice: keep its rules in one place|
 
 ```mermaid
 C4Context

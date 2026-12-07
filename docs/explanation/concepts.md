@@ -17,10 +17,11 @@ It is a floor, not a replacement for good documentation: enough for a new joiner
 - **System**: a collection of applications that work together to provide a service.
 - **Application**: a single deployable piece of software. Declared once with `App`.
 - **Responsibility**: a use case, feature or capability an application has.
+- **Important**: a class worth surfacing, with the reason, without a CRC card. Declared with `Important`.
 - **Collaborator**: another application or system it interacts with, with a direction and a relationship.
 - **User**: whoever or whatever uses an application: a person, an AI agent or a mobile app. A user is a collaborator that is
   always upstream, and it has no application of its own, so no `App`. Declared with `User`.
-- **CRC**: Component, Responsibilities, Collaborators, after the idea of a CRC card. A "component" is the class that carries an annotation.
+- **CRC**: Component, Responsibilities, Collaborators, after the idea of a CRC card. A "component" is the class that carries an annotation. Classes with `Important` appear in the CRC document as a separate "Noteworthy components" table.
 
 ## How the model becomes diagrams
 

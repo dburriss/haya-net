@@ -5,7 +5,7 @@
 <h3 align="center">Living architecture docs, generated from your code.</h3>
 
 <p align="center">
-  Haya reads small annotations you put next to your code (<code>Responsibility</code>, <code>Collaborator</code>, <code>App</code>)
+  Haya reads small annotations you put next to your code (<code>Responsibility</code>, <code>Important</code>, <code>Collaborator</code>, <code>App</code>)
   and generates CRC documents, C4 diagrams, a Backstage catalog and Datadog Software Catalog entities, for <b>C#</b> and <b>TypeScript</b> codebases.
 </p>
 
@@ -51,7 +51,7 @@ See the annotated [C# example](examples/dotnet/Example/HayaEcomm.cs) and its [ge
 
 ## What it does
 
-- **CRC documents.** Components, Responsibilities and Collaborators as Markdown, optionally with embedded diagrams. See the [CLI reference](docs/reference/cli.md).
+- **CRC documents.** Components, Responsibilities and Collaborators as Markdown, with a "Noteworthy components" table for classes marked `[Important]`, optionally with embedded diagrams. See the [CLI reference](docs/reference/cli.md).
 - **C4 diagrams.** Level 1 (system context) and level 2 (containers) as Mermaid. See [Generate C4 diagrams](docs/how-to/generate-diagrams.md).
 - **Interactive explorer.** `diagram -f html` writes one self-contained page that starts with every system collapsed and lets you open systems, follow relationships, search and filter, for systems too big for a static diagram. See [Explore the system graph](docs/how-to/explore-the-system-graph.md), or try the [live example](https://dburriss.github.io/haya-net/) (built in CI from [examples/org-explorer](examples/org-explorer)).
 - **Backstage catalog.** One component per application with dependencies. See [Publish to Backstage](docs/how-to/publish-to-backstage.md).

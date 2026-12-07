@@ -69,7 +69,7 @@ t:Example.PaymentService  type  PaymentService  Example/HayaEcomm.cs:27
 ...
 ```
 
-A row is `id  kind  name`, then `[lifecycle]` for a non-production app, ` — summary` when there is one (cut to 80 characters), and
+A row is `id  kind  name`, then `[lifecycle]` for a non-production app, ` — summary` when there is one (cut to 80 characters; for a class with `Important` and no responsibility, its description), and
 the location (`file:line` for a type). A system or owner row ends with its app count. An owner's id is written `owner:<name>`.
 If more types matched than are shown, a line says so and how to list them (`... N more types: find with entity=type and app=...`).
 The last line is `N shown of M`, the rows shown against the total that matched. With no match the answer is `No matches.`
@@ -88,7 +88,7 @@ Details of one system, app, owner or type.
 **Output:** the first line is the id, kind and name, for example `t:Example.PaymentService  type  PaymentService`. Then the
 fields that are known, one per line: `name` (the full name, when it differs), `at` (`file:line`), `responsibilities` (a list)
 or `about`, `owner`, `system`, `app`, `repository`, `tech`, `kind` (the app kind), `tier`, `lifecycle`, `annotated` (types:
-`yes` or `no`), and the link counts `links out: ...` and `links in: ...`, for example `references 1, inherits 1`. A system
+`yes` or `no`), `important` (types: `yes`, only when the type carries `[Important]`), and the link counts `links out: ...` and `links in: ...`, for example `references 1, inherits 1`. A system
 or owner adds its roll-ups (`uses (rolled up)`, `used by (rolled up)`), and an owner its systems, apps and counts by lifecycle
 and tier. With `full`, the members, constructors and neighbours are listed as `out:` and `in:` lines with `->` and `<-`.
 

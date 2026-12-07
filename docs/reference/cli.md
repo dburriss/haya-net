@@ -36,7 +36,7 @@ See [Include attributes from referenced packages](../how-to/include-referenced-p
 
 ## `crc`
 
-Components, Responsibilities and Collaborators as Markdown.
+Components, Responsibilities and Collaborators as Markdown, plus a "Noteworthy components" table for an app that has classes with `Important`.
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
@@ -51,14 +51,14 @@ A [describe file](describe-format.md) of the analysed code.
 | --- | --- | --- |
 | `-o`, `--output-path` | Output file | `./haya.json` or `./haya.yaml` |
 | `-f`, `--format` | `json` or `yaml` | `json` |
-| `-d`, `--detail` | `apps` (responsibilities, collaborators and the app), `components` (the same as `apps` today: the classes are already named on each responsibility and collaborator) or `members` (adds each annotated class's constructors, public members and dependencies, see [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md)). Written to the file as `detail` | `apps` |
+| `-d`, `--detail` | `apps` (responsibilities, important classes, collaborators and the app), `components` (the same as `apps` today: the classes are already named on each responsibility, important class and collaborator) or `members` (adds each annotated class's constructors, public members and dependencies, see [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md)). Written to the file as `detail` | `apps` |
 
 ## `diagram`
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `-o`, `--output-path` | Output file | `./c4-system-context.mermaid`, or `./diagram.html` for `-f html` |
-| `-d`, `--detail` | `systems` (systems and how they connect), `apps` (the apps inside their systems), `components` (the classes inside the apps) or `members` (also each class's constructors, public members and dependencies). With `-f html`, `components` adds the classes to the explorer and `members` their constructors, members and dependencies; `systems` and `apps` give the same page. In the Mermaid diagram, `members` also draws a `uses` relationship for each dependency between two classes of an app | `systems` |
+| `-d`, `--detail` | `systems` (systems and how they connect), `apps` (the apps inside their systems), `components` (the classes inside the apps: those with a responsibility, `Important` or collaborator) or `members` (also each class's constructors, public members and dependencies). With `-f html`, `components` adds the classes to the explorer and `members` their constructors, members and dependencies; `systems` and `apps` give the same page. The dashed lines between classes are drawn only from `members`: `components` shows the classes without them. In the Mermaid diagram, `members` also draws a `uses` relationship for each dependency between two classes of an app | `systems` |
 | `-f`, `--diagram-format` | `mermaid`, or `html` (an interactive explorer, one self-contained page) | `mermaid` |
 
 ## `backstage`

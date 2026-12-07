@@ -31,8 +31,8 @@ Level 2 draws each application inside its system, labelled with the `Technology`
 ## Draw the classes inside each application (level 3)
 
 `--detail components` draws each application that has annotated classes as a boundary around them. A class is every class with
-a `[Responsibility]` or `[Collaborator]` (`@Responsibility`/`@Collaborator` in TypeScript); it shows the technology of its
-source file (`.cs` is C#, `.ts` is TypeScript; a type from a referenced assembly has none) and its responsibilities. Each
+a `[Responsibility]`, `[Important]` or `[Collaborator]` (`@Responsibility`/`@Important`/`@Collaborator` in TypeScript); it shows the technology of its
+source file (`.cs` is C#, `.ts` is TypeScript; a type from a referenced assembly has none) and its responsibilities followed by, for an `[Important]` class, the reason it is important. Each
 collaborator is a relationship from the class it is on. Between two of your applications, the line joins the classes that
 name each other; when the other application has no class that names this one, it goes to a box for that application inside
 its boundary. Applications without annotated classes, and ones known only from a collaborator, are drawn as at level 2.

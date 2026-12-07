@@ -31,7 +31,7 @@ Pick the page that matches what you are doing right now.
 - [Query commands](reference/cli-query.md): `system`, `app`, `owner`, `type`, `find`, `cache` and `completions`.
 - [MCP tools](reference/mcp-tools.md): `find`, `show`, `relations` and `impact` for coding agents, served by `haya mcp` (C# only).
 - [Configuration](reference/configuration.md): settings, files, environment variables and `haya config`.
-- [Attributes and annotations](reference/attributes.md): `App`, `Responsibility`, `Collaborator` and their enums.
+- [Attributes and annotations](reference/attributes.md): `App`, `Responsibility`, `Important`, `Collaborator`, `User` and their enums.
 - [Describe file format](reference/describe-format.md)
 - [Graph format](reference/graph-format.md): the data embedded in the interactive html diagram.
 

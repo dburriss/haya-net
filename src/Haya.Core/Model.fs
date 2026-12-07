@@ -24,6 +24,16 @@ type ResponsibilityDescriptor = {
     App: string
 }
 
+/// A class marked `[Important]` (ADR028): a component worth showing, with a short reason.
+type ImportantDescriptor = {
+    Description: string
+    ComponentName: string
+    ComponentSource: string
+    /// The app named by an explicit `App =` on the attribute; "" when not given. Like `ResponsibilityDescriptor.App` it is
+    /// only read while the apps are worked out and is not written to describe files.
+    App: string
+}
+
 type CollaboratorDescriptor = {
     Direction: Direction
     Tech: string
@@ -65,6 +75,7 @@ type AppDescriptor = {
 type Descriptor =
     | Responsibility of ResponsibilityDescriptor
     | Collaborator of CollaboratorDescriptor
+    | Important of ImportantDescriptor
     | AppDecl of AppDescriptor
     
 
@@ -75,6 +86,9 @@ module Descriptor =
     let responsibilities (descriptors: Descriptor list) =
         descriptors |> List.choose (function | Responsibility x -> Some x | _ -> None) 
     
+    let importants (descriptors: Descriptor list) =
+        descriptors |> List.choose (function | Important x -> Some x | _ -> None)
+
     let apps (descriptors: Descriptor list) =
         descriptors |> List.choose (function | AppDecl x -> Some x | _ -> None)
 
@@ -133,6 +147,8 @@ type App = {
     Info: AppDescriptor option
     Responsibilities: ResponsibilityDescriptor list
     Collaborators: CollaboratorDescriptor list
+    /// The classes marked `[Important]` (ADR028).
+    Importants: ImportantDescriptor list
     /// What the app is written in, as known by the analyser. `Unknown` when the source did not say.
     Language: Language
     /// The constructors and members of the annotated classes. Empty unless analysed (or described) at `Detail.Members`.
@@ -146,6 +162,7 @@ module App =
         { Info = descriptors |> Descriptor.apps |> List.tryHead
           Responsibilities = descriptors |> Descriptor.responsibilities
           Collaborators = descriptors |> Descriptor.collaborators
+          Importants = descriptors |> Descriptor.importants
           Language = Language.Unknown
           Components = [] }
 
@@ -196,11 +213,23 @@ module Users =
         let primary = declared |> List.tryFind (fun c -> c.Description <> "") |> Option.defaultWith (fun () -> List.head declared)
         { primary with Owner = declared |> List.map (_.Owner) |> List.tryFind (fun o -> o <> "") |> Option.defaultValue "" }
 
+/// A class that carries `[App]`: the app it declares and where it is.
+type AppClass = { AppName: string; ClassName: string; ClassSource: string }
+
+/// An annotated class reaching another annotated class, directly or through types that carry no attribute.
+type ClassUse = { FromName: string; FromSource: string; ToName: string; ToSource: string }
+
 /// What one project (C#) or package (TypeScript) holds, as an analyser found it. `Project` is the identity of the
 /// project (its assembly name, or the folder of its package): it only groups descriptors and is never written out.
 type ProjectContent = {
     Project: string
     Descriptors: Descriptor list
+    /// The classes that carry `[App]` (not an assembly's), as (app name, class name, class source). Such a class is a
+    /// component of its app even when it carries nothing else (ADR027).
+    AppClasses: AppClass list
+    /// The annotated classes each annotated class of this project reaches, by name and source, whatever lies between
+    /// them. Together with the components' own `Dependencies` it is what a class of no app is placed by (ADR027).
+    Uses: ClassUse list
 }
 
 /// A problem found while working out which app each class belongs to. An error (`IsError`) stops the command; a warning is
@@ -289,19 +318,29 @@ module Partition =
         let report (cls: string) (reason: string) =
             let who = if cls = "" then "A user on an [App] class" else cls
             diagnostics.Add (warning $"{who} is left out: {reason}")
-        let placed =
+        // every descriptor of a class, in source order, with the app its project or its `App` gives it, or why it has none:
+        // such a class is held back until the classes of the apps have been walked (below)
+        let all =
             [ for p in projects do
                 for d in p.Descriptors do
                     match d with
-                    | Responsibility r ->
-                        match place p.Project r.App r.ComponentName with
-                        | Ok key -> yield key, d
-                        | Error why -> report r.ComponentName why
-                    | Collaborator c ->
-                        match place p.Project c.App c.ComponentName with
-                        | Ok key -> yield key, d
-                        | Error why -> report c.ComponentName why
+                    | Responsibility r -> yield d, place p.Project r.App r.ComponentName, (r.ComponentName, r.ComponentSource)
+                    | Collaborator c -> yield d, place p.Project c.App c.ComponentName, (c.ComponentName, c.ComponentSource)
+                    | Important i -> yield d, place p.Project i.App i.ComponentName, (i.ComponentName, i.ComponentSource)
                     | AppDecl _ -> () ]
+        // the classes that carry [App], by the app they declare
+        let appClasses =
+            [ for p in projects do
+                for ac in p.AppClasses do
+                    match unique |> List.tryFind (fun (project, a) -> project = p.Project && lower a.Name = lower ac.AppName) with
+                    | Some found -> yield appKey found, (ac.ClassName, ac.ClassSource)
+                    | None -> () ]
+        // which annotated class reaches which: what the analysers record per project, and the components' own dependencies
+        let reaches =
+            let fromProjects = projects |> List.collect (fun p -> p.Uses |> List.map (fun u -> (u.FromName, u.FromSource), (u.ToName, u.ToSource)))
+            let fromComponents =
+                components |> List.collect (fun c -> c.Dependencies |> List.map (fun d -> (c.Name, c.Source), (d.Name, d.Source)))
+            fromProjects @ fromComponents |> List.groupBy fst |> List.map (fun (k, xs) -> k, xs |> List.map snd |> List.distinct) |> Map.ofList
         let everyUser = projects |> List.collect (fun p -> p.Descriptors |> List.choose (function Collaborator c -> Some c | _ -> None))
         for (_, declared) in Users.declarations everyUser do
             match Users.descriptions declared with
@@ -321,10 +360,49 @@ module Partition =
             match unique with
             | [] -> (match appList with (k, _) :: _ -> k | [] -> key)
             | _ -> key
+        // the classes of an app by its own say: those placed in it, and those that carry its [App]
+        let rootsOf (key: string * string) =
+            Set.ofList
+                [ for (_, outcome, ck) in all do
+                    match outcome with
+                    | Ok k when normalise k = key && fst ck <> "" -> yield ck
+                    | _ -> ()
+                  for (k, ck) in appClasses do
+                    if normalise k = key then yield ck ]
+        // a class that names no app, in a project that cannot give it one, belongs to each app whose classes reach it, directly
+        // or through others of its own (a walk that stops at a class of another app); cycles are walked once
+        let held =
+            all |> List.choose (fun (_, outcome, ck) -> match outcome with Error _ when fst ck <> "" -> Some ck | _ -> None) |> Set.ofList
+        let reachedBy =
+            appList
+            |> List.map (fun (key, _) ->
+                let roots = rootsOf key
+                let seen = ref roots
+                let frontier = ref (Set.toList roots)
+                while not frontier.Value.IsEmpty do
+                    let next =
+                        [ for c in frontier.Value do
+                            for n in reaches |> Map.tryFind c |> Option.defaultValue [] do
+                                if not (seen.Value.Contains n) && held.Contains n then yield n ]
+                        |> List.distinct
+                    seen.Value <- Set.union seen.Value (Set.ofList next)
+                    frontier.Value <- next
+                key, Set.intersect seen.Value held)
+            |> Map.ofList
+        let reachedAtAll = reachedBy |> Map.toList |> List.fold (fun acc (_, s) -> Set.union acc s) Set.empty
+        for (d, outcome, ck) in all do
+            match outcome with
+            | Error why when not (reachedAtAll.Contains ck) ->
+                let cls = match d with Responsibility r -> r.ComponentName | Collaborator c -> c.ComponentName | Important i -> i.ComponentName | AppDecl _ -> ""
+                report cls why
+            | _ -> ()
         let build (key: string * string, info: AppDescriptor option) =
-            let mine = placed |> List.filter (fun (k, _) -> normalise k = key) |> List.map snd
-            let own = mine |> List.map (fun d -> match d with Responsibility r -> Some (r.ComponentName, r.ComponentSource) | Collaborator c -> Some (c.ComponentName, c.ComponentSource) | AppDecl _ -> None) |> List.choose id
-            let ownedBy = own |> List.filter (fun (n, _) -> n <> "") |> Set.ofList
+            let reached = reachedBy |> Map.tryFind key |> Option.defaultValue Set.empty
+            let mine =
+                all
+                |> List.filter (fun (_, outcome, ck) -> match outcome with Ok k -> normalise k = key | Error _ -> reached.Contains ck)
+                |> List.map (fun (d, _, _) -> d)
+            let ownedBy = Set.union (rootsOf key) reached
             let comps =
                 components
                 |> List.filter (fun c -> ownedBy.Contains (c.Name, c.Source))
@@ -334,6 +412,7 @@ module Partition =
                   // the explicit `App` has done its work: the descriptor sits in its app now, and is not written out
                   Responsibilities = mine |> List.choose (function Responsibility r -> Some { r with App = "" } | _ -> None)
                   Collaborators = mine |> List.choose (function Collaborator c -> Some { c with App = "" } | _ -> None)
+                  Importants = mine |> List.choose (function Important i -> Some { i with App = "" } | _ -> None)
                   Language = Language.Unknown
                   Components = [] }
                 |> App.withComponents comps

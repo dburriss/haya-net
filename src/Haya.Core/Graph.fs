@@ -19,7 +19,7 @@ module Graph =
     /// A dependency of a class on another class of its app (ADR018): its id, and the unannotated types in between.
     type ComponentLink = { Id: string; Via: string list }
 
-    /// A class of an app that carries a `[Responsibility]` or `[Collaborator]`: its name and the source it was found in
+    /// A class of an app that carries a `[Responsibility]`, `[Collaborator]` or `[Important]`: its name and the source it was found in
     /// (relative to the analysed root; `Assembly::Namespace.Type` for a type from a referenced assembly).
     type Component =
         { /// The app id, `__`, then the class name; a second class of the same name in the app gets `_2`, and so on.
@@ -28,6 +28,8 @@ module Graph =
           Source: string
           /// The descriptions of the class's responsibilities, in the order they were found.
           Responsibilities: string list
+          /// The descriptions of the class's `[Important]` (ADR028): at most one, as a list for the document.
+          Important: string list
           /// `Detail.Members` only: each public constructor's parameters.
           Constructors: Parameter list list
           /// `Detail.Members` only: the public members declared on the class.
@@ -144,6 +146,7 @@ module Graph =
                 else None
             (a.Responsibilities |> List.map (fun r -> r.ComponentName, r.ComponentSource))
             @ (a.Collaborators |> List.map (fun c -> c.ComponentName, c.ComponentSource))
+            @ (a.Importants |> List.map (fun i -> i.ComponentName, i.ComponentSource))
             |> List.filter (fun (name, _) -> name <> "")
             |> List.distinct
             |> List.sort
@@ -159,6 +162,10 @@ module Graph =
                       Responsibilities =
                           a.Responsibilities
                           |> List.filter (fun r -> r.ComponentName = name && r.ComponentSource = source)
+                          |> List.map (_.Description)
+                      Important =
+                          a.Importants
+                          |> List.filter (fun i -> i.ComponentName = name && i.ComponentSource = source && i.Description <> "")
                           |> List.map (_.Description)
                       Constructors = detailOf name source |> Option.map (_.Constructors) |> Option.defaultValue []
                       Members = detailOf name source |> Option.map (_.Members) |> Option.defaultValue []

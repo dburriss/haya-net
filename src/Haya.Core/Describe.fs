@@ -15,8 +15,9 @@ module Describe =
     /// 0.7 changed no key: the version moves with graph 0.6, which renamed `dependsOn` to `uses` (ADR022).
     /// 0.8 renamed `appName` to `name` (collaborators and the app block) and an app's `meta` block to `app` (ADR027), and
     /// added the optional boolean `user` of a collaborator (a user: `Person`, `Agent` or `MobileApp`, see `kind`).
+    /// 0.9 added the optional per-app `importants` array: the classes marked `[Important]` (ADR028).
     [<Literal>]
-    let Version = "0.8"
+    let Version = "0.9"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

@@ -32,6 +32,12 @@ haya diagram -f html --detail members -o system.html ./Example.sln
 The parts marked *with `--detail members`* only appear on such a page. Members make the page bigger, so leave them off
 unless you need them.
 
+**The thin dashed lines between classes need `--detail members`.** Those lines are the code dependencies between an app's
+annotated classes (through types that carry no attribute, too). They are worked out by analysing the type graph, which only
+happens at `members`, and the page is a snapshot: a page made with `--detail components` shows the classes but no lines
+between them, and the browser cannot add them. If classes you expect to be connected look unrelated, export again with
+`--detail members`. Lines only join classes of the same app, so a class shared by two apps shows its own lines inside each one.
+
 To see one first, open the [live example](https://dburriss.github.io/haya-net/), built in CI from [examples/org-explorer](../../examples/org-explorer).
 
 ## Read the page
@@ -49,7 +55,7 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/),
   kind, the tier and a lifecycle dot. The **Kind**, **Tier** and **Lifecycle** buttons at the top are the legend for those
   glyphs, and the **Legend** at the bottom left explains the rest.
 - An app with its own `[App]` lists its **Responsibilities**. *With `--detail components`* it also lists its **Components**, after its relationships:
-  each class that carries a `[Responsibility]` or `[Collaborator]`, with the source file it is in.
+  each class that carries a `[Responsibility]`, `[Important]` or `[Collaborator]`, with the source file it is in, and for `[Important]` its description. The panel of such a class shows the description under **Important**.
 - A system or app lists its **Inbound** and **Outbound** relationships. A line lists what it carries as bullets,
   `Publish events [AMQP]`, under a header such as `Ordering → Billing`, or `Ordering ↔ Billing` with a list for each
   direction.

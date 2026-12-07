@@ -51,6 +51,13 @@ module Encode =
             "componentSource", str x.ComponentSource
         ]
 
+    let important (x: ImportantDescriptor) =
+        record [
+            "description", str x.Description
+            "componentName", str x.ComponentName
+            "componentSource", str x.ComponentSource
+        ]
+
     let collaborator (x: CollaboratorDescriptor) =
         record [
             "direction", str (direction x.Direction)
@@ -128,6 +135,8 @@ module Encode =
             "collaborators", x.Collaborators |> List.map collaborator |> List.toArray |> JsonValue.Array
             // optional: only written at `--detail members`
             if not x.Components.IsEmpty then "components", x.Components |> array componentDetail
+            // optional (0.9): only written when the app has classes marked `[Important]`
+            if not x.Importants.IsEmpty then "importants", x.Importants |> array important
             match x.Info with
             | Some m -> "app", appInfo m
             | None -> ()
@@ -148,8 +157,9 @@ module Encode =
 
     /// Version of the graph document embedded in the interactive html diagram. 0.6 renamed a component's `dependsOn` to `uses` (ADR022).
     /// 0.7 renamed the node kind `person` to `user`, which also holds AI agents and mobile apps (the node's `appKind`, ADR027).
+    /// 0.8 added the optional `important` strings of a component: the descriptions of its `[Important]` (ADR028).
     [<Literal>]
-    let GraphVersion = "0.7"
+    let GraphVersion = "0.8"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -186,6 +196,7 @@ module Encode =
                             yield "name", str c.Name
                             yield! optional "source" c.Source
                             if not c.Responsibilities.IsEmpty then yield "responsibilities", strings c.Responsibilities
+                            if not c.Important.IsEmpty then yield "important", strings c.Important
                             // optional: only at `--detail members`
                             if not c.Constructors.IsEmpty then yield "constructors", constructors c.Constructors
                             if not c.Uses.IsEmpty then

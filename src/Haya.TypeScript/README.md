@@ -15,6 +15,7 @@ export class CreditCardPaymentUsecase {}
 ```
 
 - `@Responsibility({...})` and `@Collaborator({...})` are class decorators and are repeatable.
+- `@Important({ description, app? })` marks a class worth surfacing, with the reason, without a CRC card. It is not repeatable; the class appears in the explorer and diagrams, and in the CRC under "Noteworthy components".
 - `@App({...})` goes on the application's entry point class, once per application: a package can declare several, and a class
   belongs to the application of its own package (the nearest folder with a `package.json`) or to the one it names with `app`.
   The class is not a component by itself.
@@ -23,7 +24,7 @@ export class CreditCardPaymentUsecase {}
 - Values must be static: string literals, template literals without substitutions, and `AppKind.*`, `Direction.*` /
   `Relationship.*` members. Otherwise `haya` reports an error with file and line.
 
-To bake options into your own annotation, declare it with `defineResponsibility`, `defineCollaborator` or
+To bake options into your own annotation, declare it with `defineResponsibility`, `defineImportant`, `defineCollaborator` or
 `defineApp`; options written at the usage site override the defaults:
 
 ```ts

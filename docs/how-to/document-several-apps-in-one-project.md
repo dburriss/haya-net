@@ -26,12 +26,14 @@ export class StorefrontApi {}
 export class OrderWorker {}
 ```
 
-A class that carries only `App` is the entry point, not a component. It does not appear in the component diagram.
+A class that carries only `App` is a class of its app (it is in the app's `components` in `describe --detail members`), and the
+place Haya starts from when it works out which app the other classes belong to (step 2). It has no responsibility, so it is not
+a CRC section and not a box in the diagrams.
 
 ## 2. Say which app every other class belongs to
 
-With one app in the project, a class belongs to it. With several, Haya cannot guess, so every `Responsibility`,
-`Collaborator` and `User` names its app with `App` (TypeScript: `app`):
+With one app in the project, a class belongs to it. With several, Haya cannot tell from the project, so a `Responsibility`,
+`Important`, `Collaborator` or `User` names its app with `App` (TypeScript: `app`):
 
 ```csharp
 [Responsibility(App = "OrderWorker", Description = "Books a shipment for every placed order")]
@@ -57,6 +59,11 @@ public class AuditLog { }
 
 A `User` goes on any class, with the same `App`. On the class that carries `[App]` it attaches to the app as a whole; on any
 other class it attaches to that class, which shows where the interaction happens.
+
+A class can leave `App` out when an app uses it. Haya places a class that names none with every app whose classes reach it,
+directly or through other classes (including classes that carry no attribute). In the example `PricingRules` has no `App`: `CheckoutService`
+(`StorefrontApi`) uses `PriceList`, which uses `PricingRules`, so `PricingRules` is a class of `StorefrontApi`. A class that two apps
+reach belongs to both. Name the app when no app reaches a class, or when you want it somewhere else.
 
 An app can name another app of the same project as a collaborator, as `StorefrontApi` does for `OrderWorker` in the example.
 Use `System = "Shop"` (the shared system) and leave out `Description`: the diagram takes it from the app.
@@ -85,7 +92,7 @@ Haya reports these on stderr:
 
 | Message | Cause | Fix |
 | --- | --- | --- |
-| `Lost is left out: ... declares several apps ('A', 'B')` (warning) | A class in a project with several apps names none | Add `App = "A"` |
+| `Lost is left out: ... declares several apps ('A', 'B')` (warning) | A class in a project with several apps names none, and no app's classes reach it | Add `App = "A"`, or use it from a class of the app |
 | `... names the app 'X', which is not declared` (warning) | `App` has a name no `[App]` declares, or a typo | Fix the name. The class stays with its project's app |
 | `The app 'X' is declared twice in P` or `... in P and in Q` (error) | Two `[App]` with the same name, compared without case | Rename one |
 

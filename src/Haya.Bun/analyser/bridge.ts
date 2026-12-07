@@ -4,6 +4,8 @@ import {
   AppModule_ofDescriptors,
   Partition_apps,
   ProjectContent,
+  AppClass,
+  ClassUse,
   AppModule_withComponents,
   AppModule_withLanguage,
   ComponentDetail,
@@ -14,8 +16,10 @@ import {
   Descriptor_Collaborator,
   Descriptor_AppDecl,
   Descriptor_Responsibility,
+  Descriptor_Important,
   AppDescriptor,
   ResponsibilityDescriptor,
+  ImportantDescriptor,
   type Descriptor_$union,
 } from "../fable_output/Haya.Core/Model.ts";
 import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Core/Dependencies.ts";
@@ -50,6 +54,8 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
   switch (d.kind) {
     case "responsibility":
       return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource, d.app));
+    case "important":
+      return Descriptor_Important(new ImportantDescriptor(d.description, d.componentName, d.componentSource, d.app));
     case "collaborator":
       return Descriptor_Collaborator(
         new CollaboratorDescriptor(
@@ -125,8 +131,22 @@ export interface PartitionResult {
  * that crosses to another app.
  */
 export const toFableApps = (analysis: Analysis): PartitionResult => {
+  // what each annotated class reaches: the dependencies are walked over bare components when the analysis holds no members
+  const identities = analysis.annotated.map((c) => ({ name: c.name, source: c.source, constructors: [], members: [] }) satisfies ComponentInfo);
+  const walked = Array.from(withDependencies(identities, analysis.typeGraph));
+  const projectOfClass = new Map(analysis.annotated.map((c) => [`${c.name}\u0000${c.source}`, c.project]));
   const projects = [...new Set(analysis.descriptors.map((d) => d.project))].map(
-    (project) => new ProjectContent(project, toFableDescriptors(analysis.descriptors.filter((d) => d.project === project))),
+    (project) =>
+      new ProjectContent(
+        project,
+        toFableDescriptors(analysis.descriptors.filter((d) => d.project === project)),
+        ofArray(analysis.appClasses.filter((c) => c.project === project).map((c) => new AppClass(c.app, c.name, c.source))),
+        ofArray(
+          walked
+            .filter((c) => projectOfClass.get(`${c.Name}\u0000${c.Source}`) === project)
+            .flatMap((c) => Array.from(c.Dependencies).map((d) => new ClassUse(c.Name, c.Source, d.Name, d.Source))),
+        ),
+      ),
   );
   const [partitioned, diagnostics] = Partition_apps(ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
   return {

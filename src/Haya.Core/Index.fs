@@ -9,9 +9,9 @@ open Haya.Core.Analysis
 /// components or collaborator resolution is re-derived here. Free of reflection so it compiles under Fable.
 module Index =
 
-    /// Version of the persisted index document.
+    /// Version of the persisted index document. 0.3 added `Important` to an entity (ADR028).
     [<Literal>]
-    let Version = "0.2"
+    let Version = "0.3"
 
     module internal Text =
         open System
@@ -113,7 +113,9 @@ module Index =
           FullName: string
           /// A type that carries a `[Responsibility]` or `[Collaborator]` (a component of its app).
           Annotated: bool
-          /// The first responsibility, else the description; "" when neither.
+          /// A type that carries an `[Important]` (ADR028).
+          Important: bool
+          /// The first responsibility, else the important description, else the description; "" when none.
           Summary: string
           Responsibilities: string list
           Owner: string
@@ -197,7 +199,7 @@ module Index =
     // ------------------------------------------------------------------------------------------ building
 
     let private emptyEntity : Entity =
-        { Id = ""; Kind = Type; Name = ""; FullName = ""; Annotated = false; Summary = ""; Responsibilities = []
+        { Id = ""; Kind = Type; Name = ""; FullName = ""; Annotated = false; Important = false; Summary = ""; Responsibilities = []
           Owner = ""; System = ""; App = ""; Repository = ""; Source = ""; Line = 0; Members = []; Constructors = []
           Tech = ""; AppKind = ""; Tier = ""; Lifecycle = "" }
 
@@ -270,10 +272,11 @@ module Index =
                 | None -> appNodes |> List.tryFind (fun n -> n.Name.ToLowerInvariant() = name.ToLowerInvariant())
         let systemOf (n: Graph.Node) =
             n.Parent |> Option.bind (fun p -> Map.tryFind p nodeById) |> Option.map (_.Name) |> Option.defaultValue ""
-        let summaryOf (resps: string list) (description: string) =
-            match resps with
-            | r :: _ -> r
-            | [] -> description
+        let summaryOf (resps: string list) (important: string list) (description: string) =
+            match resps, important with
+            | r :: _, _ -> r
+            | [], i :: _ -> i
+            | [], [] -> description
 
         // ---- the type entities: one candidate per type node; the components with no type node join them
         let typeCandidates =
@@ -324,13 +327,15 @@ module Index =
 
         let typeEntity (id: string, c: Candidate) =
             let resps = c.Comp |> Option.map (_.Responsibilities) |> Option.defaultValue []
+            let important = c.Comp |> Option.map (_.Important) |> Option.defaultValue []
             { emptyEntity with
                 Id = id
                 Kind = Type
                 Name = c.Name
                 FullName = c.FullName
                 Annotated = c.Comp.IsSome
-                Summary = summaryOf resps ""
+                Important = not important.IsEmpty
+                Summary = summaryOf resps important ""
                 Responsibilities = resps
                 Owner = c.AppNode |> Option.map (_.Owner) |> Option.defaultValue ""
                 System = c.AppNode |> Option.map systemOf |> Option.defaultValue ""
@@ -352,7 +357,7 @@ module Index =
                 Name = n.Name
                 FullName = n.Name
                 Annotated = n.HasMeta
-                Summary = summaryOf n.Responsibilities n.Description
+                Summary = summaryOf n.Responsibilities [] n.Description
                 Responsibilities = n.Responsibilities
                 Owner = n.Owner
                 System = (if n.Kind = Graph.NodeKind.User then "" else system)
@@ -714,6 +719,7 @@ module Index =
               "name", Json.str e.Name
               if e.FullName <> e.Name then yield! optional "fullName" e.FullName
               if e.Kind = Type then "annotated", JsonValue.Boolean e.Annotated
+              if e.Important then "important", JsonValue.Boolean true
               yield! optional "summary" e.Summary
               if not e.Responsibilities.IsEmpty then "responsibilities", Json.strings e.Responsibilities
               yield! optional "owner" e.Owner

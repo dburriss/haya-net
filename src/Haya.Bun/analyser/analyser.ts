@@ -18,6 +18,17 @@ const DIRECTIONS: readonly Direction[] = ["Upstream", "Downstream"];
 const RELATIONSHIPS: readonly Relationship[] = ["Owned", "Shared", "Internal", "External"];
 const APP_KINDS: readonly AppKind[] = ["Service", "WebApp", "Api", "Worker", "Database", "Queue", "Person", "Agent", "MobileApp"];
 
+export interface ImportantInfo {
+  kind: "important";
+  description: string;
+  componentName: string;
+  componentSource: string;
+  /** The app named by an explicit `app` option (ADR027); "" when not given. */
+  app: string;
+  /** The package the class is in (see `projectOf`): groups descriptors while the apps are worked out, never written out. */
+  project: string;
+}
+
 export interface ResponsibilityInfo {
   kind: "responsibility";
   description: string;
@@ -69,7 +80,7 @@ export interface AppInfo {
   project: string;
 }
 
-export type DescriptorInfo = ResponsibilityInfo | CollaboratorInfo | AppInfo;
+export type DescriptorInfo = ResponsibilityInfo | ImportantInfo | CollaboratorInfo | AppInfo;
 
 export interface ParameterInfo {
   name: string;
@@ -120,6 +131,10 @@ export interface Analysis {
   components: ComponentInfo[];
   /** The type graph the dependencies between annotated classes are walked over in Haya.Core (ADR018). Empty without members. */
   typeGraph: { nodes: TypeNodeInfo[]; edges: TypeEdgeInfo[] };
+  /** Every annotated class (a class with only `@App` is one), with the package it is in; with or without members. */
+  annotated: { name: string; source: string; project: string }[];
+  /** The classes that carry `@App`, by the app they declare (ADR027). */
+  appClasses: { app: string; name: string; source: string; project: string }[];
 }
 
 export interface Problem {
@@ -144,6 +159,7 @@ export class AnalysisError extends Error {
 type OptionSpec = Record<string, { type: "string" | "Direction" | "Relationship" | "AppKind" }>;
 
 const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, app: { type: "string" } };
+const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, app: { type: "string" } };
 const COLLABORATOR_OPTIONS: OptionSpec = {
   direction: { type: "Direction" },
   technology: { type: "string" },
@@ -186,9 +202,10 @@ const APP_OPTIONS: OptionSpec = {
 const META_OPTIONS: OptionSpec = { ...Object.fromEntries(Object.entries(APP_OPTIONS).filter(([k]) => k !== "name")), appName: { type: "string" } };
 
 /** `App` is the decorator on a class, `app` the top-level call (and `meta` its deprecated form). */
-type AnnotationName = "Responsibility" | "Collaborator" | "User" | "App" | "app" | "meta";
+type AnnotationName = "Responsibility" | "Important" | "Collaborator" | "User" | "App" | "app" | "meta";
 const SPECS: Record<AnnotationName, OptionSpec> = {
   Responsibility: RESPONSIBILITY_OPTIONS,
+  Important: IMPORTANT_OPTIONS,
   Collaborator: COLLABORATOR_OPTIONS,
   User: USER_OPTIONS,
   App: APP_OPTIONS,
@@ -327,6 +344,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
 
   const DEFINERS: Record<string, AnnotationName> = {
     defineResponsibility: "Responsibility",
+    defineImportant: "Important",
     defineCollaborator: "Collaborator",
     defineUser: "User",
     defineApp: "app",
@@ -347,7 +365,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     const decls = sym?.declarations ?? [];
     if (!sym) return undefined;
     if (decls.some(isHayaDeclaration)) {
-      return sym.name === "Responsibility" || sym.name === "Collaborator" || sym.name === "User" || sym.name === "App" || sym.name === "app" || sym.name === "meta"
+      return sym.name === "Responsibility" || sym.name === "Important" || sym.name === "Collaborator" || sym.name === "User" || sym.name === "App" || sym.name === "app" || sym.name === "meta"
         ? { name: sym.name, defaults: {}, custom: false }
         : undefined;
     }
@@ -570,10 +588,14 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   };
 
   const components: ComponentInfo[] = [];
-  // with members: every class and interface declared in the source, and the annotated classes among them (ADR018)
+  const annotatedClasses: Analysis["annotated"] = [];
+  const appClasses: Analysis["appClasses"] = [];
+  // every class and interface declared in the source, and the annotated classes among them (ADR018): the dependencies are
+  // walked with members, and also when the project has several apps, which place a class that names none by what reaches it
   const typeDecls: TypeDecl[] = [];
   const annotatedDecls = new Set<ts.Node>();
   const responsibilities: ResponsibilityInfo[] = [];
+  const importants: ImportantInfo[] = [];
   const collaborators: CollaboratorInfo[] = [];
   const apps: { node: ts.Node; info: AppInfo; call: boolean }[] = [];
   const appInfoOf = (o: Record<string, string>, meta: boolean, project: string): AppInfo => ({
@@ -597,6 +619,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
       const componentSource = makeRelativePath(cwd, sf.fileName);
       const project = projectOf(sf.fileName, cwd, rootDir);
       let annotated = false;
+      const appsHere: string[] = [];
+      const usersHere: CollaboratorInfo[] = [];
       // ADR027: a user declared on the class that carries `@App` attaches to the app as a whole, so it names no class
       const carriesApp = (ts.getDecorators(node) ?? []).some((d) => {
         const c = ts.isCallExpression(d.expression) ? d.expression : undefined;
@@ -613,12 +637,16 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           continue;
         }
         if (name === "App") {
-          // ADR027: the class is the entry point of an app. It is not a component by itself, so `annotated` stays as it is.
+          // ADR027: the class is the entry point of an app, and a component of it even when it carries nothing else.
           if (!call) {
             problemAt(decorator, `@${written} must be called with an options object`);
             continue;
           }
-          apps.push({ node: decorator, info: appInfoOf(readOptions(call, name, `@${written}`), false, project), call: false });
+          const info = appInfoOf(readOptions(call, name, `@${written}`), false, project);
+          apps.push({ node: decorator, info, call: false });
+          appsHere.push(info.name);
+          appClasses.push({ app: info.name, name: componentName, source: componentSource, project });
+          annotated = true;
           continue;
         }
         if (name === "User") {
@@ -639,7 +667,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           annotated = true;
           // `system` and `direction` are not options of `@User`; the name is the one thing it must have
           if ((o.name ?? "") === "") problemAt(decorator, `A user on ${carriesApp ? "an [App] class" : componentName} has no name`);
-          collaborators.push({
+          const user: CollaboratorInfo = {
             kind: "collaborator",
             direction: "Upstream",
             tech: o.technology ?? "",
@@ -657,7 +685,9 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
             user: true,
             app: o.app ?? "",
             project,
-          });
+          };
+          collaborators.push(user);
+          if (carriesApp) usersHere.push(user);
           continue;
         }
         if (!call) {
@@ -668,6 +698,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         annotated = true;
         if (name === "Responsibility") {
           responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, app: o.app ?? "", project });
+        } else if (name === "Important") {
+          importants.push({ kind: "important", description: o.description ?? "", componentName, componentSource, app: o.app ?? "", project });
         } else {
           collaborators.push({
             kind: "collaborator",
@@ -691,10 +723,13 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           });
         }
       }
+      // a user on an [App] class belongs to the app that class declares, when it declares one
+      if (appsHere.length === 1) for (const u of usersHere) if (u.app === "") u.app = appsHere[0];
+      if (annotated) annotatedClasses.push({ name: componentName, source: componentSource, project });
       if (withMembers && annotated) components.push(componentOf(node, componentName, componentSource));
-      if (withMembers) typeDecls.push(node);
-      if (withMembers && annotated) annotatedDecls.add(node);
-    } else if (withMembers && ts.isInterfaceDeclaration(node)) {
+      typeDecls.push(node);
+      if (annotated) annotatedDecls.add(node);
+    } else if (ts.isInterfaceDeclaration(node)) {
       typeDecls.push(node);
     } else if (ts.isCallExpression(node) && (annotationOf(node.expression)?.name === "app" || annotationOf(node.expression)?.name === "meta")) {
       const annotation = annotationOf(node.expression)!;
@@ -738,6 +773,12 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   }
   if (problems.length > 0) throw new AnalysisError(problems);
 
-  const typeGraph = withMembers ? typeGraphOf(typeDecls, annotatedDecls) : { nodes: [], edges: [] };
-  return { descriptors: [...responsibilities, ...collaborators, ...apps.map((m) => m.info)], components, typeGraph };
+  const typeGraph = withMembers || apps.length > 1 ? typeGraphOf(typeDecls, annotatedDecls) : { nodes: [], edges: [] };
+  return {
+    descriptors: [...responsibilities, ...collaborators, ...importants, ...apps.map((m) => m.info)],
+    components,
+    typeGraph,
+    annotated: annotatedClasses,
+    appClasses,
+  };
 };

@@ -271,7 +271,7 @@ module Diagram =
                   if List.contains (appContainerId n.Id) appContainers then
                       yield $"  Container({appContainerId n.Id}, \"{n.Name}\", \"{n.Tech}\", \"{n.Description}\")"
                   for c in n.Components do
-                      let responsibilities = String.concat "; " c.Responsibilities
+                      let responsibilities = String.concat "; " (c.Responsibilities @ c.Important)
                       yield $"  Component({c.Id}, \"{c.Name}\", \"{componentTech c.Source}\", \"{responsibilities}\")"
                   yield "}" ]
             else [ container n ]

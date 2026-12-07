@@ -47,6 +47,17 @@ type ResponsibilityAttribute() =
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
 
+/// Marks a class as an important component: it shows up in the explorer, the component diagram and the CRC, with a short reason,
+/// without having to describe a responsibility or collaborator.
+[<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = false)>]
+type ImportantAttribute() =
+    inherit Attribute()
+    /// A short description of why this component is important
+    member val Description = "" with get,set
+    /// The name of the application this belongs to. Only needed in a project that declares several applications:
+    /// otherwise it belongs to the application of its own project.
+    member val App = "" with get,set
+
 /// The collaborator, system, or application that the component interacts with.
 [<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
 type CollaboratorAttribute() =
@@ -155,6 +166,15 @@ type MetaAttribute() =
 type ResponsibilityDefaultsAttribute() =
     inherit Attribute()
     /// A description of the responsibility, usecase, or feature
+    member val Description = "" with get,set
+    /// The name of the application this belongs to (only needed in a project that declares several)
+    member val App = "" with get,set
+
+/// Default values for a custom attribute derived from <see cref="ImportantAttribute"/>.
+[<AttributeUsage(AttributeTargets.Class, Inherited = false)>]
+type ImportantDefaultsAttribute() =
+    inherit Attribute()
+    /// A short description of why this component is important
     member val Description = "" with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set

@@ -81,6 +81,12 @@ module Decode =
                          ComponentSource = str "componentSource" v
                          App = "" }
 
+    let private important (v: JsonValue) =
+        Important { Description = str "description" v
+                    ComponentName = str "componentName" v
+                    ComponentSource = str "componentSource" v
+                    App = "" }
+
     /// Before 0.8 (ADR027) the name was `appName`: documents written then are still read, so teams that publish describe
     /// files need not all move at once.
     let private nameOf (v: JsonValue) =
@@ -163,7 +169,9 @@ module Decode =
               | Some m -> appInfo m
               | None -> ()
               yield! items "responsibilities" doc |> List.map responsibility
-              yield! items "collaborators" doc |> List.map collaborator ]
+              yield! items "collaborators" doc |> List.map collaborator
+              // 0.9; missing (and before 0.9) means none
+              yield! items "importants" doc |> List.map important ]
         |> App.withLanguage (language (str "language" doc))
         // 0.5 at `--detail members`; missing (and in 0.0 to 0.4) means none
         |> App.withComponents (items "components" doc |> List.map componentDetail)

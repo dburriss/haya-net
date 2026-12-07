@@ -13,7 +13,7 @@ open Haya.Core.Analysis
 
 /// Builds Haya descriptors from the Haya attributes found in a C# solution with Roslyn.
 module Descriptors =
-    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName]
+    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<ImportantAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName]
     let makeRelativePath (baseDir: string) (targetPath: string) =
         let baseUri = Uri(baseDir.TrimEnd('/') + "/")
         let targetUri = Uri(targetPath)
@@ -40,6 +40,20 @@ module Descriptors =
                 let description = map |> Map.tryFind "Description" |> Option.defaultValue ""
                 Responsibility {
                     Description = description
+                    ComponentName = symbol.Name
+                    ComponentSource = componentSource rootPath symbol
+                    App = map |> Map.tryFind "App" |> Option.defaultValue ""
+                }
+            ) |> Some
+        else
+            None
+    let (|IsImportant|_|) (rootPath: string) (symbol: ISymbol) =
+        let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<ImportantAttribute>.FullName]
+        if attrs |> List.isEmpty |> not then
+            attrs |> List.map (fun attr ->
+                let map = namedArguments typeof<ImportantDefaultsAttribute>.FullName attr
+                Important {
+                    Description = map |> Map.tryFind "Description" |> Option.defaultValue ""
                     ComponentName = symbol.Name
                     ComponentSource = componentSource rootPath symbol
                     App = map |> Map.tryFind "App" |> Option.defaultValue ""
@@ -83,6 +97,14 @@ module Descriptors =
                     map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind>
                     |> Option.defaultValue (if isUser then AppKind.Person else AppKind.Unspecified)
                 let onApp = isUser && carriesApp
+                // a user on an [App] class belongs to the app that class declares (its name, when the class declares one)
+                let ownApp =
+                    if not onApp then ""
+                    else
+                        symbol.GetAttributes()
+                        |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName]
+                        |> List.map (fun a -> namedArguments typeof<AppDefaultsAttribute>.FullName a |> Map.tryFind "Name" |> Option.defaultValue "")
+                        |> function [ one ] -> one | _ -> ""
                 isUser, {
                     Direction = direction
                     Tech = tech
@@ -98,7 +120,7 @@ module Descriptors =
                     Owner = owner
                     Kind = kind
                     User = isUser || kind = AppKind.Person
-                    App = map |> Map.tryFind "App" |> Option.defaultValue ""
+                    App = (match map |> Map.tryFind "App" |> Option.defaultValue "" with "" -> ownApp | explicit -> explicit)
                 }
             )
         else []
@@ -143,6 +165,7 @@ module Descriptors =
         // A symbol may carry several Haya attributes (e.g. Responsibility and Collaborator): collect all of them.
         [ match symbol with IsResponsibility rootPath xs -> yield! xs | _ -> ()
           match symbol with IsCollaborator rootPath xs -> yield! xs | _ -> ()
+          match symbol with IsImportant rootPath xs -> yield! xs | _ -> ()
           match symbol with IsApp xs -> yield! xs | _ -> () ]
     
     /// Descriptors of an analysed solution, and the compiled-reference types they were partly built from
@@ -166,11 +189,12 @@ module Descriptors =
     /// dependencies (and so the type graph). `TypeGraph`: the type graph on its own, without the component details.
     type AnalysisDepth = { Members: bool; TypeGraph: bool }
 
-    /// The class carries a `[Responsibility]` or `[Collaborator]` (an assembly's `[App]` is not a class).
+    /// The class carries a `[Responsibility]`, `[Important]`, `[Collaborator]` (so a `[User]`) or `[App]` (an assembly's `[App]` is not a
+    /// class). A class with only `[App]` is a component of its app (ADR027).
     let private isAnnotatedClass (symbol: ISymbol) =
         match symbol with
         | :? INamedTypeSymbol as t ->
-            not (t.GetAttributes() |> Roslyn.filterAttributes [ typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName ] |> List.isEmpty)
+            not (t.GetAttributes() |> Roslyn.filterAttributes [ typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<ImportantAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName ] |> List.isEmpty)
         | _ -> false
 
     /// Runs `f` for each name in turn and collects the results in order (unlike `Task.WhenAll`, never two at once).
@@ -222,25 +246,49 @@ module Descriptors =
                     mapDescriptors rootPath t
                     |> List.filter (function AppDecl _ -> false | _ -> true)
                     |> List.map (fun d -> a.Name, d))
-            let components =
-                if not depth.Members then [] else
+            let found = toDescriptors classes @ fromReferences @ toDescriptors meta
+            // with several apps, a class that names none is placed by what reaches it (ADR027), so the dependencies are walked
+            // whatever the depth; they are only kept in the result when `depth.Members` asked for them
+            let severalApps = (found |> List.filter (fun (_, d) -> match d with AppDecl _ -> true | _ -> false) |> List.length) > 1
+            let walk = depth.Members || depth.TypeGraph || severalApps
+            let annotated =
                 (classes |> Seq.concat |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
                 |> List.filter isAnnotatedClass
-                |> List.map (fun s -> Roslyn.componentDetail s.Name (componentSource rootPath s) (s :?> INamedTypeSymbol))
+                // the classes are found one attribute after the other: put them in the order of the source, as the TypeScript analyser does
+                |> inSourceOrder
+            let components =
+                if not (depth.Members || severalApps) then [] else
+                annotated
+                |> List.map (fun s ->
+                    if depth.Members then Roslyn.componentDetail s.Name (componentSource rootPath s) (s :?> INamedTypeSymbol)
+                    else { Name = s.Name; Source = componentSource rootPath s; Constructors = []; Members = []; Dependencies = [] })
             // ADR018: the annotated classes each class reaches, walked over every type declared in the source
             let! components, stats, graph =
-                if not (depth.Members || depth.TypeGraph) then Task.FromResult (components, None, None) else
+                if not walk then Task.FromResult (components, None, None) else
                 task {
                     let watch = Diagnostics.Stopwatch.StartNew()
                     let! nodes, edges = Roslyn.typeGraph (fun t -> isAnnotatedClass t) (componentSource rootPath) solution
-                    if depth.Members then
-                        let result = Dependencies.attach nodes edges components
-                        return result, Some {| Types = nodes.Length; Edges = edges.Length; Milliseconds = watch.ElapsedMilliseconds |}, Some (nodes, edges)
-                    else
-                        return components, None, Some (nodes, edges)
+                    let result = if components.IsEmpty then components else Dependencies.attach nodes edges components
+                    let stats = if depth.Members then Some {| Types = nodes.Length; Edges = edges.Length; Milliseconds = watch.ElapsedMilliseconds |} else None
+                    let graph = if depth.Members || depth.TypeGraph then Some (nodes, edges) else None
+                    return result, stats, graph
                 }
-            let found = toDescriptors classes @ fromReferences @ toDescriptors meta
+            // what each annotated class reaches, for the project it is in
+            let projectOfClass = annotated |> List.map (fun s -> (s.Name, componentSource rootPath s), projectOf s) |> Map.ofList
+            let usesOf (project: string) =
+                components
+                |> List.filter (fun c -> projectOfClass |> Map.tryFind (c.Name, c.Source) = Some project)
+                |> List.collect (fun c -> c.Dependencies |> List.map (fun d -> { FromName = c.Name; FromSource = c.Source; ToName = d.Name; ToSource = d.Source }))
+            // the classes that carry [App]; an assembly's [App] is not one
+            let appClassesOf (project: string) =
+                [ for s in annotated do
+                    if s.Kind = SymbolKind.NamedType && projectOf s = project then
+                        for d in mapDescriptors rootPath s do
+                            match d with
+                            | AppDecl a -> yield { AppName = a.Name; ClassName = s.Name; ClassSource = componentSource rootPath s }
+                            | _ -> () ]
+            let components = if depth.Members then components else []
             let userDiagnostics =
                 (Seq.concat classes |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
@@ -249,7 +297,11 @@ module Descriptors =
                 found
                 |> List.map fst
                 |> List.distinct
-                |> List.map (fun project -> { Project = project; Descriptors = found |> List.filter (fun (p, _) -> p = project) |> List.map snd })
+                |> List.map (fun project ->
+                    { Project = project
+                      Descriptors = found |> List.filter (fun (p, _) -> p = project) |> List.map snd
+                      AppClasses = appClassesOf project
+                      Uses = usesOf project })
             return { Descriptors = found |> List.map snd
                      Projects = projects
                      Components = components

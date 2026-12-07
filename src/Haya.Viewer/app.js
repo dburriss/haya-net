@@ -541,7 +541,7 @@ const searchFor = (q) => {
     const nm = (n.name || n.id).toLowerCase();
     if (nm.startsWith(q)) return 0;
     if (nm.includes(q)) return 1;
-    return [n.description, n.tech, n.owner, n.repository].some((t) => t && t.toLowerCase().includes(q)) ? 2 : 9;
+    return [n.description, n.tech, n.owner, n.repository, ...(n.important || []), ...(n.components || []).flatMap((c) => c.important || [])].some((t) => t && t.toLowerCase().includes(q)) ? 2 : 9;
   };
   return data.nodes.map((n) => [score(n), n]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0] || name(a[1].id).localeCompare(name(b[1].id))).slice(0, 12).map(([, n]) => n);
 };
@@ -667,12 +667,13 @@ function nodePanel(n) {
     kids.push(section("Inbound", mine.filter((e) => e.to === n.id).map((e) => relRow(e, n.id))));
     kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map((e) => relRow(e, n.id))));
     // the classes that carry the app's attributes, with the file (or referenced assembly) they are in, after the relationships
-    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source)))));
+    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source), (c.important || []).length > 0 && h("div", { class: "muted" }, "Important: " + c.important.join(" "))))));
   } else if (n.kind === "component") {
     // a class of an app: where it is, what it does, and the relationships written on it (or that name it from another app)
     kids.push(h("p", {}, h("span", { class: "pill" }, "class"), " in ", goto(n.parent)));
     if (n.source) kids.push(h("p", { class: "muted source" }, n.source));
     kids.push(h("div", { class: "actions" }, act("Centre", () => cy.animate({ center: { eles: cy.getElementById(n.id) }, duration: 250 }))));
+    kids.push(section("Important", (n.important || []).map((t) => h("li", {}, t))));
     kids.push(section("Responsibilities", (n.responsibilities || []).map((r) => h("li", {}, r))));
     const mine = classTouching.get(n.id) || [];
     const other = (e) => ((e.fromComponents || []).includes(n.id) ? e.to : e.from);

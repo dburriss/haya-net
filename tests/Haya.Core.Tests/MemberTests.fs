@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.8\"", apps)
+    Assert.Contains("\"version\": \"0.9\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]
@@ -182,6 +182,7 @@ let ``Describe writes detail and leaves the classes out below members`` () =
 [<InlineData("""{"apps":[{"collaborators":[],"language":"dotnet","meta":{"appName":"A","description":"","system":"S","repository":"","owner":"","tier":"1"},"responsibilities":[]}],"version":"0.3"}""")>]
 [<InlineData("""{"apps":[{"collaborators":[{"direction":"Upstream","appName":"Customer","kind":"Person","relationship":"External"}],"meta":{"appName":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.4"}""")>]
 [<InlineData("""{"apps":[{"collaborators":[{"direction":"Upstream","name":"Customer","kind":"Person","relationship":"External"}],"app":{"name":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.8"}""")>]
+[<InlineData("""{"apps":[{"collaborators":[],"importants":[{"description":"x","componentName":"A","componentSource":"A.cs"}],"app":{"name":"A","description":"","system":"S","repository":"","owner":""},"responsibilities":[]}],"version":"0.9"}""")>]
 let ``Older describe documents decode without classes`` (doc: string) =
     match Decode.apps "x.json" doc with
     | Ok [ a ] ->
@@ -238,7 +239,7 @@ let ``Graph document carries constructors, dependencies and members only at memb
     Assert.Contains("\"uses\"", full)
     Assert.DoesNotContain("\"dependsOn\"", full) // renamed in graph 0.6 (ADR022)
     Assert.Contains("\"usedBy\"", full)
-    Assert.Contains("\"version\": \"0.7\"", full)
+    Assert.Contains("\"version\": \"0.8\"", full)
 
 [<Fact>]
 let ``The component diagram draws dependencies between classes only at members`` () =

@@ -23,9 +23,10 @@ let private appOf name (collaborators: CollaboratorDescriptor list) : App =
       Language = Language.Unknown
       Components = []
       Responsibilities = []
+      Importants = []
       Collaborators = collaborators }
 
-let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors }
+let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 
 let private appDecl name : Descriptor =
     AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api; Lifecycle = ""; Tier = "" }
@@ -116,7 +117,7 @@ let ``The graph json says user, with the kind of user`` () =
     Assert.Equal("user", (node "user_support_agent").GetProperty("kind").GetString())
     Assert.Equal("Agent", (node "user_support_agent").GetProperty("appKind").GetString())
     Assert.Equal("MobileApp", (node "user_shopper_app").GetProperty("appKind").GetString())
-    Assert.Equal("0.7", doc.RootElement.GetProperty("version").GetString())
+    Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString())
 
 // ---- diagrams -----------------------------------------------------------------------------------------------------
 

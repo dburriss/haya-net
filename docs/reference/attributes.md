@@ -1,13 +1,14 @@
 # Attributes and annotations reference
 
-Haya has four annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
-`@Responsibility`, `@Collaborator`, `@User` and `@App` (or `app()`) from `@haya/annotations`. TypeScript option names are the camelCase
+Haya has five annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
+`@Responsibility`, `@Important`, `@Collaborator`, `@User` and `@App` (or `app()`) from `@haya/annotations`. TypeScript option names are the camelCase
 form of the C# property names (`Technology` becomes `technology`).
 
 | | C# | TypeScript |
 | --- | --- | --- |
 | App | `[App(...)]` on a class, once per application; or `[assembly: App(...)]` for a project with one | `@App({...})` class decorator, once per application; or `app({...})`, a top-level call, for a package with one |
 | Responsibility | `[Responsibility(...)]` on a class or struct, repeatable | `@Responsibility({...})` class decorator, repeatable |
+| Important | `[Important(Description = "why")]` on a class or struct, once per class | `@Important({...})` class decorator, once per class |
 | Collaborator | `[Collaborator(...)]` on a class or struct, repeatable | `@Collaborator({...})` class decorator, repeatable |
 | User | `[User("name", ...)]` on a class or struct, repeatable | `@User("name", {...})` class decorator, repeatable |
 
@@ -72,13 +73,16 @@ public class PaymentsApi;
 export class PaymentsApi {}
 ```
 
-A class that carries only `[App]` is the entry point, not a component: it does not appear in the component diagram. The
+A class that carries `[App]` is a class of its application, even when it carries nothing else: it is in the application's
+`components` in `describe --detail members`, and it is where Haya starts when it works out which application the classes
+that name none belong to (see below). It is not drawn in the diagrams or listed by `haya type ls`, which show the classes that
+have a responsibility or a collaborator, and it is not a CRC section. The
 assembly-level form (and the top-level `app()` call) is the shorthand for a project with one application; it is the app of
 that project, and `app()` can be called once per package.
 
 ### Which application a class belongs to
 
-A responsibility or collaborator belongs to the application declared in its own project (C#: the assembly; TypeScript: the
+A responsibility, important class or collaborator belongs to the application declared in its own project (C#: the assembly; TypeScript: the
 nearest folder with a `package.json`, else a `tsconfig.json`). The rules, in order:
 
 1. **An explicit `App`** on the attribute (TypeScript: `app`) names the application, in this project or another:
@@ -89,8 +93,14 @@ nearest folder with a `package.json`, else a `tsconfig.json`). The rules, in ord
    project with its libraries one application.
 4. **No application at all**: when none is declared anywhere, everything is one application with no details.
 
-A class that cannot be placed (its project declares several applications, or declares none while the solution has several, and
-it names none) is a warning that names the class and the choices, and is left out. Two applications with the same name are an
+5. **Reached by an application's classes.** A class that none of the rules above can place (its project declares several
+   applications, or declares none while the solution has several, and it names none) belongs to every application whose classes
+   reach it: directly, or through other such classes, or through types that carry no attribute. The classes that carry `[App]`,
+   and those placed by rules 1 to 3, are where the walk starts, and it stops at a class of another application. A class that two
+   applications reach belongs to both. Only classes that carry an attribute are placed this way: a type without one is not an
+   entity and is only walked through.
+
+A class that nothing reaches is a warning that names the class and the choices, and is left out. Two applications with the same name are an
 error. The applications are listed ordered by name.
 
 For a project that holds several applications, see [Document several apps in one project](../how-to/document-several-apps-in-one-project.md)
@@ -109,6 +119,40 @@ A use case, feature or capability of the application.
 [Responsibility(Description = "Handles order processing")]
 public class CreditCardPaymentUsecase { }
 ```
+
+## Important
+
+A class worth seeing, with the reason, without writing a CRC card. Use it for a class that is not a use case or an
+interaction with another application, but that someone reading the architecture should find: a pricing rules engine, a retry
+policy, the one place a legacy format is parsed. It can be used once per class.
+
+| Property | Required (TS) | Default | Description |
+| --- | --- | --- | --- |
+| `Description` | yes | | Why the class is important. C#: `Description = "..."`. |
+| `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
+
+```csharp
+[Important(Description = "Applies the discount and tax rules to a basket")]
+public class PricingRules { }
+```
+
+```ts
+@Important({ description: "Applies the discount and tax rules to a basket" })
+export class PricingRules {}
+```
+
+- **A component.** The class is a component of its application, like a class with a responsibility. It is drawn where classes
+  are: in the explorer and in the C4 component diagram at `--detail components` and `members`, and listed by `haya type ls` and
+  `find`. It is not shown at `systems` or `apps`.
+- **Where the description shows.** In the explorer, in the class's panel and in the application's list of components. In the
+  component diagram, as the class's description when it has no responsibility. In `describe`, as `importants` of the application.
+- **CRC.** The CRC document lists the class under a separate "Noteworthy components" table (Component, Description) after the
+  Responsibilities and Collaborators tables. The table is written only for an application that has any.
+- **Not in Backstage or Datadog.** Neither catalog has an entity for a class, so the output of `backstage` and `datadog` is the same
+  with or without it.
+- **Placement** follows the rules for [which application a class belongs to](#which-application-a-class-belongs-to).
+
+See [ADR028](../adr/ADR028-important-attribute.md).
 
 ## Collaborator
 
@@ -190,8 +234,9 @@ export class PaymentsController {}
 | `App` | | the application of its project | The application the user uses: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 - **Where it goes.** On any class. On a screen or a controller it says where the interaction happens, and the class is the
-  component the user attaches to. On the class that carries `[App]` it attaches to the application as a whole, and the class
-  is not a component for it.
+  component the user attaches to. On the class that carries `[App]` it attaches to the application as a whole (the class is
+  still a component of its application, but the user names no class), and in a project with several applications it belongs
+  to the application that class declares.
 - **One user per name.** A user is matched by name, ignoring case, so declarations on several classes, or in several
   applications, are one user with one node and one relationship per declaring class. Its description is the first one in
   source order (file, then declaration order). Two declarations that give different descriptions are a warning.
@@ -206,12 +251,13 @@ export class PaymentsController {}
 
 ## Custom attributes with defaults (C#)
 
-Derive from `ResponsibilityAttribute`, `CollaboratorAttribute` or `AppAttribute` to create your own attribute, and put
+Derive from `ResponsibilityAttribute`, `ImportantAttribute`, `CollaboratorAttribute`, `UserAttribute` or `AppAttribute` to create your own attribute, and put
 the matching defaults attribute on it to bake in values:
 
 | Base attribute | Defaults attribute | Properties |
 | --- | --- | --- |
 | `Responsibility` | `ResponsibilityDefaults` | Same as `Responsibility`. |
+| `Important` | `ImportantDefaults` | Same as `Important`. |
 | `Collaborator` | `CollaboratorDefaults` | Same as `Collaborator`. |
 | `User` | `UserDefaults` | `Name`, `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `Technology`, `Repository`, `Owner`, `App`. |
 | `App` | `AppDefaults` | Same as `App`. |
@@ -231,16 +277,17 @@ public class CheckoutHandler { }
 - Custom attributes can be defined in the analysed source or in a compiled assembly (for example a NuGet package).
 - TypeScript has [an equivalent](#custom-annotations-with-defaults-typescript).
 - A custom attribute without a defaults attribute is still recognised; it simply has no defaults.
-- The defaults attribute is not itself reported as a responsibility, collaborator, user or app.
+- The defaults attribute is not itself reported as a responsibility, important class, collaborator, user or app.
 
 ## Custom annotations with defaults (TypeScript)
 
-TypeScript has no attribute inheritance, so a custom annotation is declared with one of four functions from
+TypeScript has no attribute inheritance, so a custom annotation is declared with one of five functions from
 `@haya/annotations`:
 
 | Annotation | Declare with | Used as |
 | --- | --- | --- |
 | `@Responsibility` | `defineResponsibility({...})` | class decorator |
+| `@Important` | `defineImportant({...})` | class decorator |
 | `@Collaborator` | `defineCollaborator({...})` | class decorator |
 | `@User` | `defineUser({...})` | class decorator; a `name` in the defaults makes the name argument optional |
 | `app()` | `defineApp({...})` | top-level call, once per package |

@@ -237,7 +237,8 @@ module QueryText =
                               [ "Source", location e.Source e.Line
                                 "Full name", (if e.FullName <> e.Name then e.FullName else "")
                                 "Owner", e.Owner
-                                "Annotated", (if e.Annotated then "yes" else "no") ]
+                                "Annotated", (if e.Annotated then "yes" else "no")
+                                "Important", (if e.Important then "yes" else "") ]
                           (if e.Responsibilities.IsEmpty then [] else section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)))
                           (if e.Constructors.IsEmpty then [] else section "Constructors" (e.Constructors |> List.map constructorLine))
                           (if e.Members.IsEmpty then [] else section "Members" (e.Members |> List.map memberLine))
@@ -419,6 +420,7 @@ module QueryText =
               yield! field "tier" e.Tier
               yield! field "lifecycle" e.Lifecycle
               if e.Kind = Index.Type then yield "annotated: " + (if e.Annotated then "yes" else "no")
+              if e.Important then yield "important: yes"
               yield $"links out: {counts summary.Out}"
               yield $"links in: {counts summary.In}"
               if full then
@@ -607,6 +609,7 @@ module QueryText =
                       yield! optional "source" e.Source
                       if e.Line > 0 then "line", J.int e.Line
                       if e.Kind = Index.Type then "annotated", JsonValue.Boolean e.Annotated
+                      if e.Important then "important", JsonValue.Boolean true
                       if e.Kind = Index.Type && e.FullName <> e.Name then "fullName", J.str e.FullName
                       for key in [ "constructors"; "members" ] do
                           match J.prop key full with

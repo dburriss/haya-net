@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A class that names no app, in a project that declares several apps (or none, in a solution with several), is no longer left out
+  at once: it belongs to every app whose classes reach it, directly or through other classes or types without an attribute. It
+  is still a warning when no app reaches it. A class that carries `[App]` is now a component of its app, and a `[User]` on it
+  goes with the app it declares. See [ADR027](docs/adr/ADR027-app-and-user-attributes.md).
 - **Breaking:** `Meta` is renamed `App` (C# `[assembly: App(...)]`, `AppDefaults`; TypeScript `app({...})`, `defineApp`), and `AppName` is
   renamed `Name` (TypeScript `appName` is now `name`) on `App` and `Collaborator`, their `*Defaults` and the descriptors. `Technology`
   is unchanged. See [ADR027](docs/adr/ADR027-app-and-user-attributes.md).
@@ -29,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exactly like `App` (with `AppName`/`appName` for the name) and will be removed in a later version.
 
 ### Added
+- `Important` (C# `[Important(Description = "why")]`, TypeScript `@Important({ description, app? })`): marks a class worth surfacing without writing a CRC
+  card. It is a component of its app, shown in the explorer and the Mermaid component diagram at `--detail components` and `members`, with
+  the description in the explorer panel, and listed by `type ls` and `find`. The CRC document gets a "Noteworthy components" table
+  (Component, Description) for an app that has any. It is placed in an app as `Responsibility` is, and is left out of Backstage and
+  Datadog for now. `ImportantDefaults` (C#) and `defineImportant` (TypeScript) make custom attributes. Describe format 0.9 (an optional
+  `importants` array per app; older files still load), graph format 0.8 (an optional `important` array on components) and cache index
+  0.3 (rebuild an existing `.haya/cache` with `haya cache build`). See [ADR028](docs/adr/ADR028-important-attribute.md).
 - A [monorepo example](examples/monorepo), in C# and TypeScript: one project holding three apps (`StorefrontApi`, `OrderWorker` and
   `AdminPortal`), each class naming its app with `App =`, with users of each kind, apps that call each other, and a class that belongs
   to two apps. `bun run parity` compares the two. New how-to:

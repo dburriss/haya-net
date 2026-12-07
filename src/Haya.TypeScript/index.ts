@@ -147,6 +147,16 @@ export interface AppOptions {
  * Information about this application or system.
  * @deprecated Use {@link AppOptions} and `app()`. The same options, with `appName` for `name`.
  */
+/** A class that matters, with the reason. At most one per class. */
+export interface ImportantOptions {
+  /** Why the class is important. */
+  description: string;
+  /**
+   * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
+   * it belongs to the application of its own package.
+   */
+  app?: string;
+}
 export interface MetaOptions extends Omit<AppOptions, "name"> {
   /** The name of this application. */
   appName: string;
@@ -156,6 +166,9 @@ type ClassDecorator = (target: abstract new (...args: any[]) => unknown, context
 
 /** Class decorator: marks the class with a responsibility. */
 export const Responsibility = (_options: ResponsibilityOptions): ClassDecorator => () => {};
+
+/** Class decorator: marks the class as important, with the reason. */
+export const Important = (_options: ImportantOptions): ClassDecorator => () => {};
 
 /** Class decorator: marks the class as interacting with a collaborator. */
 export const Collaborator = (_options: CollaboratorOptions): ClassDecorator => () => {};
@@ -203,6 +216,11 @@ type UsageOptions<O, D> = Omit<O, keyof D> & Partial<Pick<O, keyof D & keyof O>>
 
 /** The arguments of a custom annotation: the options object may be left out when the defaults cover everything required. */
 type UsageArgs<O, D> = [RequiredKeys<Omit<O, keyof D>>] extends [never] ? [options?: UsageOptions<O, D>] : [options: UsageOptions<O, D>];
+
+/** Declare your own `@Important` with default options. Use as `export const X = defineImportant({...})`. */
+export const defineImportant =
+  <D extends Partial<ImportantOptions>>(_defaults: D) =>
+  (..._options: UsageArgs<ImportantOptions, D>): ClassDecorator => () => {};
 
 /** Declare your own `@Responsibility` with default options. Use as `export const X = defineResponsibility({...})`. */
 export const defineResponsibility =

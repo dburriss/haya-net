@@ -124,6 +124,7 @@ let private app name system (collaborators: (string * string * Relationship) lis
       Language = Language.Unknown
       Components = []
       Responsibilities = []
+      Importants = []
       Collaborators =
         collaborators
         |> List.map (fun (cName, cSystem, rel) ->
@@ -173,7 +174,7 @@ let ``Merge combines apps with the same system and name and warns on conflicts``
 
 [<Fact>]
 let ``Merge never merges apps without a meta`` () =
-    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = [] }
     let merged, _ = Haya.Core.Merge.apps [ anon; anon ]
     Assert.Equal(2, merged.Length)
 
@@ -209,7 +210,7 @@ let ``A class with both Responsibility and Collaborator yields one of each`` () 
 
 [<Fact>]
 let ``Backstage without a meta catalogues only the collaborators`` () =
-    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let yaml = Haya.Core.Backstage.generateCatalog { InputPaths = []; OutputPath = ""; Format = Haya.Core.DataFormat.Yaml; CurrentDirectory = "" } [ anon ]
     Assert.Contains("visa-visa", yaml)
 
@@ -305,7 +306,7 @@ let ``Container diagram declares a collaborator in an own system without a meta,
 
 [<Fact>]
 let ``Container diagram skips apps without a meta`` () =
-    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let text = Haya.Core.Diagram.sprintMermaidC4L2 [ anon ]
     Assert.DoesNotContain("Rel(", text)
     Assert.DoesNotContain("Container(", text)
@@ -394,7 +395,7 @@ let ``Describe round-trips tech and kind, leaves them out when unset, and reads 
     Assert.Contains("\"tech\": \"Bun\"", text)
     Assert.Contains("\"kind\": \"WebApp\"", text)
     Assert.Equal(1, text.Split("\"kind\"").Length - 1)
-    Assert.Contains("\"version\": \"0.8\"", text)
+    Assert.Contains("\"version\": \"0.9\"", text)
     match Haya.Core.Decode.apps "x.json" text with
     | Ok decoded -> Assert.True(([ set; unset ] = decoded))
     | Error e -> failwith e
@@ -530,11 +531,11 @@ let ``Datadog carries owner, lifecycle and tier, and a code location only for a 
 
 [<Fact>]
 let ``Datadog without a meta catalogues only the collaborators, and nothing for nothing`` () =
-    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let yaml = Haya.Core.Datadog.generateCatalog (datadogCmd Haya.Core.DataFormat.Yaml) [ anon ]
     Assert.Contains("name: visa-visa", yaml)
     Assert.DoesNotContain("name: y-x", yaml)
-    let empty = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = [] }
+    let empty = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = [] }
     Assert.Equal("", Haya.Core.Datadog.generateCatalog (datadogCmd Haya.Core.DataFormat.Yaml) [ empty ])
 
 [<Fact>]
@@ -590,7 +591,7 @@ let ``Graph prefers an app's own meta over a collaborator declaration, drops sel
 
 [<Fact>]
 let ``Graph skips apps without a meta`` () =
-    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
+    let anon = { Components = []; Info = None; Language = Language.Unknown; Responsibilities = []; Importants = []; Collaborators = (app "X" "Y" [ "Visa", "Visa", Relationship.External ]).Collaborators }
     let g = Haya.Core.Graph.ofApps Detail.Apps [ anon ]
     Assert.Empty(g.Nodes)
     Assert.Empty(g.Edges)

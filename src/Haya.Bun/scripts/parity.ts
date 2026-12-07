@@ -181,6 +181,8 @@ compareExamples(
     ["src/admin/admin-portal.ts", "Admin/AdminPortal.cs"],
     ["src/admin/refunds-page.ts", "Admin/RefundsPage.cs"],
     ["src/shared/audit-log.ts", "Shared/AuditLog.cs"],
+    ["src/storefront/pricing-rules.ts", "Storefront/PricingRules.cs"],
+    ["src/storefront/discount-codes.ts", "Storefront/DiscountCodes.cs"],
   ],
 );
 // Custom attributes / annotations with defaults (examples/dotnet-custom-attributes, examples/typescript/custom-annotations)

@@ -24,7 +24,7 @@ let private collab (cls: string) (app: string) : Descriptor =
           Name = "Other"; System = "S"; Relationship = Relationship.Internal; ComponentName = cls; ComponentSource = $"{cls}.cs"
           Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = app }
 
-let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors }
+let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 
 let private names (apps: PartitionedApp list) = apps |> List.map (fun a -> (App.info a.App).Name)
 let private classes (a: PartitionedApp) = (a.App.Responsibilities |> List.map (_.ComponentName)) @ (a.App.Collaborators |> List.map (_.ComponentName))
@@ -125,6 +125,99 @@ let ``Partition: a component goes with its class, and a dependency on another ap
     Assert.Equal<string list>([ "A2" ], api[0].Dependencies |> List.map (_.Name))
     Assert.Equal<string list>([ "W" ], apps[1].App.Components |> List.map (_.Name))
 
+// ---- A class that names no app is placed by what reaches it (ADR027) ---------------------------------------------
+
+let private appClass app cls : AppClass = { AppName = app; ClassName = cls; ClassSource = $"{cls}.cs" }
+let private use' (from: string) (``to``: string) : ClassUse = { FromName = from; FromSource = $"{from}.cs"; ToName = ``to``; ToSource = $"{``to``}.cs" }
+
+/// One project, two apps: `Web` and `Jobs` are their entry points; the classes that name no app are placed by what reaches them.
+let private shop (descriptors: Descriptor list) (uses: ClassUse list) =
+    { Project = "Shop"; Descriptors = [ appDecl "Web"; appDecl "Jobs" ] @ descriptors
+      AppClasses = [ appClass "Web" "Web"; appClass "Jobs" "Jobs" ]; Uses = uses }
+
+[<Fact>]
+let ``Partition: a class that names no app belongs to the app that reaches it, also through other classes`` () =
+    let apps, diagnostics =
+        Partition.apps
+            [ shop [ resp "Orders" "Web"; resp "Pricing" ""; resp "Tax" ""; resp "Mailer" "Jobs" ]
+                   [ use' "Orders" "Pricing"; use' "Pricing" "Tax" ] ]
+            []
+    Assert.Empty diagnostics
+    Assert.Equal<string list>([ "Orders"; "Pricing"; "Tax" ], classes apps[1] |> List.sort)
+    Assert.Equal<string list>([ "Mailer" ], classes apps[0])
+
+[<Fact>]
+let ``Partition: a class reached by two apps belongs to both`` () =
+    let apps, diagnostics =
+        Partition.apps
+            [ shop [ resp "Orders" "Web"; resp "Mailer" "Jobs"; resp "Audit" "" ] [ use' "Orders" "Audit"; use' "Mailer" "Audit" ] ]
+            []
+    Assert.Empty diagnostics
+    Assert.Contains("Audit", classes apps[0])
+    Assert.Contains("Audit", classes apps[1])
+
+[<Fact>]
+let ``Partition: a class that nothing reaches is left out with a warning`` () =
+    let apps, diagnostics =
+        Partition.apps [ shop [ resp "Orders" "Web"; resp "Lost" ""; resp "Other" "" ] [ use' "Lost" "Other" ] ] []
+    Assert.DoesNotContain(apps |> List.collect classes, fun c -> c = "Lost" || c = "Other")
+    Assert.Equal(2, diagnostics.Length)
+    Assert.Contains(diagnostics, fun d -> not d.IsError && d.Message.Contains "Lost is left out")
+
+[<Fact>]
+let ``Partition: a cycle between classes is walked once`` () =
+    let apps, diagnostics =
+        Partition.apps
+            [ shop [ resp "Orders" "Web"; resp "A" ""; resp "B" "" ] [ use' "Orders" "A"; use' "A" "B"; use' "B" "A"; use' "B" "Orders" ] ]
+            []
+    Assert.Empty diagnostics
+    Assert.Equal<string list>([ "A"; "B"; "Orders" ], classes apps[1] |> List.sort)
+    Assert.Empty (classes apps[0])
+
+[<Fact>]
+let ``Partition: the walk stops at a class of another app`` () =
+    // Web reaches Mailer (placed in Jobs), which reaches Shared: Shared is Jobs's, not Web's
+    let apps, _ =
+        Partition.apps [ shop [ resp "Orders" "Web"; resp "Mailer" "Jobs"; resp "Shared" "" ] [ use' "Orders" "Mailer"; use' "Mailer" "Shared" ] ] []
+    Assert.Equal<string list>([ "Orders" ], classes apps[1])
+    Assert.Equal<string list>([ "Mailer"; "Shared" ], classes apps[0] |> List.sort)
+
+[<Fact>]
+let ``Partition: the dependencies of components count as well, and a class with no component is still placed`` () =
+    let apps, diagnostics =
+        Partition.apps
+            [ { shop [ resp "Orders" "Web"; resp "Pricing" "" ] [] with Uses = [] } ]
+            [ component' "Orders" "Orders.cs" [ "Pricing", "Pricing.cs" ]; component' "Pricing" "Pricing.cs" [] ]
+    Assert.Empty diagnostics
+    Assert.Equal<string list>([ "Orders"; "Pricing" ], apps[1].App.Components |> List.map (_.Name))
+
+[<Fact>]
+let ``Partition: a class with only App is a component of its app, and a root for the classes it reaches`` () =
+    let apps, diagnostics =
+        Partition.apps
+            [ shop [ resp "Helper" "" ] [ use' "Jobs" "Helper" ] ]
+            [ component' "Web" "Web.cs" []; component' "Jobs" "Jobs.cs" [ "Helper", "Helper.cs" ]; component' "Helper" "Helper.cs" [] ]
+    Assert.Empty diagnostics
+    Assert.Equal<string list>([ "Web" ], apps[1].App.Components |> List.map (_.Name))
+    Assert.Equal<string list>([ "Helper"; "Jobs" ], apps[0].App.Components |> List.map (_.Name) |> List.sort)
+    // the entry point has no responsibility of its own, and Helper is placed with the app that reaches it
+    Assert.Equal<string list>([ "Helper" ], classes apps[0])
+
+[<Fact>]
+let ``Partition: a user on an App class stays on the app, and the class is a component`` () =
+    let user : Descriptor =
+        Collaborator
+            { Direction = Direction.Upstream; Tech = ""; Protocol = ""; DataDescription = "Opens"; Description = "Someone"
+              Name = "Customer"; System = ""; Relationship = Relationship.Internal; ComponentName = ""; ComponentSource = ""
+              Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "Web" }
+    let apps, diagnostics =
+        Partition.apps [ shop [ user ] [] ] [ component' "Web" "Web.cs" [] ]
+    Assert.Empty diagnostics
+    let web = apps |> List.find (fun a -> (App.info a.App).Name = "Web")
+    Assert.Equal<string list>([ "Customer" ], web.App.Collaborators |> List.map (_.Name))
+    Assert.Equal<string list>([ "Web" ], web.App.Components |> List.map (_.Name))
+    Assert.Equal(1, apps |> List.collect (fun a -> a.App.Collaborators) |> List.length)
+
 // ---- Roslyn: App on a class, several projects ---------------------------------------------------------------------
 
 let private apiSource = """
@@ -146,16 +239,15 @@ public class Work { }
 """
 
 [<Fact>]
-let ``App on a class is found, and the class is not a component`` () =
+let ``App on a class is found, and the class is a component of its app`` () =
     let analysis = analyseProjects true [ "Api", apiSource ]
     let app = analysis.Descriptors |> Descriptor.apps |> List.exactlyOne
     Assert.Equal("Api", app.Name)
     Assert.Equal(AppKind.Api, app.Kind)
-    // `ApiApp` carries only `[App]`: it is no component, whether collected for the members or drawn from the descriptors
-    Assert.DoesNotContain(analysis.Components, fun c -> c.Name = "ApiApp")
+    // `ApiApp` carries only `[App]`: it is a component of its app, a root for placing the classes that name no app
+    Assert.Contains(analysis.Components, fun c -> c.Name = "ApiApp")
     let apps, _ = Partition.apps analysis.Projects analysis.Components
-    let graph = Graph.ofApps Detail.Components (apps |> List.map (_.App))
-    Assert.DoesNotContain(graph.Nodes |> List.collect (_.Components), fun c -> c.Name = "ApiApp")
+    Assert.Contains(apps[0].App.Components, fun c -> c.Name = "ApiApp")
 
 [<Fact>]
 let ``Two projects are two apps, an assembly-level App and a class-level one side by side`` () =
@@ -188,6 +280,41 @@ let ``The deprecated Meta on the assembly is still an app`` () =
     let apps, diagnostics = Partition.apps analysis.Projects analysis.Components
     Assert.Empty diagnostics
     Assert.Equal<string list>([ "Legacy" ], names apps)
+
+// ---- Placed by reference, from real source (ADR027) ---------------------------------------------------------------
+
+let private placedBySource = """
+using Haya;
+[App(Name = "Web", System = "Shop")] [User("Customer", Description = "Buys", DataDescription = "Browses")] public class WebApp { }
+[App(Name = "Jobs", System = "Shop")] public class JobsApp { }
+[Responsibility(App = "Web", Description = "Takes orders")] public class Orders(Pricing pricing) { }
+public class Pricing(TaxTable table) { }
+public class TaxTable(Ledger ledger) { }
+[Responsibility(Description = "Keeps the books")] public class Ledger { }
+[Responsibility(Description = "Nobody uses it")] public class Orphan { }
+"""
+
+[<Theory>]
+[<InlineData(false)>]
+[<InlineData(true)>]
+let ``A class that names no app is placed by what reaches it, through classes without attributes, at any depth`` (members: bool) =
+    let analysis = analyseProjects members [ "Shop", placedBySource ]
+    let apps, diagnostics = Partition.apps analysis.Projects analysis.Components
+    let web = apps |> List.find (fun a -> (App.info a.App).Name = "Web")
+    let jobs = apps |> List.find (fun a -> (App.info a.App).Name = "Jobs")
+    Assert.Equal<string list>([ "Ledger"; "Orders" ], web.App.Responsibilities |> List.map (_.ComponentName) |> List.sort)
+    Assert.Empty jobs.App.Responsibilities
+    // Orphan is reached by no app
+    Assert.Contains(diagnostics, fun d -> not d.IsError && d.Message.Contains "Orphan is left out")
+    Assert.Equal(1, diagnostics.Length)
+    // the user on the [App] class goes with that class's own app although the project declares two
+    Assert.Equal<string list>([ "Customer" ], web.App.Collaborators |> List.map (_.Name))
+    // components follow the depth: none unless members were asked for
+    if members then
+        Assert.Equal<string list>([ "Ledger"; "Orders"; "WebApp" ], web.App.Components |> List.map (_.Name) |> List.sort)
+        Assert.Equal<string list>([ "JobsApp" ], jobs.App.Components |> List.map (_.Name))
+    else
+        Assert.Empty analysis.Components
 
 // ---- The example solution has two apps -----------------------------------------------------------------------------
 
@@ -239,8 +366,9 @@ let ``Monorepo: one project holds three apps and nothing is left out`` () =
     Assert.Equal<AppKind list>([ AppKind.WebApp; AppKind.Worker; AppKind.Api ], kinds)
 
 [<Fact>]
-let ``Monorepo: each class is in the app its attribute names`` () =
-    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService" ], responsibilitiesOf (monorepoApp "StorefrontApi"))
+let ``Monorepo: each class is in the app its attribute names, or the app that reaches it`` () =
+    // PricingRules names no app: CheckoutService uses PriceList (no attribute), which uses PricingRules
+    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService"; "PricingRules" ], responsibilitiesOf (monorepoApp "StorefrontApi"))
     Assert.Equal<string list>([ "ShipmentBooker" ], responsibilitiesOf (monorepoApp "OrderWorker"))
     Assert.Equal<string list>([ "RefundsPage"; "AuditLog" ], responsibilitiesOf (monorepoApp "AdminPortal"))
     let collaborators (name: string) = (monorepoApp name).App.Collaborators |> List.map (_.Name)
@@ -283,12 +411,11 @@ let ``Monorepo: a class that names two apps is a component of both, with a respo
 
 [<Fact>]
 let ``Monorepo: components and their dependencies stay within their own app`` () =
-    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService" ], componentsOf (monorepoApp "StorefrontApi"))
-    Assert.Equal<string list>([ "ShipmentBooker" ], componentsOf (monorepoApp "OrderWorker"))
-    Assert.Equal<string list>([ "RefundsPage"; "AuditLog" ], componentsOf (monorepoApp "AdminPortal"))
-    // the classes that carry only `[App]` (and a `[User]`) are no components of any app
-    let entryPoints = [ "StorefrontApi"; "OrderWorker"; "AdminPortal" ]
-    Assert.DoesNotContain(monorepoApps |> List.collect componentsOf, fun name -> List.contains name entryPoints)
+    Assert.Equal<string list>([ "AuditLog"; "BasketController"; "CheckoutService"; "DiscountCodes"; "PricingRules"; "StorefrontApi" ], componentsOf (monorepoApp "StorefrontApi") |> List.sort)
+    Assert.Equal<string list>([ "OrderWorker"; "ShipmentBooker" ], componentsOf (monorepoApp "OrderWorker") |> List.sort)
+    Assert.Equal<string list>([ "AdminPortal"; "AuditLog"; "RefundsPage" ], componentsOf (monorepoApp "AdminPortal") |> List.sort)
+    // the classes that carry only `[App]` (and a `[User]`) are components of their own app, and of no other
+    Assert.DoesNotContain(componentsOf (monorepoApp "OrderWorker"), fun name -> name = "StorefrontApi" || name = "AdminPortal")
     let basket = (monorepoApp "StorefrontApi").App.Components |> List.find (fun c -> c.Name = "BasketController")
     Assert.Equal<string list>([ "CheckoutService" ], basket.Dependencies |> List.map (_.Name))
 
