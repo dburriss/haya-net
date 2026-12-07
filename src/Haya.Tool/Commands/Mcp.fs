@@ -132,6 +132,7 @@ module McpCommand =
                             IndexStore.staleNote s
                             |> Option.map (fun n -> n.Replace("; --refresh to rebuild", "; run haya cache build"))
                             |> Option.toList
+                            |> (@) (IndexStore.emptyNote (IndexStore.age s) s |> Option.toList)
                         return { answer with Text = String.concat "\n" (drainNotes () @ [ answer.Text ] @ stale) }
                 with e ->
                     return ({ Text = $"haya mcp failed: {e.Message}"; IsError = true } : McpTools.ToolResult)

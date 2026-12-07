@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- The stale cache note looked only at the solution file, which editing an annotation never touches. It now compares the cache with the
+  newest source file under its inputs (`.cs`, `.fs`, `.ts`, project files; not `bin`, `obj`, `node_modules`) and names it. A cache
+  with 0 entities says so instead of answering "No matches".
 - A misspelt enum member or property on a C# attribute (`AppKind.Web`, `Important(Reason = ...)`) no longer crashes with a
   NullReferenceException. It is an error naming the attribute, the property and the file, line and column. The same location
   is given for a `[User]` with no name.

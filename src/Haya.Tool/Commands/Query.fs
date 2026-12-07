@@ -95,6 +95,7 @@ module QueryCommand =
             | Ok store ->
                 // a note, never a rebuild: only the first build and --refresh build
                 if not store.Built then IndexStore.staleNote store |> Option.iter say
+                IndexStore.emptyNote (IndexStore.age store) store |> Option.iter say
                 let format = QueryAnswer.formatOf req.Ask.Format req.Ask.Json redirected
                 let header = QueryText.Compact.header (IndexStore.age store) store.Index.Entities.Length
                 return QueryAnswer.answer store.Index header (IndexStore.ranking store) format req.Ask

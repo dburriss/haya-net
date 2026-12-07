@@ -91,8 +91,9 @@ Everything that is not the answer (index built, index stale) goes to stderr.
 
 `haya cache build [<input>...]` builds the cache: a solution or describe file, falling back to `cache.inputs` and then the single `.sln` in
 the current directory (`--cache <dir>`, `--search lexical|hybrid`, `--include-references`, `--include-assembly`, `-v` as for the generators). The first
-query with no cache builds one the same way, so you rarely need the command. A query on a cache older than its newest input prints
-`cache is older than X.sln; --refresh to rebuild` and still answers. It also writes `names.txt`. See [ADR023](../adr/ADR023-agent-query-index.md)
+query with no cache builds one the same way, so you rarely need the command. A query on a cache older than the newest source file under its inputs (`.cs`, `.fs`, `.ts` and project files, not `bin`, `obj` or
+`node_modules`) prints `cache is older than Api/Shop.cs; --refresh to rebuild` and still answers. A cache with 0 entities says so, since
+every answer from it is empty. It also writes `names.txt`. See [ADR023](../adr/ADR023-agent-query-index.md)
 and [ADR025](../adr/ADR025-cache-command.md).
 
 `haya cache clear [--cache <dir>]` deletes the cache directory and prints `Cleared <dir>`. It refuses (exit 1) unless the directory holds an

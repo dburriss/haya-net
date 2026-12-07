@@ -222,6 +222,37 @@ let ``a stale cache prints one note and still answers`` () =
         File.Delete input
         Assert.Equal(None, IndexStore.staleNote store))
 
+[<Fact>]
+let ``editing a source file under the solution makes the cache stale, a file in obj or bin does not`` () =
+    withTempDir (fun dir ->
+        let input = Path.Combine(dir, "Billing.sln")
+        File.WriteAllText(input, "")
+        Directory.CreateDirectory(Path.Combine(dir, "Api", "obj")) |> ignore
+        let built = DateTimeOffset.UtcNow
+        File.SetLastWriteTimeUtc(input, built.UtcDateTime.AddHours(-1.0))
+        let persisted = Index.persist (built.ToString "o") [ input ] "lexical" QueryFixture.apps QueryFixture.typeGraphs
+        let store : IndexStore.Store = { Dir = dir; Persisted = persisted; Index = index.Value; Built = false }
+        Assert.Equal(None, IndexStore.staleNote store)
+        // generated files do not count
+        let generated = Path.Combine(dir, "Api", "obj", "Gen.cs")
+        File.WriteAllText(generated, "")
+        File.SetLastWriteTimeUtc(generated, built.UtcDateTime.AddMinutes(5.0))
+        Assert.Equal(None, IndexStore.staleNote store)
+        // an edited class does
+        let edited = Path.Combine(dir, "Api", "Shop.cs")
+        File.WriteAllText(edited, "")
+        File.SetLastWriteTimeUtc(edited, built.UtcDateTime.AddMinutes(5.0))
+        Assert.Equal(Some "cache is older than Api/Shop.cs; --refresh to rebuild", IndexStore.staleNote store))
+
+[<Fact>]
+let ``a cache with no entities says so`` () =
+    let store : IndexStore.Store = { Dir = "."; Persisted = Unchecked.defaultof<_>; Index = index.Value; Built = false }
+    Assert.Equal(None, IndexStore.emptyNote "3m ago" store)
+    let empty = { store with Index = { index.Value with Entities = [] } }
+    let note = (IndexStore.emptyNote "3m ago" empty).Value
+    Assert.Contains("0 entities (built 3m ago)", note)
+    Assert.Contains("haya cache build", note)
+
 // ---------------------------------------------------------------- cache clear
 
 let private writeCache (dir: string) =

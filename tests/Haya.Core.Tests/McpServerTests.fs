@@ -224,7 +224,8 @@ let ``a stale cache answers and adds one trailing line`` () =
         server.Initialize() |> ignore
         let text, isError = server.Call("show", {| name = "PaymentsApi" |})
         Assert.False isError
-        Assert.EndsWith("cache is older than Example.sln; run haya cache build", text)
+        Assert.EndsWith("; run haya cache build", text)
+        Assert.Contains("cache is older than Example/", text)
         Assert.Contains("PaymentsApi", text))
 
 [<Fact>]
@@ -239,4 +240,4 @@ let ``a cache rebuilt by another process is picked up on the next call`` () =
         File.WriteAllText(file, System.Text.RegularExpressions.Regex.Replace(json, "\"createdAt\": \"[^\"]*\"", "\"createdAt\": \"2000-01-01T00:00:00.0000000+00:00\""))
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes 1.0)
         let after, _ = server.Call("show", {| name = "PaymentsApi" |})
-        Assert.Contains("older than Example.sln", after))
+        Assert.Contains("older than Example", after))

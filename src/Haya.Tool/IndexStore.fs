@@ -178,18 +178,52 @@ module IndexStore =
                 | Error e -> return Error e
     }
 
-    /// The newest input file of the index when it is newer than the index itself: `cache is older than X.sln; --refresh to
-    /// rebuild`. None when the index is current, or an input is gone or has no usable time.
+    /// The files whose change makes a cache stale. A solution or project input stands for the source files under its
+    /// directory (the annotations live there, and editing them never touches the solution file); any other input (a
+    /// `describe` file) stands for itself. `bin`, `obj`, `node_modules`, `.git` and `.haya` are not looked into.
+    let private sourceExtensions =
+        set [ ".cs"; ".csproj"; ".fs"; ".fsproj"; ".sln"; ".slnx"; ".props"; ".ts"; ".tsx"; ".mts"; ".cts" ]
+    let private skippedDirs = set [ "bin"; "obj"; "node_modules"; ".git"; ".haya" ]
+    let private projectExtensions = set [ ".sln"; ".slnx"; ".csproj"; ".fsproj" ]
+
+    let private sourceFilesOf (input: string) : (string * string) list =
+        if not (IO.File.Exists input) then []
+        elif projectExtensions.Contains(IO.Path.GetExtension(input).ToLowerInvariant()) then
+            let root = IO.Path.GetDirectoryName input
+            let found = Collections.Generic.List<string * string>()
+            let pending = Collections.Generic.Stack<string>()
+            pending.Push root
+            while pending.Count > 0 do
+                let dir = pending.Pop()
+                try
+                    for f in IO.Directory.GetFiles dir do
+                        if sourceExtensions.Contains(IO.Path.GetExtension(f).ToLowerInvariant()) then
+                            found.Add((f, IO.Path.GetRelativePath(root, f).Replace('\\', '/')))
+                    for d in IO.Directory.GetDirectories dir do
+                        if not (skippedDirs.Contains(IO.Path.GetFileName d)) then pending.Push d
+                with _ -> ()
+            List.ofSeq found
+        else [ input, IO.Path.GetFileName input ]
+
+    /// The newest source file of the index's inputs when it is newer than the index itself: `cache is older than
+    /// Example/Shop.cs; --refresh to rebuild`. None when the index is current, or an input is gone or has no usable time.
     let staleNote (store: Store) : string option =
         match DateTimeOffset.TryParse store.Persisted.CreatedAt with
         | true, built ->
             store.Persisted.Inputs
-            |> List.choose (fun p -> if IO.File.Exists p then Some (p, DateTimeOffset(IO.File.GetLastWriteTimeUtc p)) else None)
+            |> List.collect sourceFilesOf
+            |> List.map (fun (path, shown) -> shown, DateTimeOffset(IO.File.GetLastWriteTimeUtc path))
             |> List.sortByDescending snd
             |> List.tryHead
             |> Option.filter (fun (_, t) -> t > built)
-            |> Option.map (fun (p, _) -> $"cache is older than {IO.Path.GetFileName p}; --refresh to rebuild")
+            |> Option.map (fun (shown, _) -> $"cache is older than {shown}; --refresh to rebuild")
         | _ -> None
+
+    /// A cache with no entities answers every query with nothing, which looks like an answer: say what it means.
+    let emptyNote (age: string) (store: Store) : string option =
+        if store.Index.Entities.IsEmpty then
+            Some $"cache has 0 entities (built {age}): no Haya annotations were found in its inputs. After adding annotations, rebuild with: haya cache build"
+        else None
 
     /// `3m ago`, `2h ago`, `5d ago`.
     let age (store: Store) : string =

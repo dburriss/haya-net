@@ -90,7 +90,8 @@ retrieval alone and the `cli-hybrid` eval arm measures it with an agent. Ranks a
   as one solution per app, passed together (`haya index $(find ... -name '*.sln')`). An index of a single solution with
   several apps is not a supported shape here.
 - **Staleness.** The index is a snapshot. Between a source change and `--refresh`, answers are as old as the index. The
-  header shows its age, and the refresh rules above say how to update it. An agent that edits code and then queries
+  header shows its age, and a note on stderr (a trailing line over MCP) names the newest source file under the inputs that is newer than
+  the index. A cache with no entities says so too. Neither rebuilds; the refresh rules above say how to update it. An agent that edits code and then queries
   should refresh first.
 - **Lexical search by default; hybrid is experimental.** Ferret's lexical mode finds the words an entity was documented with: names,
   responsibilities and collaborator names. A question worded differently from the code ("slow" for `Deadline`) will miss
