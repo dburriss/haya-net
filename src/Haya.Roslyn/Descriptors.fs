@@ -24,16 +24,29 @@ module Descriptors =
         match symbol.Locations |> Seq.tryFind (fun l -> l.IsInSource && not (isNull l.SourceTree)) with
         | Some l -> makeRelativePath rootPath l.SourceTree.FilePath
         | None -> $"{symbol.ContainingAssembly.Name}::{symbol.ToDisplayString()}"
+    /// A constant as text. One that did not bind (a misspelt enum member) has no value: the callers leave it out and
+    /// `attributeProblems` reports it, so it is never read here.
+    let private constantToString (c: TypedConstant) = match c.Value with null -> "" | v -> v.ToString()
+    /// `file(line,column)` of a location, the file relative to `rootPath`; empty for one that is not in source.
+    let locationOf (rootPath: string) (location: Location) =
+        if isNull location || not location.IsInSource then "" else
+        let span = location.GetLineSpan()
+        let file = try makeRelativePath rootPath span.Path with _ -> span.Path
+        $"{file}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1})"
+    /// Where an attribute is written.
+    let attributeLocation (rootPath: string) (attr: AttributeData) =
+        match attr.ApplicationSyntaxReference with
+        | null -> ""
+        | r -> locationOf rootPath (r.GetSyntax().GetLocation())
     let namedArgumentsToMap (args: ImmutableArray<KeyValuePair<string, TypedConstant>>) =
-        args |> Seq.map (fun x -> x.Key, x.Value.Value.ToString()) |> Map.ofSeq
-    let private constantToString (c: TypedConstant) = c.Value.ToString()
+        args |> Seq.filter (fun x -> x.Value.Kind <> TypedConstantKind.Error) |> Seq.map (fun x -> x.Key, constantToString x.Value) |> Map.ofSeq
     /// An array argument (`Tags`) has no single value: `TypedConstant.Value` throws for it, so it is read apart.
     let private isArray (c: TypedConstant) = c.Kind = TypedConstantKind.Array
     /// The named arguments of an attribute: the defaults baked into a custom attribute with its `*Defaults` marker
     /// (`markerFullName`), overridden by the arguments written at the usage site.
     let namedArguments (markerFullName: string) (attr: AttributeData) =
-        let defaults = Roslyn.attributeDefaults markerFullName attr |> List.filter (snd >> isArray >> not) |> List.map (fun (k, v) -> k, constantToString v) |> Map.ofList
-        attr.NamedArguments |> Seq.filter (fun x -> not (isArray x.Value)) |> Seq.fold (fun m x -> Map.add x.Key (constantToString x.Value) m) defaults
+        let defaults = Roslyn.attributeDefaults markerFullName attr |> List.filter (fun (_, c) -> not (isArray c) && c.Kind <> TypedConstantKind.Error) |> List.map (fun (k, v) -> k, constantToString v) |> Map.ofList
+        attr.NamedArguments |> Seq.filter (fun x -> not (isArray x.Value) && x.Value.Kind <> TypedConstantKind.Error) |> Seq.fold (fun m x -> Map.add x.Key (constantToString x.Value) m) defaults
     /// The `Tags` of an attribute (ADR029): the usage site's, else the defaults baked into a custom attribute. Normalised.
     let namedTags (markerFullName: string) (attr: AttributeData) : string list =
         let site = attr.NamedArguments |> Seq.tryFind (fun x -> x.Key = "Tags") |> Option.map (fun x -> x.Value)
@@ -145,7 +158,49 @@ module Descriptors =
     /// What is wrong with the declarations made with `User` on the symbol (ADR027). A plain `Collaborator` of kind `Person`
     /// is not checked: it may say what a collaborator may.
     let userProblems (rootPath: string) (symbol: ISymbol) : Diagnostic list =
-        readCollaborators rootPath symbol |> List.filter fst |> List.collect (snd >> UserDeclaration.problems)
+        // `readCollaborators` keeps the order of the attributes, so they pair up with the descriptors
+        let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<CollaboratorAttribute>.FullName]
+        List.zip attrs (readCollaborators rootPath symbol)
+        |> List.filter (fun (_, (isUser, _)) -> isUser)
+        |> List.collect (fun (attr, (_, c)) ->
+            UserDeclaration.problems c |> List.map (fun d -> { d with Location = attributeLocation rootPath attr }))
+
+    /// What is wrong with how a Haya attribute on the symbol is written: a property it does not have (`Important(Reason = ...)`)
+    /// or a value that does not exist (`AppKind.Web`). Roslyn does not fail on these and Haya does not read compiler
+    /// errors, so they are found here and named with the attribute, the argument and where it is written.
+    let attributeProblems (rootPath: string) (symbol: ISymbol) : Diagnostic list =
+        let rec hasMember (t: INamedTypeSymbol) (name: string) =
+            not (isNull t) && (t.GetMembers name |> Seq.exists (fun m -> m.Kind = SymbolKind.Property || m.Kind = SymbolKind.Field) || hasMember t.BaseType name)
+        symbol.GetAttributes()
+        |> Roslyn.filterAttributes attributeNames
+        |> List.collect (fun attr ->
+            let attrName = attr.AttributeClass.Name.Replace("Attribute", "")
+            let syntaxArgs =
+                match attr.ApplicationSyntaxReference with
+                | null -> []
+                | r ->
+                    match r.GetSyntax() with
+                    | :? Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax as a when not (isNull a.ArgumentList) ->
+                        a.ArgumentList.Arguments |> Seq.toList
+                    | _ -> []
+            let located (node: SyntaxNode) message =
+                { IsError = true; Message = message; Location = locationOf rootPath (node.GetLocation()) }
+            let fallback message = { IsError = true; Message = message; Location = attributeLocation rootPath attr }
+            let textOf (name: string) =
+                syntaxArgs |> List.tryFind (fun a -> not (isNull a.NameEquals) && a.NameEquals.Name.Identifier.Text = name)
+            [ for a in syntaxArgs do
+                if not (isNull a.NameEquals) then
+                    let name = a.NameEquals.Name.Identifier.Text
+                    if not (hasMember attr.AttributeClass name) then
+                        yield located a $"[{attrName}] has no property '{name}'"
+              for kv in attr.NamedArguments do
+                if kv.Value.Kind = TypedConstantKind.Error then
+                    match textOf kv.Key with
+                    | Some a -> yield located a $"[{attrName}] property '{kv.Key}' has a value that does not exist: {a.Expression.ToString().Trim()}"
+                    | None -> yield fallback $"[{attrName}] property '{kv.Key}' has a value that does not exist"
+              for c in attr.ConstructorArguments do
+                if c.Kind = TypedConstantKind.Error then
+                    yield fallback $"[{attrName}] has a constructor argument that does not exist" ])
 
     /// An `[App]` or the deprecated `[Meta]` (and attributes derived from them) on an assembly or on a class (ADR027).
     /// `Meta` spells the name `AppName`; both give the same `AppDecl`.
@@ -303,9 +358,9 @@ module Descriptors =
                             | _ -> () ]
             let components = if depth.Members then components else []
             let userDiagnostics =
-                (Seq.concat classes |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
+                (Seq.concat classes |> Seq.toList) @ (Seq.concat meta |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
-                |> List.collect (userProblems rootPath)
+                |> List.collect (fun s -> attributeProblems rootPath s @ userProblems rootPath s)
             let projects =
                 found
                 |> List.map fst

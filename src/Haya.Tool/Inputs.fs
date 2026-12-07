@@ -38,10 +38,11 @@ module Inputs =
             // ADR027: one analysis can hold several apps. Which app a class belongs to is worked out in Haya.Core.
             let partitioned, partitionDiagnostics = Partition.apps analysis.Projects analysis.Components
             let diagnostics = analysis.Diagnostics @ partitionDiagnostics
-            for d in diagnostics do
-                eprintfn "%s: %s" (if d.IsError then "Error" else "Warning") d.Message
+            // errors are returned below and reported by the caller; only warnings are printed here
+            for d in diagnostics |> List.filter (fun d -> not d.IsError) do
+                eprintfn "Warning: %s" (Diagnostic.show d)
             if diagnostics |> List.exists (_.IsError) then
-                return Error (diagnostics |> List.filter (_.IsError) |> List.map (_.Message) |> String.concat "\n")
+                return Error (diagnostics |> List.filter (_.IsError) |> List.map Diagnostic.show |> String.concat "\n")
             else
             let apps = partitioned |> List.map (fun p -> p.App |> App.withLanguage Language.DotNet)
             // the type graph of the solution, shared out by project: a node is in the app of its project (the key starts

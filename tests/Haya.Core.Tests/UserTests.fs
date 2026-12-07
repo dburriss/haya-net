@@ -325,3 +325,23 @@ let ``The explorer page carries the user nodes and the viewer knows the three ki
     Assert.DoesNotContain("n.kind===\"person\"", html.Replace(" ", ""))
     Assert.Contains("MobileApp", html)
     Assert.Contains("Agent", html)
+
+[<Fact>]
+let ``A misspelt enum member or property is an error that names the attribute and where it is written, not a crash`` () =
+    let source = """
+using Haya;
+[App(Name = "Web", Kind = AppKind.Web)]
+public class A { }
+[Important(Reason = "because")]
+public class B { }
+[User("Customer", Kind = AppKind.Persn)]
+public class C { }
+[User(Description = "Nobody")]
+public class D { }
+"""
+    let analysis = analyseProjects false [ "P", source ]
+    let shown = analysis.Diagnostics |> List.filter (fun d -> d.IsError) |> List.map Diagnostic.show
+    Assert.Contains(shown, fun m -> m.Contains "[App] property 'Kind' has a value that does not exist: AppKind.Web" && m.Contains "(3,")
+    Assert.Contains(shown, fun m -> m.Contains "[Important] has no property 'Reason'" && m.Contains "(5,")
+    Assert.Contains(shown, fun m -> m.Contains "[User] property 'Kind' has a value that does not exist: AppKind.Persn")
+    Assert.Contains(shown, fun m -> m.Contains "A user on D has no name" && m.Contains "(9,")

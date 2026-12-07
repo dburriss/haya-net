@@ -253,7 +253,12 @@ type ProjectContent = {
 
 /// A problem found while working out which app each class belongs to. An error (`IsError`) stops the command; a warning is
 /// reported and the analysis goes on without the thing it names.
-type Diagnostic = { IsError: bool; Message: string }
+/// `Location` is where the problem is written, as `file(line,column)`, or empty when the analyser has none to give.
+type Diagnostic = { IsError: bool; Message: string; Location: string }
+
+module Diagnostic =
+    /// The message as shown to a person: prefixed with its location when there is one.
+    let show (d: Diagnostic) = if d.Location = "" then d.Message else d.Location + ": " + d.Message
 
 /// What a `User` may say (ADR027). An analyser checks the declarations made with `User` (or an attribute derived from it)
 /// with this, where it knows which attribute a descriptor came from: a plain `Collaborator` of kind `Person` is also a
@@ -261,7 +266,7 @@ type Diagnostic = { IsError: bool; Message: string }
 module UserDeclaration =
     let problems (c: CollaboratorDescriptor) : Diagnostic list =
         let cls = if c.ComponentName = "" then "an [App] class" else c.ComponentName
-        let error message = { IsError = true; Message = message }
+        let error message = { IsError = true; Message = message; Location = "" }
         [ if c.Name = "" then error $"A user on {cls} has no name"
           if c.System <> "" then error $"The user '{c.Name}' on {cls} names a system; a user has no system, remove System"
           if c.Direction = Direction.Downstream then error $"The user '{c.Name}' on {cls} is downstream; a user is always upstream, remove Direction" ]
@@ -276,8 +281,8 @@ type PartitionedApp = {
 /// The apps of an analysed solution or TypeScript project (ADR027).
 module Partition =
     let private lower (s: string) = s.ToLowerInvariant()
-    let private error (message: string) = { IsError = true; Message = message }
-    let private warning (message: string) = { IsError = false; Message = message }
+    let private error (message: string) = { IsError = true; Message = message; Location = "" }
+    let private warning (message: string) = { IsError = false; Message = message; Location = "" }
 
     /// Works out the apps from what each project holds:
     /// - the apps are the `AppDecl`s, on a class or on the assembly of a project; an app is named by its `Name`;

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A misspelt enum member or property on a C# attribute (`AppKind.Web`, `Important(Reason = ...)`) no longer crashes with a
+  NullReferenceException. It is an error naming the attribute, the property and the file, line and column. The same location
+  is given for a `[User]` with no name.
+
 ### Added
 - `Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
   to lowercase and sorted. The html explorer's search finds them (`#pci` or `tag:pci` looks only at tags, apps and classes), and the panel
