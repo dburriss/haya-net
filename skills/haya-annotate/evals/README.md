@@ -1,0 +1,21 @@
+# Evals for haya-annotate
+
+Five scenarios that check the skill annotates a stripped codebase well. `evals.json` has the prompts and what a
+good result looks like; `grade.py` scores a finished run; `build_scenario.py` makes the throwaway copy.
+Nothing here touches the real repo: each run works in a copy under a work directory you choose.
+
+```sh
+dotnet build src/Haya.Tool -c Release -o /tmp/haya-bin       # build once; avoids lock-file clashes
+export HAYA_TOOL_DLL=/tmp/haya-bin/Haya.Tool.dll             # s4 uses src/Haya.Bun/dist/haya (bun run build)
+
+python3 skills/haya-annotate/evals/build_scenario.py s1 skill /tmp/haya-evals   # prints the scenario dir
+# give an agent the skill, the scenario dir (work only inside it), bin/haya, and the prompt from evals.json
+python3 skills/haya-annotate/evals/grade.py s1 /tmp/haya-evals/s1-skill          # after the agent finishes
+```
+
+For a baseline, build `s1 base` and run the same prompt with no skill. The scenarios come from `examples/` with the
+attributes stripped (s1 adds a broker, s3 adds a README that names owners); s5 is in `fixtures/s5`. Scores depend
+on the tool, so a change to `describe` or `impact` can move them: rerun after tool changes as well as skill edits.
+
+Grader caveats: it checks structure, not wording, and a few checks are strict (for instance s5 expects the
+Kafka broker as a Queue app, which the task does not demand). Read failures before acting on them.

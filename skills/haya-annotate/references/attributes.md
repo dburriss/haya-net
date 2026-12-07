@@ -1,0 +1,47 @@
+# Attributes
+
+C#: `[Attr(Prop = ...)]` from package `Haya`, named arguments only. TypeScript: `@Attr({ prop: ... })` from
+`@haya/annotations` (camelCase, static values only). Full reference: `docs/reference/attributes.md`.
+Use only the names below; a wrong one is ignored or crashes the tool.
+
+| Attribute | Use it for | Properties | Look for in the code |
+| --- | --- | --- | --- |
+| `App` | One per application | `Name`, `System`, `Description`, `Technology`, `Kind`, `Owner`, `Repository`, `Tier`, `Lifecycle`, `Tags` | `Program.cs`, `index.ts`, one per deployable (API, worker, web app, broker) |
+| `Responsibility` | A use case or capability, repeatable | `Description`, `App`, `Tags` | Handlers, use cases, controllers, services named after a verb or feature |
+| `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
+| `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
+| `Important` | A class worth finding, once per class | `Description` (why it matters), `App` | Pricing rules, retry policy, the one place a legacy format is parsed |
+
+Enums: `AppKind` = `Service`, `WebApp`, `Api`, `Worker`, `Database`, `Queue`, `Person`, `Agent`, `MobileApp` (also
+the type of `Kind` on `User` and `Collaborator`; there is no `UserKind`). `Direction` = `Upstream`, `Downstream`.
+`Relationship` = `Owned`, `Shared`, `Internal`, `External`.
+
+TypeScript: `@App({ name: "PaymentsApi", system: "Payments", kind: AppKind.Api })` on a class (an empty marker class
+is fine when there is no entry point), `@User("Customer", { relationship: Relationship.External })`. A package is the
+nearest `package.json`, so a worker in its own `package.json` folder needs its own `app()` or `@App`.
+C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name = "..."`.
+
+## Rules
+
+- `[assembly: App(...)]` (TS: `app({...})`) in a project with one app; `[App]` on a class when it holds several. Then
+  every annotated class in that project, `User`s included, names its app with `App = "Name"`, or it is left out
+  with a warning.
+- A class used by two apps carries one `Responsibility` per app, each with its own `App =`.
+- `System` groups apps; keep names stable, they link apps together. Unset on a collaborator, it falls back to this
+  app's own system, so a separate service then looks like part of it. A collaborator that names another app (or a
+  broker) repeats that app's `System`; one that is clearly another service or vendor gets its own name as `System`
+  (a modelling choice, not an invented fact). It then shows as a system, so ask `system impact Visa`, not `app impact Visa`.
+- `Direction`: `Upstream` calls this app, `Downstream` is called by it. Impact follows "needs" edges, so a
+  `Downstream` collaborator is a dependency: if it goes down, this app is affected.
+- `Relationship`: `Owned`, `Shared`, `Internal` (same system), `External` (other org).
+- Events: `app impact --through-events` needs the broker declared as its own `[App(Kind = AppKind.Queue)]`, plus a
+  `Collaborator` naming it (`Kind = AppKind.Queue`) on the publisher and the consumer. Both use the same `Direction`;
+  a `DataDescription` starting "Publishes ..." marks the producer, anything else the consumer. A collaborator
+  alone gives 0 apps: without a broker app, publisher-to-consumer is a plain collaboration and the consumer does not
+  count as depending on the publisher in `impact`.
+- Every attribute takes `Tags` (searchable in the explorer).
+
+## Judgement
+
+Annotate the few classes that carry meaning, a handful per app. Describe intent ("Handles refunds"), not the
+class name. Do not annotate every class; that recreates the class diagram Haya is meant to avoid.

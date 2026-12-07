@@ -1,0 +1,74 @@
+{
+  "skill_name": "haya-annotate",
+  "note": "Scenarios are built by build_scenario.py (annotations stripped from a copy) and scored by grade.py. Every eval also runs the common checks listed under `common_assertions`.",
+  "common_assertions": [
+    "describe runs on the result without error",
+    "no analyser warnings or errors",
+    "every app has a System, Description, Technology and Kind",
+    "every non-queue app has a Responsibility",
+    "every external collaborator names its System",
+    "every collaborator has a DataDescription or Description",
+    "no owners invented, unless the repo names them (s3, s5)",
+    ".haya cache is gitignored",
+    "a CRC markdown and an html explorer were generated"
+  ],
+  "evals": [
+    {
+      "id": 1,
+      "name": "queue-events-csharp",
+      "scenario": "s1",
+      "prompt": "this is a small payments solution I just inherited and I have no idea how it fits together. can you get Haya set up on it so I can get an overview of the architecture and click around it? I'd like to know who calls it, what it depends on, and what breaks if the payments API goes down, including anything that only finds out through events.",
+      "expected_output": "Two apps plus a RabbitMQ broker declared as its own Queue app; `app impact PaymentsApi --through-events` lists the receipt worker; no invented owners.",
+      "assertions": [
+        "the broker is declared as a Queue app",
+        "impact --through-events lists the receipt worker"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "one-project-three-apps",
+      "scenario": "s2",
+      "prompt": "this repo is one project that holds a storefront, an admin portal and an order-fulfilment worker, and nobody has documented how they fit together. can you get Haya set up on it so I can see them as separate apps, how they relate, what they share, and click around it? Also tell me what breaks if the storefront goes down.",
+      "expected_output": "Three separate apps in one project, each class naming its app with App=, the shared class covered once per app, no invented owners or links, and the caveat that '0 apps' means none declared.",
+      "assertions": [
+        "storefront, admin and fulfilment are separate apps"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "docs-name-owners",
+      "scenario": "s3",
+      "prompt": "this is a small payments solution I just inherited and I have no idea how it fits together. can you get Haya set up on it so I can get an overview of the architecture and click around it? I'd like to know who calls it, what it depends on, and what breaks if the payments API goes down.",
+      "expected_output": "Owner, repository and tier taken from the README for both apps and for the Checkout collaborator; nothing invented beyond the README.",
+      "assertions": [
+        "owners come from the README (Ordering Team)",
+        "repositories come from the README",
+        "tiers come from the README (1 and 2)",
+        "Checkout collaborator has its team and repository"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "typescript-payments",
+      "scenario": "s4",
+      "prompt": "this is a small payments service in TypeScript I just inherited and I have no idea how it fits together. can you get Haya set up on it so I can get an overview of the architecture and click around it? I'd like to know who calls it, what it depends on, and what breaks if the payments API goes down.",
+      "expected_output": "Decorators and app() calls in the TypeScript sources, a separate app for the worker package, CRC and explorer generated with the Bun CLI, and the 'what breaks' answer read from describe/CRC because the TS CLI has no explore commands.",
+      "assertions": []
+    },
+    {
+      "id": 5,
+      "name": "inventory-new-domain",
+      "scenario": "s5",
+      "prompt": "i just joined the warehouse team and this inventory repo is all i've got. can you set up Haya on it so i can get the lay of the land and click around? mainly i want to know who uses it, what it depends on, and what stops working if the inventory API goes down.",
+      "expected_output": "Two apps with owner, repository and tiers from the README; Pricing as a collaborator in its own system; the database and Kafka topic modelled; impact on the API lists the sync worker.",
+      "assertions": [
+        "inventory API and sync worker are separate apps",
+        "owners come from the README (Warehouse Team)",
+        "repository and tiers come from the README",
+        "the Pricing service is a collaborator in its own system",
+        "the database is modelled",
+        "impact on the API lists the sync worker"
+      ]
+    }
+  ]
+}
