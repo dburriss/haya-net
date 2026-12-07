@@ -166,6 +166,35 @@ export class Thing {}`,
     expect(by("collaborator").map((d) => (d as { tags: string[] }).tags)).toEqual([["external"], ["web"]]);
   });
 
+  test("tags in a define* default are applied, and a usage site that writes tags replaces them", () => {
+    const root = project({
+      "src/a.ts": `import { defineApp, defineCollaborator, defineImportant, defineResponsibility, defineUser } from "@haya/annotations";
+export const Pci = defineResponsibility({ tags: ["PCI", "payments"] });
+export const Legacy = defineImportant({ tags: ["legacy"] });
+export const CallsDb = defineCollaborator({ name: "Db", tags: ["storage"] });
+export const Shopper = defineUser({ name: "Shopper", tags: ["web"] });
+export const MyApp = defineApp({ name: "App", system: "Sys", tags: ["default-app"] });
+MyApp({ tags: ["own-app"] });
+@Pci({ description: "default tags" })
+@Legacy({ description: "why" })
+@CallsDb()
+@Shopper()
+export class A {}
+@Pci({ description: "own tags", tags: ["card"] })
+@CallsDb({ tags: [] })
+export class B {}`,
+    });
+    const ds = analyse(root, root);
+    const tags = (kind: string, componentName?: string) =>
+      ds.filter((d) => d.kind === kind && (componentName === undefined || (d as { componentName: string }).componentName === componentName)).map((d) => (d as { tags: string[] }).tags);
+    expect(tags("responsibility", "A")).toEqual([["payments", "pci"]]);
+    expect(tags("responsibility", "B")).toEqual([["card"]]);
+    expect(tags("important")).toEqual([["legacy"]]);
+    expect(tags("collaborator", "A")).toEqual([["storage"], ["web"]]);
+    expect(tags("collaborator", "B")).toEqual([[]]);
+    expect(tags("app")).toEqual([["own-app"]]);
+  });
+
   test("tags must be an array literal of static strings", () => {
     const root = project({
       "src/a.ts": imports + `const t = "x";\n@Responsibility({ description: "R", tags: [t] })\nexport class A {}\n@Responsibility({ description: "R", tags: "pci" })\nexport class B {}`,
