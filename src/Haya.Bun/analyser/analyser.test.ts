@@ -761,7 +761,7 @@ export class Screen {}`,
       });
     const responsibilities = (a: { Responsibilities: Iterable<{ ComponentName: string }> }) =>
       Array.from(a.Responsibilities).map((r) => r.ComponentName).sort();
-    const appByName = (apps: { Info?: unknown }[], name: string) => apps.find((a) => unwrapOption(a.Info as never).Name === name)!;
+    const appByName = (apps: { Info?: unknown }[], name: string) => apps.find((a) => (unwrapOption(a.Info as { Name: string } | undefined) as { Name: string }).Name === name)!;
 
     test.each([false, true])("through classes without attributes, and a user on an App class, with members %p", (members) => {
       const root = shop(

@@ -36,6 +36,8 @@ export interface ResponsibilityInfo {
   description: string;
   componentName: string;
   componentSource: string;
+  /** Normalised tags (ADR029). */
+  tags: string[];
   /** The app named by an explicit `app` option (ADR027); "" when not given. */
   app: string;
   /** The package the class is in (see `projectOf`): groups descriptors while the apps are worked out, never written out. */
@@ -704,7 +706,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           }
           const typed = named ? { name: readString(first, "name") } : {};
           const written_ = readOptions(call, name, `@${written}`, true, named ? 1 : 0);
-          const o = { ...annotation.defaults, ...(typed.name !== undefined ? { name: typed.name } : {}), ...written_ };
+          const o: Record<string, string | undefined> = { ...annotation.defaults, ...(typed.name !== undefined ? { name: typed.name } : {}), ...written_ };
           annotated = true;
           // `system` and `direction` are not options of `@User`; the name is the one thing it must have
           if ((o.name ?? "") === "") problemAt(decorator, `A user on ${carriesApp ? "an [App] class" : componentName} has no name`);
