@@ -56,7 +56,7 @@ let ``every schema is a JSON object schema listing its required arguments`` () =
 [<Fact>]
 let ``the schemas declare the documented arguments`` () =
     let names (t: string) = McpTools.tools |> List.find (fun x -> x.Name = t) |> propertyNames |> Set.ofList
-    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "limit" ], names "find")
+    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "limit" ], names "find")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "full" ], names "show")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ], names "relations")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "throughEvents" ], names "impact")
@@ -312,11 +312,11 @@ let ``impact with events that differ states the other counts`` () =
     let collab target what : Analysis.CollaboratorDescriptor =
         { Direction = Analysis.Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = what; Description = what
           Name = target; System = "S"; Relationship = Analysis.Relationship.Internal; ComponentName = ""
-          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = "" }
+          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = ""; Tags = [] }
     let app name kind owner (targets: (string * string) list) : Analysis.App =
         let meta : Analysis.AppDescriptor =
             { Name = name; Description = name; System = "S"; Repository = ""; Owner = owner; Tech = ""; Kind = kind
-              Lifecycle = "production"; Tier = "1" }
+              Lifecycle = "production"; Tier = "1"; Tags = [] }
         Analysis.App.ofDescriptors
             [ yield Analysis.AppDecl meta
               for (t, w) in targets -> Analysis.Collaborator (collab t w) ]
@@ -361,7 +361,7 @@ let ``a long list of candidates is capped`` () =
         [ for i in 1 .. 20 ->
             let meta : Analysis.AppDescriptor =
                 { Name = $"Worker{i}"; Description = ""; System = "S"; Repository = ""; Owner = "T"; Tech = ""
-                  Kind = Analysis.AppKind.Worker; Lifecycle = "production"; Tier = "1" }
+                  Kind = Analysis.AppKind.Worker; Lifecycle = "production"; Tier = "1"; Tags = [] }
             Analysis.App.ofDescriptors [ Analysis.AppDecl meta ] ]
     let index = Index.ofGraph (Graph.ofApps Detail.Members apps) []
     let r = McpTools.run index "show" """{"name":"Worker"}"""

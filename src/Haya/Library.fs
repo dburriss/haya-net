@@ -43,6 +43,8 @@ type ResponsibilityAttribute() =
     inherit Attribute()
     /// A description of the responsibility, usecase, or feature
     member val Description = "" with get,set
+    /// Free-form labels, e.g. `Tags = [| "pci"; "payments" |]`. Lowercased and sorted; searchable in the html explorer.
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to. Only needed in a project that declares several applications:
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
@@ -54,6 +56,8 @@ type ImportantAttribute() =
     inherit Attribute()
     /// A short description of why this component is important
     member val Description = "" with get,set
+    /// Free-form labels, e.g. `Tags = [| "pci"; "payments" |]`. Lowercased and sorted; searchable in the html explorer.
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to. Only needed in a project that declares several applications:
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
@@ -84,6 +88,8 @@ type CollaboratorAttribute() =
     member val Owner = "" with get,set
     /// What the collaborator is. For a user, declare it with `User`: `Kind = AppKind.Person` on a `Collaborator` is an error.
     member val Kind = AppKind.Unspecified with get,set
+    /// Free-form labels, e.g. `Tags = [| "pci"; "payments" |]`. Lowercased and sorted; searchable in the html explorer.
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to. Only needed in a project that declares several applications:
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
@@ -121,6 +127,8 @@ type AppAttribute() =
     member val Lifecycle = "" with get,set
     /// The criticality tier of this application, e.g. "1"
     member val Tier = "" with get,set
+    /// Free-form labels of this application, e.g. `Tags = [| "payments" |]`. Lowercased and sorted.
+    member val Tags : string[] = [||] with get,set
 
 /// Information about this application or system.
 /// Deprecated: use <see cref="AppAttribute"/>. It is read as an `App` declared on the assembly, with `AppName` for `Name`.
@@ -167,6 +175,8 @@ type ResponsibilityDefaultsAttribute() =
     inherit Attribute()
     /// A description of the responsibility, usecase, or feature
     member val Description = "" with get,set
+    /// Free-form labels (see the attribute this is the defaults of)
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -176,6 +186,8 @@ type ImportantDefaultsAttribute() =
     inherit Attribute()
     /// A short description of why this component is important
     member val Description = "" with get,set
+    /// Free-form labels (see the attribute this is the defaults of)
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -205,6 +217,8 @@ type CollaboratorDefaultsAttribute() =
     member val Owner = "" with get,set
     /// What the collaborator is. For a user, declare it with `User`: `Kind = AppKind.Person` on a `Collaborator` is an error.
     member val Kind = AppKind.Unspecified with get,set
+    /// Free-form labels (see the attribute this is the defaults of)
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -230,6 +244,8 @@ type UserDefaultsAttribute() =
     member val Owner = "" with get,set
     /// What kind of user this is
     member val Kind = AppKind.Person with get,set
+    /// Free-form labels (see the attribute this is the defaults of)
+    member val Tags : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -255,6 +271,8 @@ type AppDefaultsAttribute() =
     member val Lifecycle = "" with get,set
     /// The criticality tier of this application, e.g. "1"
     member val Tier = "" with get,set
+    /// Free-form labels (see the attribute this is the defaults of)
+    member val Tags : string[] = [||] with get,set
 
 /// Default values for a custom attribute derived from <see cref="MetaAttribute"/>.
 /// Deprecated: use <see cref="AppDefaultsAttribute"/>.

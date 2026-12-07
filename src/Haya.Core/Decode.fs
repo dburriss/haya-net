@@ -41,6 +41,12 @@ module Decode =
         | Some (JsonValue.Array xs) -> xs |> Array.toList
         | _ -> []
 
+    /// The optional `tags` array (0.10); missing means none.
+    let private tags (v: JsonValue) =
+        match prop "tags" v with
+        | Some (JsonValue.Array xs) -> xs |> Array.choose (function JsonValue.String s -> Some s | _ -> None) |> Tags.normalise
+        | _ -> []
+
     let private direction (s: string) =
         match s with
         | "Upstream" -> Direction.Upstream
@@ -79,12 +85,14 @@ module Decode =
         Responsibility { Description = str "description" v
                          ComponentName = str "componentName" v
                          ComponentSource = str "componentSource" v
+                         Tags = tags v
                          App = "" }
 
     let private important (v: JsonValue) =
         Important { Description = str "description" v
                     ComponentName = str "componentName" v
                     ComponentSource = str "componentSource" v
+                    Tags = tags v
                     App = "" }
 
     /// Before 0.8 (ADR027) the name was `appName`: documents written then are still read, so teams that publish describe
@@ -116,6 +124,7 @@ module Decode =
                        Kind = appKind (str "kind" v)
                        // before `user` (ADR027) a person was a collaborator of kind `Person`: such documents are still read
                        User = flag "user" v || str "kind" v = "Person"
+                       Tags = tags v
                        App = "" }
 
     let private appInfo (v: JsonValue) =
@@ -127,7 +136,8 @@ module Decode =
                   Tech = str "tech" v
                   Kind = appKind (str "kind" v)
                   Lifecycle = str "lifecycle" v
-                  Tier = str "tier" v }
+                  Tier = str "tier" v
+                  Tags = tags v }
 
     let private memberKind (s: string) =
         match s with

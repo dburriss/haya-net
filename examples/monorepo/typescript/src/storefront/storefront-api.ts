@@ -14,6 +14,7 @@ import { App, AppKind, Relationship, User } from "@haya/annotations";
   kind: AppKind.Api,
   lifecycle: "production",
   tier: "1",
+  tags: ["customer-facing", "checkout"],
 })
 @User("Customer", {
   app: "StorefrontApi",

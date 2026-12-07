@@ -3,7 +3,7 @@ import { DiscountCodes } from "./discount-codes.ts";
 
 // No `app` here: the package declares three apps, so a class cannot be placed by its package. It is placed by what reaches
 // it: CheckoutService (StorefrontApi) uses PriceList, which uses PricingRules, so PricingRules belongs to StorefrontApi.
-@Responsibility({ description: "Prices a basket: discounts and delivery costs" })
+@Responsibility({ description: "Prices a basket: discounts and delivery costs", tags: ["pricing", "rules-engine"] })
 export class PricingRules {
   total(amountInCents: number): number {
     return amountInCents;

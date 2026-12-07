@@ -37,6 +37,7 @@ belongs to](#which-application-a-class-belongs-to) is worked out from where it i
 | `Kind` | | An `AppKind`. Picks the shape in diagrams. Unset is a generic application. |
 | `Lifecycle` | | Lifecycle stage, e.g. `production` or `experimental`. Written to the Datadog entity; not validated. |
 | `Tier` | | Criticality tier, e.g. `1`. Written to the Datadog entity; not validated. |
+| `Tags` | | Free-form labels, e.g. `new[] { "pci", "payments" }` (TypeScript `tags: ["pci", "payments"]`). See [Tags](#tags). |
 
 | `AppKind` | Meaning |
 | --- | --- |
@@ -113,6 +114,7 @@ A use case, feature or capability of the application.
 | Property | Required (TS) | Description |
 | --- | --- | --- |
 | `Description` | yes | What the responsibility is. |
+| `Tags` | | Free-form labels, e.g. `new[] { "pci", "payments" }` (TypeScript `tags: ["pci", "payments"]`). See [Tags](#tags). |
 | `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 ```csharp
@@ -129,6 +131,7 @@ policy, the one place a legacy format is parsed. It can be used once per class.
 | Property | Required (TS) | Default | Description |
 | --- | --- | --- | --- |
 | `Description` | yes | | Why the class is important. C#: `Description = "..."`. |
+| `Tags` | | none | Free-form labels. See [Tags](#tags). |
 | `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 ```csharp
@@ -154,6 +157,19 @@ export class PricingRules {}
 
 See [ADR028](../adr/ADR028-important-attribute.md).
 
+## Tags
+
+Every attribute takes `Tags`: free-form labels you can search for in the html explorer and filter on with `--tag`
+([ADR029](../adr/ADR029-tags.md)). In C# it is an array (`Tags = new[] { "pci", "payments" }`, or `["pci", "payments"]` in C# 12); in TypeScript an
+array literal of strings (`tags: ["pci", "payments"]`), which must be static like every option.
+
+- Tags are trimmed and lowercased, empty ones are dropped, and the rest are sorted without duplicates, so `" PCI "` and `"pci"` are one tag.
+- A tag on `Responsibility`, `Important`, `Collaborator` or `User` belongs to the **class**: a class has the tags of all its attributes.
+  A tag on `App` belongs to the **application**. An application's tags are not passed on to its classes.
+- A custom attribute can bake in `Tags` with its `*Defaults` attribute; tags written at the usage site replace them.
+- Backstage and Datadog get an application's tags as `metadata.tags`. For Backstage they are made to fit its rules (lowercase letters, digits, `:`, `+`, `#`,
+  with single `-` between groups, at most 63 characters): spaces and `_` become `-`, other characters are dropped.
+
 ## Collaborator
 
 Another application or system this application interacts with.
@@ -171,6 +187,7 @@ Another application or system this application interacts with.
 | `DataDescription` | | | The data exchanged. |
 | `Repository` | | | VCS repository of the collaborator. |
 | `Owner` | | | Owner of the collaborator. |
+| `Tags` | | none | Free-form labels. See [Tags](#tags). |
 | `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 ```csharp

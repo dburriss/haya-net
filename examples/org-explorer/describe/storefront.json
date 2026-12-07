@@ -91,6 +91,7 @@
       ],
       "app": {
         "name": "WebShop",
+        "tags": ["customer-facing", "web"],
         "description": "The customer-facing web shop",
         "system": "Storefront",
         "repository": "shop/webshop",
@@ -207,6 +208,7 @@
       ],
       "app": {
         "name": "MobileBff",
+        "tags": ["customer-facing", "mobile"],
         "description": "Backend for the mobile apps",
         "system": "Storefront",
         "repository": "shop/mobilebff",
@@ -244,6 +246,7 @@
       ],
       "app": {
         "name": "ContentCms",
+        "tags": ["content"],
         "description": "Editorial content for the shop",
         "system": "Storefront",
         "repository": "shop/contentcms",
@@ -265,6 +268,7 @@
       "collaborators": [],
       "app": {
         "name": "ContentDb",
+        "tags": ["content", "storage"],
         "description": "Store for editorial content",
         "system": "Storefront",
         "repository": "shop/contentdb",
@@ -284,5 +288,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.8"
+  "version": "0.10"
 }

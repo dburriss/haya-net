@@ -37,6 +37,7 @@ mise run org-explorer:open       # opens output/explorer.html in your default br
 ## What to try
 
 - Open **Catalog**: double-click it to open the system into its apps.
+- Search for `pci` to find what handles card data: the `PaymentsApi` and `PaymentGateway` apps in Billing and the `PaymentsApi` class. Type `#pii` to look only at tags: it finds the apps that hold personal data, across Identity, Ordering, Shipping and more. Click a tag chip in an app's panel to search for it.
 - Search for `legacy` to reveal the hidden `LegacyErp` app and what talks to it.
 - Double-click **OrderService** (in Ordering) to open it into its classes, then click the `OrderService` class: its panel
   shows the **Constructor**, the client classes it **Depends on** (click one to select it; the dashed lines between the

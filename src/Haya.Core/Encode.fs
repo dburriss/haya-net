@@ -49,6 +49,8 @@ module Encode =
             "description", str x.Description
             "componentName", str x.ComponentName
             "componentSource", str x.ComponentSource
+            // optional (0.10): only written when the class has tags
+            if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let important (x: ImportantDescriptor) =
@@ -56,6 +58,8 @@ module Encode =
             "description", str x.Description
             "componentName", str x.ComponentName
             "componentSource", str x.ComponentSource
+            // optional (0.10): only written when the class has tags
+            if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let collaborator (x: CollaboratorDescriptor) =
@@ -76,6 +80,7 @@ module Encode =
             if x.Kind <> AppKind.Unspecified then "kind", str (appKind x.Kind)
             // optional: only a user (ADR027) has it
             if x.User then "user", JsonValue.Boolean true
+            if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let appInfo (x: AppDescriptor) =
@@ -90,6 +95,7 @@ module Encode =
             if x.Kind <> AppKind.Unspecified then "kind", str (appKind x.Kind)
             if x.Lifecycle <> "" then "lifecycle", str x.Lifecycle
             if x.Tier <> "" then "tier", str x.Tier
+            if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let memberKind (k: MemberKind) =
@@ -158,8 +164,9 @@ module Encode =
     /// Version of the graph document embedded in the interactive html diagram. 0.6 renamed a component's `dependsOn` to `uses` (ADR022).
     /// 0.7 renamed the node kind `person` to `user`, which also holds AI agents and mobile apps (the node's `appKind`, ADR027).
     /// 0.8 added the optional `important` strings of a component: the descriptions of its `[Important]` (ADR028).
+    /// 0.9 added the optional `tags` of an app node and of a component (ADR029).
     [<Literal>]
-    let GraphVersion = "0.8"
+    let GraphVersion = "0.9"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -188,6 +195,7 @@ module Encode =
                 yield! optional "repository" n.Repository
                 yield! optional "tier" n.Tier
                 yield! optional "lifecycle" n.Lifecycle
+                if not n.Tags.IsEmpty then yield "tags", strings n.Tags
                 if not n.Responsibilities.IsEmpty then yield "responsibilities", strings n.Responsibilities
                 if not n.Components.IsEmpty then
                     let comp (c: Graph.Component) =
@@ -197,6 +205,7 @@ module Encode =
                             yield! optional "source" c.Source
                             if not c.Responsibilities.IsEmpty then yield "responsibilities", strings c.Responsibilities
                             if not c.Important.IsEmpty then yield "important", strings c.Important
+                            if not c.Tags.IsEmpty then yield "tags", strings c.Tags
                             // optional: only at `--detail members`
                             if not c.Constructors.IsEmpty then yield "constructors", constructors c.Constructors
                             if not c.Uses.IsEmpty then
@@ -238,13 +247,18 @@ module Encode =
     let backstageComponent
         (name: string) (title: string) (description: string)
         (owner: string) (domain: string)
-        (dependsOn: string list) (dependencyOf: string list) =
+        (dependsOn: string list) (dependencyOf: string list) (tags: string list) =
         record [
             "apiVersion", str "backstage.io/v1alpha1"
             "dependencyOf", strings dependencyOf
             "dependsOn", strings dependsOn
             "kind", str "Component"
-            "metadata", record [ "description", str description; "name", str name; "title", str title ]
+            "metadata", record [
+                yield "description", str description
+                yield "name", str name
+                // optional (ADR029): only when the app has tags
+                if not tags.IsEmpty then yield "tags", strings tags
+                yield "title", str title ]
             "spec", record [ "domain", str domain; "lifecycle", str "production"; "owner", str owner ]
         ]
 
@@ -268,7 +282,9 @@ module Encode =
           /// `spec.components` as `kind:name`. Only valid on a `system`.
           Components: string list
           /// `datadog.codeLocations[].repositoryURL`.
-          RepositoryUrl: string }
+          RepositoryUrl: string
+          /// `metadata.tags` (ADR029).
+          Tags: string list }
 
     /// Datadog Software Catalog `entity.datadog.yaml` entity, schema version v3. Each kind's `spec` rejects keys it
     /// does not define, so callers only fill in what the kind has.
@@ -289,7 +305,8 @@ module Encode =
                 [ "name", str x.Name ]
                 @ (if x.DisplayName <> x.Name then optional "displayName" x.DisplayName else [])
                 @ optional "description" x.Description
-                @ optional "owner" x.Owner)
+                @ optional "owner" x.Owner
+                @ optionalList "tags" x.Tags)
             if not spec.IsEmpty then "spec", record spec
             if x.RepositoryUrl <> "" then
                 "datadog", record [ "codeLocations", [| record [ "repositoryURL", str x.RepositoryUrl ] |] |> JsonValue.Array ]

@@ -15,11 +15,11 @@ open Xunit
 let private user name (description: string) kind relationship (cls: string) (source: string) : CollaboratorDescriptor =
     { Direction = Direction.Upstream; Tech = ""; Protocol = ""; DataDescription = $"{name} does"; Description = description
       Name = name; System = ""; Relationship = relationship; ComponentName = cls; ComponentSource = source
-      Repository = ""; Owner = ""; Kind = kind; User = true; App = "" }
+      Repository = ""; Owner = ""; Kind = kind; User = true; App = ""; Tags = [] }
 
 let private appOf name (collaborators: CollaboratorDescriptor list) : App =
     { Info = Some { Name = name; Description = $"{name} description"; System = "Shop"; Repository = ""; Owner = "Team"; Tech = ""
-                    Kind = AppKind.Api; Lifecycle = ""; Tier = "" }
+                    Kind = AppKind.Api; Lifecycle = ""; Tier = ""; Tags = [] }
       Language = Language.Unknown
       Components = []
       Responsibilities = []
@@ -29,7 +29,7 @@ let private appOf name (collaborators: CollaboratorDescriptor list) : App =
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 
 let private appDecl name : Descriptor =
-    AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api; Lifecycle = ""; Tier = "" }
+    AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api; Lifecycle = ""; Tier = ""; Tags = [] }
 
 // ---- partition diagnostics ----------------------------------------------------------------------------------------
 
@@ -117,7 +117,7 @@ let ``The graph json says user, with the kind of user`` () =
     Assert.Equal("user", (node "user_support_agent").GetProperty("kind").GetString())
     Assert.Equal("Agent", (node "user_support_agent").GetProperty("appKind").GetString())
     Assert.Equal("MobileApp", (node "user_shopper_app").GetProperty("appKind").GetString())
-    Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString())
+    Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString())
 
 // ---- diagrams -----------------------------------------------------------------------------------------------------
 

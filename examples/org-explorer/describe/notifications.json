@@ -19,6 +19,7 @@
       ],
       "app": {
         "name": "EmailGateway",
+        "tags": ["email", "external-integration", "pii"],
         "description": "Sends email to customers",
         "system": "Notifications",
         "repository": "shop/emailgateway",
@@ -56,6 +57,7 @@
       ],
       "app": {
         "name": "SmsGateway",
+        "tags": ["sms", "external-integration", "pii"],
         "description": "Sends text messages to customers",
         "system": "Notifications",
         "repository": "shop/smsgateway",
@@ -76,5 +78,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.8"
+  "version": "0.10"
 }

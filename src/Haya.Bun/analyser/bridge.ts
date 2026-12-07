@@ -53,9 +53,9 @@ const APP_KIND: Record<AppKind | "Unspecified", number> = {
 export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
   switch (d.kind) {
     case "responsibility":
-      return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource, d.app));
+      return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource, ofArray(d.tags), d.app));
     case "important":
-      return Descriptor_Important(new ImportantDescriptor(d.description, d.componentName, d.componentSource, d.app));
+      return Descriptor_Important(new ImportantDescriptor(d.description, d.componentName, d.componentSource, ofArray(d.tags), d.app));
     case "collaborator":
       return Descriptor_Collaborator(
         new CollaboratorDescriptor(
@@ -73,11 +73,12 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
           d.owner,
           APP_KIND[d.appKind],
           d.user,
+          ofArray(d.tags),
           d.app,
         ),
       );
     case "app":
-      return Descriptor_AppDecl(new AppDescriptor(d.name, d.description, d.system, d.repository, d.owner, d.tech, APP_KIND[d.appKind], d.lifecycle, d.tier));
+      return Descriptor_AppDecl(new AppDescriptor(d.name, d.description, d.system, d.repository, d.owner, d.tech, APP_KIND[d.appKind], d.lifecycle, d.tier, ofArray(d.tags)));
   }
 };
 

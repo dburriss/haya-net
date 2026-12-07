@@ -29,7 +29,7 @@ module Datadog =
     /// An entity with nothing but empty values, to start each one from.
     let private blank : Encode.DatadogEntity =
         { Kind = ""; Name = ""; DisplayName = ""; Description = ""; Owner = ""; Lifecycle = ""; Tier = ""; Type = ""
-          Languages = []; DependsOn = []; Components = []; RepositoryUrl = "" }
+          Languages = []; DependsOn = []; Components = []; RepositoryUrl = ""; Tags = [] }
 
     let private reference (kind: string) (name: string) = $"{kind}:{name}"
 
@@ -65,7 +65,8 @@ module Datadog =
                     Type = typ
                     Languages = if kind = "service" then languagesOf a.Language else []
                     DependsOn = calls |> List.map refTo
-                    RepositoryUrl = repositoryUrl m.Repository })
+                    RepositoryUrl = repositoryUrl m.Repository
+                    Tags = m.Tags })
 
         let stubs =
             apps

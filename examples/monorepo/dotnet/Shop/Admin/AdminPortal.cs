@@ -11,7 +11,8 @@ namespace Shop.Admin;
     Technology = "Razor Pages",
     Kind = AppKind.WebApp,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = ["internal-tool", "support"])]
 [User("Support Agent",
     App = "AdminPortal",
     Kind = AppKind.Agent,

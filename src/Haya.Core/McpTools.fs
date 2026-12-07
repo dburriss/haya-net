@@ -27,7 +27,7 @@ module McpTools =
     let private filterProps =
         "\"system\":{\"type\":\"string\"},\"owner\":{\"type\":\"string\"},\"lifecycle\":{\"type\":\"string\"},"
         + "\"tier\":{\"type\":\"string\"},\"appKind\":{\"type\":\"string\",\"description\":\"Api, Worker, Service, WebApp, Database, Queue\"},"
-        + "\"tech\":{\"type\":\"string\"},\"app\":{\"type\":\"string\",\"description\":\"App or System/App\"}"
+        + "\"tech\":{\"type\":\"string\"},\"tag\":{\"type\":\"string\"},\"app\":{\"type\":\"string\",\"description\":\"App or System/App\"}"
 
     let private entityProp (values: string) =
         "\"entity\":{\"type\":\"string\",\"enum\":[" + values + "],\"description\":\"Kind of thing; omit to try them all\"}"
@@ -229,7 +229,7 @@ module McpTools =
     let private plural (n: int) (one: string) (many: string) = if n = 1 then $"{n} {one}" else $"{n} {many}"
 
     /// The filter arguments by the name `Query.filtersOf` uses (`kind` is the app kind), and what each is called here.
-    let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app" ]
+    let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag" ]
 
     let private filtersOf (args: Args) : Result<Query.Filters, string> =
         result {
@@ -240,10 +240,11 @@ module McpTools =
             let! kinds = optStrings "appKind" args
             let! techs = optStrings "tech" args
             let! apps = optStrings "app" args
+            let! tags = optStrings "tag" args
             return
                 { Query.Filters.empty with
                     Systems = systems; Owners = owners; Lifecycles = lifecycles; Tiers = tiers; Kinds = kinds
-                    Techs = techs; Apps = apps }
+                    Techs = techs; Apps = apps; Tags = tags }
         }
 
     let private runFind (rank: string list -> string list option) (index: Index.Index) (args: Args) : Result<ToolResult, string> =
@@ -445,7 +446,7 @@ module McpTools =
 
     let private argNames (tool: string) =
         match tool with
-        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "limit" ]
+        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "limit" ]
         | "show" -> [ "name"; "entity"; "full" ]
         | "relations" -> [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ]
         | _ -> [ "name"; "entity"; "throughEvents" ]

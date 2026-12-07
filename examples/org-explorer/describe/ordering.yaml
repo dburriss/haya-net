@@ -107,6 +107,9 @@ apps:
         source: Ordering/BasketApi/BasketApi.cs
     app:
       name: BasketApi
+      tags:
+        - customer-facing
+        - checkout
       description: Holds a customer's basket
       system: Ordering
       repository: shop/basketapi
@@ -125,6 +128,9 @@ apps:
     collaborators: []
     app:
       name: BasketCache
+      tags:
+        - caching
+        - checkout
       description: Fast storage for active baskets
       system: Ordering
       repository: shop/basketcache
@@ -272,6 +278,10 @@ apps:
         source: Ordering/CheckoutApi/CheckoutApi.cs
     app:
       name: CheckoutApi
+      tags:
+        - checkout
+        - payments
+        - customer-facing
       description: Turns a basket into an order
       system: Ordering
       repository: shop/checkoutapi
@@ -285,6 +295,8 @@ apps:
         description: Validates a checkout
         componentName: CheckoutApi
         componentSource: Ordering/CheckoutApi/CheckoutApi.cs
+        tags:
+          - payments
       -
         description: Coordinates payment and the fraud check
         componentName: CheckoutApi
@@ -468,6 +480,9 @@ apps:
         source: Ordering/OrderService/OrderService.cs
     app:
       name: OrderService
+      tags:
+        - orders
+        - event-driven
       description: Owns the lifecycle of an order
       system: Ordering
       repository: shop/orderservice
@@ -481,6 +496,8 @@ apps:
         description: Creates and updates orders
         componentName: OrderService
         componentSource: Ordering/OrderService/OrderService.cs
+        tags:
+          - saga
       -
         description: Announces order events
         componentName: OrderService
@@ -494,6 +511,10 @@ apps:
     collaborators: []
     app:
       name: OrdersDb
+      tags:
+        - orders
+        - pii
+        - storage
       description: Store for orders
       system: Ordering
       repository: shop/ordersdb
@@ -511,6 +532,9 @@ apps:
     collaborators: []
     app:
       name: OrderEvents
+      tags:
+        - event-driven
+        - orders
       description: Stream of order lifecycle events
       system: Ordering
       repository: shop/orderevents
@@ -618,6 +642,9 @@ apps:
         source: Ordering/OrderReadModel/OrderReadModel.cs
     app:
       name: OrderReadModel
+      tags:
+        - event-driven
+        - cqrs
       description: Query-friendly view of orders
       system: Ordering
       repository: shop/orderreadmodel
@@ -636,6 +663,9 @@ apps:
     collaborators: []
     app:
       name: OrdersViewDb
+      tags:
+        - cqrs
+        - storage
       description: Store for the order read model
       system: Ordering
       repository: shop/ordersviewdb
@@ -783,6 +813,9 @@ apps:
         source: Ordering/ReturnsApi/ReturnsApi.cs
     app:
       name: ReturnsApi
+      tags:
+        - returns
+        - customer-facing
       description: Handles customer returns
       system: Ordering
       repository: shop/returnsapi
@@ -802,4 +835,4 @@ apps:
         componentSource: Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
-version: '0.8'
+version: '0.10'

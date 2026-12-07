@@ -52,6 +52,8 @@ export enum AppKind {
 export interface ResponsibilityOptions {
   /** A description of the responsibility, usecase, or feature. */
   description: string;
+  /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
+  tags?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.
@@ -83,6 +85,8 @@ export interface CollaboratorOptions {
   owner?: string;
   /** What the collaborator is. `AppKind.Person` makes it a user, as `@User` does, but it says what a collaborator may (direction, system); `@User` is the shorter and stricter form. */
   kind?: AppKind;
+  /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
+  tags?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.
@@ -111,6 +115,8 @@ export interface UserOptions {
   owner?: string;
   /** What kind of user this is (default: `AppKind.Person`). */
   kind?: AppKind;
+  /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
+  tags?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.
@@ -141,6 +147,8 @@ export interface AppOptions {
   lifecycle?: string;
   /** The criticality tier of this application, e.g. "1". */
   tier?: string;
+  /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
+  tags?: string[];
 }
 
 /**
@@ -151,6 +159,8 @@ export interface AppOptions {
 export interface ImportantOptions {
   /** Why the class is important. */
   description: string;
+  /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
+  tags?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.

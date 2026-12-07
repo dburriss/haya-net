@@ -57,14 +57,14 @@ export class Shopper {}`,
     });
     const ds = analyse(root, root);
     expect(ds.map((d) => d.kind)).toEqual(["responsibility", "collaborator", "collaborator", "collaborator", "app"]);
-    expect(ds[0]).toEqual({ kind: "responsibility", description: "Does things", componentName: "Thing", componentSource: "src/a.ts", app: "", project: "." });
+    expect(ds[0]).toEqual({ kind: "responsibility", description: "Does things", componentName: "Thing", componentSource: "src/a.ts", tags: [], app: "", project: "." });
     const other = ds[1] as CollaboratorInfo;
     expect(other).toMatchObject({ name: "Other", direction: "Upstream", relationship: "External", tech: "Go", description: "tpl", protocol: "", owner: "" });
     // unset properties default like Haya.Roslyn: "", Downstream, Internal
     expect(ds[2]).toMatchObject({ name: "Plain", direction: "Downstream", relationship: "Internal", tech: "", protocol: "", appKind: "Unspecified" });
     // a person: what the collaborator is, separate from where it sits (relationship)
     expect(ds[3]).toMatchObject({ name: "Customer", direction: "Upstream", relationship: "External", appKind: "Person" });
-    expect(ds[4]).toEqual({ kind: "app", name: "App", description: "", system: "Sys", repository: "", owner: "", tech: "", appKind: "Unspecified", lifecycle: "", tier: "", project: "." });
+    expect(ds[4]).toEqual({ kind: "app", name: "App", description: "", system: "Sys", repository: "", owner: "", tech: "", appKind: "Unspecified", lifecycle: "", tier: "", tags: [], project: "." });
   });
 
   test("reads @User: upstream, a person unless told otherwise, named by the first argument", () => {
@@ -148,9 +148,34 @@ export class Triage {}`,
     expect(problemsOf(root)[0]).toMatch(/^src\/a\.ts:2:\d+ 'kind' must be a AppKind member/);
   });
 
+  test("reads tags (ADR029): lowercased, trimmed, sorted, no duplicates, on every annotation", () => {
+    const root = project({
+      "src/a.ts": `import { Collaborator, Important, app, Responsibility, User } from "@haya/annotations";\n` +
+        `app({ name: "App", system: "Sys", tags: ["Payments", "pci"] });
+@Responsibility({ description: "R", tags: [" PCI ", "card", "pci", ""] })
+@Important({ description: "I", tags: ["legacy"] })
+@Collaborator({ name: "Other", tags: ["external"] })
+@User("Customer", { tags: ["web"] })
+export class Thing {}`,
+    });
+    const ds = analyse(root, root);
+    const by = (kind: string) => ds.filter((d) => d.kind === kind);
+    expect(by("app")[0]).toMatchObject({ tags: ["payments", "pci"].sort() });
+    expect(by("responsibility")[0]).toMatchObject({ tags: ["card", "pci"] });
+    expect(by("important")[0]).toMatchObject({ tags: ["legacy"] });
+    expect(by("collaborator").map((d) => (d as { tags: string[] }).tags)).toEqual([["external"], ["web"]]);
+  });
+
+  test("tags must be an array literal of static strings", () => {
+    const root = project({
+      "src/a.ts": imports + `const t = "x";\n@Responsibility({ description: "R", tags: [t] })\nexport class A {}\n@Responsibility({ description: "R", tags: "pci" })\nexport class B {}`,
+    });
+    expect(problemsOf(root).length).toBe(2);
+  });
+
   test("reads the description and app of @Important", () => {
     const root = project({ "src/a.ts": imports + `@Important({ description: "Core rule", app: "Web" })\nexport class Rule {}` });
-    expect(analyse(root, root)[0]).toEqual({ kind: "important", description: "Core rule", componentName: "Rule", componentSource: "src/a.ts", app: "Web", project: "." });
+    expect(analyse(root, root)[0]).toEqual({ kind: "important", description: "Core rule", componentName: "Rule", componentSource: "src/a.ts", tags: [], app: "Web", project: "." });
   });
 
   test("a custom important applies its defaults", () => {
@@ -387,7 +412,7 @@ export class RefundService {}`,
 acmeApp({ name: "Shop" });`,
     });
     expect(analyse(root, root)).toEqual([
-      { kind: "app", name: "Shop", description: "", system: "Acme", repository: "", owner: "Acme Team", tech: "Bun", appKind: "Api", lifecycle: "", tier: "", project: "." },
+      { kind: "app", name: "Shop", description: "", system: "Acme", repository: "", owner: "Acme Team", tech: "Bun", appKind: "Api", lifecycle: "", tier: "", tags: [], project: "." },
     ]);
     const two = project({
       "src/a.ts": definers + `export const acmeApp = defineApp({ owner: "Acme Team" });\nacmeApp({ name: "one" });\napp({ name: "two" });`,

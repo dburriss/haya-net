@@ -2,7 +2,7 @@
 
 The output of `haya describe` and an accepted input to every command. JSON or YAML with the same shape.
 
-## Version 0.9 (current)
+## Version 0.10 (current)
 
 ```json
 {
@@ -51,7 +51,7 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
     }
   ],
   "detail": "members",
-  "version": "0.9"
+  "version": "0.10"
 }
 ```
 
@@ -61,14 +61,16 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
 | `app` | From `App`. `name` is the application's name. `tech`, `kind`, `lifecycle` and `tier` are left out when unset. May be absent. |
 | `language` | What the analyser that wrote the file analysed: `dotnet` (`Haya.Tool`) or `javascript` (`Haya.Bun`). Left out when unknown, e.g. in a file written by hand. |
 | `responsibilities[]` | `description`, plus the class (`componentName`) and file (`componentSource`, relative to where `haya` ran). |
+| `tags` | 0.10: an optional array of strings on an `app` block and on each `responsibilities[]`, `importants[]` and `collaborators[]` entry: the tags of the attribute, normalised (lowercase, sorted). Left out when empty, read as none when missing. See [ADR029](../adr/ADR029-tags.md). |
 | `importants[]` | From `Important`: `description`, plus the class (`componentName`) and file (`componentSource`). Left out when the application has none, and read as none when missing. See [ADR028](../adr/ADR028-important-attribute.md). |
 | `collaborators[]` | From `Collaborator`, plus `componentName`/`componentSource`. `direction` is `Upstream`/`Downstream`; `relationship` is one of `Owned`, `Shared`, `Internal`, `External` (a missing one reads as `Internal`). `kind` is an app kind, left out when unset: `Person`, `Agent` or `MobileApp` for a user. `user` is `true` for a user (declared with `User`) and left out otherwise: a user is named by `name`, is `Upstream` and has no `system`. |
 | `components[]` | Only with `describe --detail members`, left out when empty: each class with a responsibility, important description or collaborator, by `name` and `source` (as `componentName`/`componentSource`). `constructors` holds each public constructor's parameters in order. `members` holds the public members declared on the class: `kind` (`Method`, `Property`, `Field` or `Event`), `name`, `type`, and `parameters` for methods (and C# indexers). Types are as the language writes them (`Task<bool>` in C#, `Promise<boolean>` in TypeScript). See [ADR017](../adr/ADR017-member-detail.md) for what is left out. `dependencies`, left out when empty: the other annotated classes of the same app that this class reaches in code, by `name` then `source`, with `via` the unannotated types in between along the shortest chain (`[]` when direct). Best effort: see [ADR018](../adr/ADR018-component-dependencies.md) for what is followed and what is not. |
 | `detail` | What the document was asked to hold: `apps` (the default), `components` (the same as `apps` today) or `members` (adds `components[]`). Tells "not asked for" apart from "none". |
-| `version` | `"0.9"`. |
+| `version` | `"0.10"`. |
 
 ## Older versions (still read)
 
+- `0.9`: the same without `tags` (read as none).
 - `0.8`: the same without `importants[]` (read as none).
 - `0.7`: the same, with `meta` for `app` and `appName` for `name` (on the app block and on collaborators). ADR027 renamed them; both spellings are read, and `haya describe` writes the new ones.
 - `0.6`: identical; 0.7 only moved the version with the graph's `dependsOn` to `uses` rename (ADR022).

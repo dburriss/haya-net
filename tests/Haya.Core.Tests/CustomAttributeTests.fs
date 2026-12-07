@@ -193,3 +193,36 @@ let ``A custom attribute from a compiled reference applies its defaults`` () =
     Assert.Equal("Payments", c.Name)
     Assert.Equal("gRPC", c.Protocol)
     Assert.Equal("charge", c.DataDescription)
+
+// ADR029: `Tags` is an array argument, which Roslyn reads apart from the single-valued ones.
+
+[<Fact>]
+let ``Tags are read from every attribute, normalised, and a usage site replaces the defaults`` () =
+    let source = """
+using Haya;
+[ResponsibilityDefaults(Tags = new[] { "baked", "Shared" })]
+public class SharesAttribute : ResponsibilityAttribute { }
+
+[Shares(Description = "default tags")]
+public class A { }
+
+[Shares(Description = "own tags", Tags = new[] { " PCI ", "card", "pci" })]
+public class B { }
+
+[Responsibility(Description = "none")]
+[Important(Description = "why", Tags = new[] { "legacy" })]
+[Collaborator(Name = "Db", Tags = new[] { "storage" })]
+[User("Customer", Tags = new[] { "web" })]
+public class C { }
+
+[App(Name = "Shop", Tags = new[] { "payments" })]
+public class ShopApp { }
+"""
+    let ds = analyse [] source
+    let tagsOf cls = ds |> responsibilities |> List.find (fun r -> r.ComponentName = cls) |> (_.Tags)
+    Assert.Equal<string list>([ "baked"; "shared" ], tagsOf "A")
+    Assert.Equal<string list>([ "card"; "pci" ], tagsOf "B")
+    Assert.Empty(tagsOf "C")
+    Assert.Equal<string list>([ "legacy" ], (ds |> Descriptor.importants |> List.exactlyOne).Tags)
+    Assert.Equal<string list list>([ [ "storage" ]; [ "web" ] ], ds |> collaborators |> List.map (_.Tags) |> List.sort)
+    Assert.Equal<string list>([ "payments" ], (ds |> apps |> List.exactlyOne).Tags)

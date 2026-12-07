@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
+  to lowercase and sorted. The html explorer's search finds them (`#pci` or `tag:pci` looks only at tags, apps and classes), and the panel
+  shows them as chips you can click to search. `--tag` filters `app ls`, `type ls` and `find` (MCP: `tag`), and an app's tags are written
+  to Backstage and Datadog as `metadata.tags`. Describe format 0.10, graph format 0.9; older documents are still read. See
+  [ADR029](docs/adr/ADR029-tags.md).
+
 ### Changed
 - A class that names no app, in a project that declares several apps (or none, in a solution with several), is no longer left out
   at once: it belongs to every app whose classes reach it, directly or through other classes or types without an attribute. It

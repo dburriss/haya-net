@@ -47,6 +47,7 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `appKind` | string | no | none | `Api`, `Worker`, `Service`, `WebApp`, `Database` or `Queue`. Narrows apps only. Array as for `system`. |
 | `tech` | string | no | none | A technology name. Narrows apps only. Array as for `system`. |
 | `app` | string | no | none | `App` or `System/App`. Narrows types only. Array as for `system`. |
+| `tag` | string | no | none | A tag. Narrows apps and types to those with it (any of several, as an array). Case is ignored. |
 | `limit` | integer | no | `20`, or `100` without terms | Most rows per kind. Values below 1 count as 1. |
 
 **Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is

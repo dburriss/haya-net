@@ -534,17 +534,38 @@ filtersButton.addEventListener("click", () => {
 // ---------------------------------------------------------------- search
 const searchBox = document.getElementById("search"), resultsEl = document.getElementById("results");
 function closeResults() { resultsEl.hidden = true; resultsEl.replaceChildren(); }
+// Tags (ADR029): `#pci` or `tag:pci` looks only at tags, over apps and classes. Otherwise a tag is one more thing a
+// plain query can match, ranked below the name.
+const tagQuery = (q) => { const m = /^(?:#|tag:)\s*(.*)$/i.exec(q); return m ? m[1].trim().toLowerCase() : null; };
+const tagsMatching = (n, q) => (n.tags || []).filter((t) => t.includes(q));
 const searchFor = (q) => {
   q = q.trim().toLowerCase();
   if (!q) return [];
+  const byName = (a, b) => a[0] - b[0] || name(a[1].id).localeCompare(name(b[1].id));
+  const only = tagQuery(q);
+  if (only !== null) {
+    if (!only) return [];
+    return [...nodes.values()].filter((n) => tagsMatching(n, only).length > 0).map((n) => [0, n]).sort(byName).slice(0, 12).map(([, n]) => n);
+  }
   const score = (n) => {
     const nm = (n.name || n.id).toLowerCase();
     if (nm.startsWith(q)) return 0;
     if (nm.includes(q)) return 1;
+    if (tagsMatching(n, q).length > 0 || (n.components || []).some((c) => tagsMatching(c, q).length > 0)) return 2;
     return [n.description, n.tech, n.owner, n.repository, ...(n.important || []), ...(n.components || []).flatMap((c) => c.important || [])].some((t) => t && t.toLowerCase().includes(q)) ? 2 : 9;
   };
-  return data.nodes.map((n) => [score(n), n]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0] || name(a[1].id).localeCompare(name(b[1].id))).slice(0, 12).map(([, n]) => n);
+  return data.nodes.map((n) => [score(n), n]).filter(([s]) => s < 9).sort(byName).slice(0, 12).map(([, n]) => n);
 };
+// The tag of a result that matched on one, shown next to it so it is clear why it is there.
+const matchedTag = (n, q) => {
+  q = q.trim().toLowerCase();
+  const only = tagQuery(q), want = only !== null ? only : q;
+  if (!want || (only === null && (n.name || n.id).toLowerCase().includes(want))) return null;
+  return tagsMatching(n, want)[0] || (n.components || []).flatMap((c) => tagsMatching(c, want))[0] || null;
+};
+// A tag chip in a panel runs that search.
+const searchTag = (t) => { searchBox.value = "#" + t; searchBox.dispatchEvent(new Event("input")); searchBox.focus(); };
+const tagChips = (n) => ((n.tags || []).length > 0 ? h("div", { class: "tags" }, ...n.tags.map((t) => h("button", { type: "button", class: "tag", title: "Search for this tag", onclick: () => searchTag(t) }, "#" + t))) : null);
 const pick = (id) => { closeResults(); searchBox.value = ""; searchBox.blur(); reveal(id); };
 searchBox.addEventListener("input", () => {
   const found = searchFor(searchBox.value);
@@ -552,7 +573,8 @@ searchBox.addEventListener("input", () => {
     if (e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.parentElement.nextElementSibling?.firstChild.focus(); }
     if (e.key === "ArrowUp") { e.preventDefault(); (e.currentTarget.parentElement.previousElementSibling?.firstChild || searchBox).focus(); }
     if (e.key === "Escape") { e.stopPropagation(); closeResults(); searchBox.focus(); } // not also a deselect
-  } }, name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "user" ? " · " + USER_WORD[userKind(n)] : "")))));
+  } }, name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "component" ? " · class in " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "user" ? " · " + USER_WORD[userKind(n)] : ""),
+    matchedTag(n, searchBox.value) && h("span", { class: "muted" }, " #" + matchedTag(n, searchBox.value))))));
   resultsEl.hidden = found.length === 0;
 });
 searchBox.addEventListener("keydown", (e) => {
@@ -654,6 +676,7 @@ function nodePanel(n) {
   if (n.kind === "app") {
     if (!n.hasMeta) kids.push(h("p", { class: "note" }, "Known only from a collaborator declaration. The app has no [App] of its own, so these details come from the app that uses it."));
     if (n.description) kids.push(h("p", {}, n.description));
+    kids.push(tagChips(n));
     kids.push(h("dl", {}, field("System", n.parent && name(n.parent)), field("Tech", n.tech), field("Owner", n.owner), field("Repository", n.repository), field("Tier", n.tier), field("Lifecycle", n.lifecycle)));
     const hidden = neighboursOf(n.id).length;
     const classes = (classesOf.get(n.id) || []).length;
@@ -667,11 +690,12 @@ function nodePanel(n) {
     kids.push(section("Inbound", mine.filter((e) => e.to === n.id).map((e) => relRow(e, n.id))));
     kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map((e) => relRow(e, n.id))));
     // the classes that carry the app's attributes, with the file (or referenced assembly) they are in, after the relationships
-    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source), (c.important || []).length > 0 && h("div", { class: "muted" }, "Important: " + c.important.join(" "))))));
+    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source), (c.important || []).length > 0 && h("div", { class: "muted" }, "Important: " + c.important.join(" ")), (c.tags || []).length > 0 && h("div", { class: "muted" }, c.tags.map((t) => "#" + t).join(" "))))));
   } else if (n.kind === "component") {
     // a class of an app: where it is, what it does, and the relationships written on it (or that name it from another app)
     kids.push(h("p", {}, h("span", { class: "pill" }, "class"), " in ", goto(n.parent)));
     if (n.source) kids.push(h("p", { class: "muted source" }, n.source));
+    kids.push(tagChips(n));
     kids.push(h("div", { class: "actions" }, act("Centre", () => cy.animate({ center: { eles: cy.getElementById(n.id) }, duration: 250 }))));
     kids.push(section("Important", (n.important || []).map((t) => h("li", {}, t))));
     kids.push(section("Responsibilities", (n.responsibilities || []).map((r) => h("li", {}, r))));

@@ -202,6 +202,7 @@
       ],
       "app": {
         "name": "CatalogApi",
+        "tags": ["catalog", "customer-facing"],
         "description": "Serves product data",
         "system": "Catalog",
         "repository": "shop/catalogapi",
@@ -224,6 +225,7 @@
       "collaborators": [],
       "app": {
         "name": "CatalogDb",
+        "tags": ["catalog", "storage"],
         "description": "Store for products",
         "system": "Catalog",
         "repository": "shop/catalogdb",
@@ -319,6 +321,7 @@
       ],
       "app": {
         "name": "PricingService",
+        "tags": ["pricing"],
         "description": "Works out the price of a product or basket",
         "system": "Catalog",
         "repository": "shop/pricingservice",
@@ -358,6 +361,7 @@
       ],
       "app": {
         "name": "PricingRules",
+        "tags": ["pricing", "rules-engine"],
         "description": "Holds the pricing rules",
         "system": "Catalog",
         "repository": "shop/pricingrules",
@@ -371,7 +375,8 @@
         {
           "description": "Stores and serves pricing rules",
           "componentName": "PricingRules",
-          "componentSource": "Catalog/PricingRules/PricingRules.ts"
+          "componentSource": "Catalog/PricingRules/PricingRules.ts",
+          "tags": ["discounts", "rules-engine"]
         }
       ],
       "language": "javascript"
@@ -458,6 +463,7 @@
       ],
       "app": {
         "name": "SearchApi",
+        "tags": ["search", "customer-facing"],
         "description": "Product search",
         "system": "Catalog",
         "repository": "shop/searchapi",
@@ -553,6 +559,7 @@
       ],
       "app": {
         "name": "SearchIndexer",
+        "tags": ["search", "batch"],
         "description": "Keeps the search index up to date",
         "system": "Catalog",
         "repository": "shop/searchindexer",
@@ -575,6 +582,7 @@
       "collaborators": [],
       "app": {
         "name": "CatalogEvents",
+        "tags": ["event-driven", "catalog"],
         "description": "Stream of product changes",
         "system": "Catalog",
         "repository": "shop/catalogevents",
@@ -674,6 +682,7 @@
       ],
       "app": {
         "name": "ImageService",
+        "tags": ["media"],
         "description": "Resizes and serves product images",
         "system": "Catalog",
         "repository": "shop/imageservice",
@@ -696,6 +705,7 @@
       "collaborators": [],
       "app": {
         "name": "ImageStore",
+        "tags": ["media", "storage"],
         "description": "Store for product images",
         "system": "Catalog",
         "repository": "shop/imagestore",
@@ -839,6 +849,7 @@
       ],
       "app": {
         "name": "ProductImporter",
+        "tags": ["legacy", "batch", "suppliers"],
         "description": "Loads products from supplier feeds",
         "system": "Catalog",
         "repository": "shop/productimporter",
@@ -852,7 +863,8 @@
         {
           "description": "Imports supplier product data",
           "componentName": "ProductImporter",
-          "componentSource": "Catalog/ProductImporter/ProductImporter.ts"
+          "componentSource": "Catalog/ProductImporter/ProductImporter.ts",
+          "tags": ["legacy"]
         }
       ],
       "language": "javascript"
@@ -883,6 +895,7 @@
       ],
       "app": {
         "name": "SupplierFeed",
+        "tags": ["legacy", "suppliers", "external-integration"],
         "description": "Receives the nightly supplier file",
         "system": "Catalog",
         "repository": "shop/supplierfeed",
@@ -896,7 +909,8 @@
         {
           "description": "Receives supplier files",
           "componentName": "SupplierFeed",
-          "componentSource": "Catalog/SupplierFeed/SupplierFeed.ts"
+          "componentSource": "Catalog/SupplierFeed/SupplierFeed.ts",
+          "tags": ["legacy"]
         }
       ],
       "language": "javascript"
@@ -990,6 +1004,7 @@
       ],
       "app": {
         "name": "ReviewsApi",
+        "tags": ["reviews", "customer-facing", "pii"],
         "description": "Customer product reviews",
         "system": "Catalog",
         "repository": "shop/reviewsapi",
@@ -1012,6 +1027,7 @@
       "collaborators": [],
       "app": {
         "name": "ReviewsDb",
+        "tags": ["reviews", "pii", "storage"],
         "description": "Store for reviews",
         "system": "Catalog",
         "repository": "shop/reviewsdb",
@@ -1031,5 +1047,5 @@
     }
   ],
   "detail": "members",
-  "version": "0.8"
+  "version": "0.10"
 }

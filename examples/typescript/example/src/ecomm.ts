@@ -17,10 +17,11 @@ import { App, AppKind, Collaborator, Direction, Relationship, Responsibility, Us
   kind: AppKind.Api,
   lifecycle: "production",
   tier: "1",
+  tags: ["payments", "PCI"],
 })
 export class PaymentsApi {}
 
-@Responsibility({ description: "Handles order processing" })
+@Responsibility({ description: "Handles order processing", tags: ["pci", "card-payments"] })
 export class CreditCardPaymentUsecase {
   constructor(
     private readonly gateway: CardGateway,

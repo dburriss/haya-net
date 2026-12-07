@@ -17,10 +17,11 @@ namespace Example;
     Technology = ".NET 10 / ASP.NET Core",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = ["payments", "PCI"])]
 public class PaymentsApi;
 
-[Responsibility(Description = "Handles order processing")]
+[Responsibility(Description = "Handles order processing", Tags = ["pci", "card-payments"])]
 public class CreditCardPaymentUsecase(CardGateway gateway, ShippingService shipping)
 {
     public async Task<bool> Pay(string orderId, string cardToken, int amountInCents)

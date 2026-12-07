@@ -9,10 +9,10 @@ open InMemoryAnalysis
 open Xunit
 
 let private appDecl name : Descriptor =
-    AppDecl { Name = name; Description = ""; System = "S"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    AppDecl { Name = name; Description = ""; System = "S"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = ""; Tags = [] }
 
 let private important (cls: string) (app: string) : Descriptor =
-    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app }
+    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app; Tags = [] }
 
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 let private importantsOf (a: PartitionedApp) = a.App.Importants |> List.map (_.ComponentName)
@@ -98,7 +98,7 @@ let private describe format apps =
 let ``Describe writes importants only when there are some, and they round-trip`` () =
     let json = describe DataFormat.Json [ withImportant ]
     Assert.Contains("\"importants\"", json)
-    Assert.Contains("\"version\": \"0.9\"", json)
+    Assert.Contains("\"version\": \"0.10\"", json)
     match Decode.apps "x.json" json with
     | Ok [ a ] -> Assert.Equal<ImportantDescriptor list>(withImportant.Importants, a.Importants)
     | other -> failwith $"%A{other}"
@@ -145,7 +145,7 @@ let ``Crc gives each app of several its own noteworthy components`` () =
 let private meta : AppDescriptor = { (App.info withImportant) with System = "Shop" }
 let private shopApp : App =
     { withImportant with Info = Some meta
-                         Responsibilities = [ { Description = "Takes orders"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = "" } ] }
+                         Responsibilities = [ { Description = "Takes orders"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = ""; Tags = [] } ] }
 
 [<Fact>]
 let ``An important class is a component of its app with its description`` () =
@@ -158,18 +158,18 @@ let ``An important class is a component of its app with its description`` () =
 
 [<Fact>]
 let ``A class that is both responsible and important is one component`` () =
-    let both = { shopApp with Importants = [ { Description = "Core"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = "" } ] }
+    let both = { shopApp with Importants = [ { Description = "Core"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = ""; Tags = [] } ] }
     let comps = (Graph.ofApps Detail.Components [ both ]).Nodes |> List.collect (_.Components)
     let c = Assert.Single comps
     Assert.Equal<string list>([ "Core" ], c.Important)
     Assert.Equal<string list>([ "Takes orders" ], c.Responsibilities)
 
 [<Fact>]
-let ``The graph document carries important strings and version 0.8`` () =
+let ``The graph document carries important strings and version 0.9`` () =
     let text = Graph.ofApps Detail.Components [ shopApp ] |> Encode.graph |> Serializer.toJson
     Assert.Contains("\"important\"", text)
     Assert.Contains("Cache matters", text)
-    Assert.Equal("0.8", Encode.GraphVersion)
+    Assert.Equal("0.9", Encode.GraphVersion)
 
 [<Fact>]
 let ``The component diagram describes an important class by its reason`` () =

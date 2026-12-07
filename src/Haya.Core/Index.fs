@@ -128,6 +128,8 @@ module Index =
           Source: string
           /// 1-based line of a type's declaration; 0 when unknown.
           Line: int
+          /// The tags of the entity (ADR029): an app's `[App]` tags, a type's tags over all its attributes. Normalised.
+          Tags: string list
           /// Annotated types at `Detail.Members` only.
           Members: Member list
           Constructors: Parameter list list
@@ -200,7 +202,7 @@ module Index =
 
     let private emptyEntity : Entity =
         { Id = ""; Kind = Type; Name = ""; FullName = ""; Annotated = false; Important = false; Summary = ""; Responsibilities = []
-          Owner = ""; System = ""; App = ""; Repository = ""; Source = ""; Line = 0; Members = []; Constructors = []
+          Owner = ""; System = ""; App = ""; Repository = ""; Source = ""; Line = 0; Tags = []; Members = []; Constructors = []
           Tech = ""; AppKind = ""; Tier = ""; Lifecycle = "" }
 
     let private emptyLink : Link =
@@ -343,6 +345,7 @@ module Index =
                 Repository = c.AppNode |> Option.map (_.Repository) |> Option.defaultValue ""
                 Source = c.Source
                 Line = c.Line
+                Tags = c.Comp |> Option.map (_.Tags) |> Option.defaultValue []
                 Members = c.Comp |> Option.map (_.Members) |> Option.defaultValue []
                 Constructors = c.Comp |> Option.map (_.Constructors) |> Option.defaultValue [] }
 
@@ -366,7 +369,8 @@ module Index =
                 Tech = n.Tech
                 AppKind = appKindName n.AppKind
                 Tier = n.Tier
-                Lifecycle = n.Lifecycle }
+                Lifecycle = n.Lifecycle
+                Tags = n.Tags }
 
         let entities = (graph.Nodes |> List.map nodeEntity) @ (withIds |> List.map typeEntity)
 
@@ -661,6 +665,7 @@ module Index =
               yield Text.spaced e.App
               yield e.Lifecycle
               yield e.Tier
+              yield! e.Tags
               yield! members
               yield! collaborators ]
         |> List.distinct
@@ -732,6 +737,7 @@ module Index =
               yield! optional "appKind" e.AppKind
               yield! optional "tier" e.Tier
               yield! optional "lifecycle" e.Lifecycle
+              if not e.Tags.IsEmpty then "tags", Json.strings e.Tags
               if full && not e.Constructors.IsEmpty then
                   "constructors", e.Constructors |> Json.array (Json.array (fun p -> Json.record [ "name", Json.str p.Name; "type", Json.str p.Type ]))
               if full && not e.Members.IsEmpty then "members", e.Members |> Json.array memberJson ]

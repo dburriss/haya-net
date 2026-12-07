@@ -77,6 +77,8 @@ module Ids =
     [<Literal>]
     let FilterApp = "app"
     [<Literal>]
+    let FilterTag = "tag"
+    [<Literal>]
     let Limit = "limit"
     [<Literal>]
     let Offset = "offset"
@@ -284,6 +286,7 @@ module Commands =
         |> Command.arg (repeatable Ids.FilterTier "tier" "Only apps and types in apps with this tier (not for systems and owners)")
         |> Command.arg (repeatable Ids.FilterKind "kind" "Only apps of this kind, such as api, worker or database (apps only)")
         |> Command.arg (repeatable Ids.FilterTech "tech" "Only apps using this technology (apps only)")
+        |> Command.arg (repeatable Ids.FilterTag "tag" "Only apps and types with this tag (not for systems and owners)")
         |> Command.arg (repeatable Ids.FilterApp "app" "Only types in this app, App or System/App (types only)")
 
     let private lsVerb (noun: string) =

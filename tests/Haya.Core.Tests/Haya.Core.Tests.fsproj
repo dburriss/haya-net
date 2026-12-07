@@ -18,6 +18,7 @@
         <Compile Include="CustomAttributeTests.fs" />
         <Compile Include="MultiAppTests.fs" />
         <Compile Include="ImportantTests.fs" />
+        <Compile Include="TagTests.fs" />
         <Compile Include="UserTests.fs" />
         <Compile Include="ReferencedAttributeTests.fs" />
         <Compile Include="MemberTests.fs" />

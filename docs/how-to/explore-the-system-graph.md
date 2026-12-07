@@ -81,7 +81,7 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/),
   can only be reached that way needs an `App =` in a project with several apps. See
   [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md).
 - **Double-click an app** without classes (every app, on a page without `--detail components`) to show the apps it connects to. The panel buttons do the same, and **Hide** removes one app.
-- **Search** finds an app or system by name, description, technology or owner, even if it is hidden, and shows just that app. Press **/** to jump to the search box from anywhere on the page (it is ignored while you are typing in a field), and **Esc** to leave it.
+- **Search** finds an app or system by name, description, technology, owner or tag, even if it is hidden, and shows just that app. Type `#pci` (or `tag:pci`) to look only at tags: it finds the apps and the classes that carry the tag. The tags of an app or class are shown in its panel as chips: click one to search for it. A result found by a tag shows the tag next to its name. Press **/** to jump to the search box from anywhere on the page (it is ignored while you are typing in a field), and **Esc** to leave it.
 - The **Kind, Tier and Lifecycle** buttons all start on. Switch one off to fade the apps that have that value (and the lines
   to them); switch it back on to restore them. **Fit** zooms to everything and **Reset** (or **r**) starts over.
 - **Theme** cycles Auto (follows your system), Light and Dark. The choice is remembered in the browser when it allows storage.

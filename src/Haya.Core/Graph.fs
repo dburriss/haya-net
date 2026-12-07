@@ -30,6 +30,8 @@ module Graph =
           Responsibilities: string list
           /// The descriptions of the class's `[Important]` (ADR028): at most one, as a list for the document.
           Important: string list
+          /// The tags of the class (ADR029): those of all its attributes, normalised.
+          Tags: string list
           /// `Detail.Members` only: each public constructor's parameters.
           Constructors: Parameter list list
           /// `Detail.Members` only: the public members declared on the class.
@@ -57,6 +59,8 @@ module Graph =
           Repository: string
           Tier: string
           Lifecycle: string
+          /// The tags of the app (ADR029): those of its `[App]`. Empty for the other kinds of node.
+          Tags: string list
           Responsibilities: string list
           /// Apps with a `Meta` only: each class that carries a responsibility or collaborator, once, by name then source.
           Components: Component list }
@@ -78,7 +82,7 @@ module Graph =
     let private emptyNode =
         { Id = ""; Kind = NodeKind.App; Name = ""; Parent = None; OwnSystem = false; HasMeta = false
           AppKind = AppKind.Unspecified; Relationship = Relationship.Owned
-          Description = ""; Tech = ""; Owner = ""; Repository = ""; Tier = ""; Lifecycle = ""; Responsibilities = []
+          Description = ""; Tech = ""; Owner = ""; Repository = ""; Tier = ""; Lifecycle = ""; Tags = []; Responsibilities = []
           Components = [] }
 
     let private appId (system: string) (appName: string) = Naming.mermaidId (Naming.createName system appName)
@@ -167,6 +171,11 @@ module Graph =
                           a.Importants
                           |> List.filter (fun i -> i.ComponentName = name && i.ComponentSource = source && i.Description <> "")
                           |> List.map (_.Description)
+                      Tags =
+                          (a.Responsibilities |> List.filter (fun r -> r.ComponentName = name && r.ComponentSource = source) |> List.collect (_.Tags))
+                          @ (a.Collaborators |> List.filter (fun c -> c.ComponentName = name && c.ComponentSource = source) |> List.collect (_.Tags))
+                          @ (a.Importants |> List.filter (fun i -> i.ComponentName = name && i.ComponentSource = source) |> List.collect (_.Tags))
+                          |> Tags.normalise
                       Constructors = detailOf name source |> Option.map (_.Constructors) |> Option.defaultValue []
                       Members = detailOf name source |> Option.map (_.Members) |> Option.defaultValue []
                       Uses = []
@@ -190,6 +199,7 @@ module Graph =
                     Repository = m.Repository
                     Tier = m.Tier
                     Lifecycle = m.Lifecycle
+                    Tags = m.Tags
                     Responsibilities = a.Responsibilities |> List.map (_.Description)
                     Components = componentsOf (m, a) })
         let declaredNodes =

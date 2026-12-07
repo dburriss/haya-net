@@ -11,12 +11,12 @@ open Xunit
 
 let private meta : AppDescriptor =
     { Name = "Orders"; Description = "Takes orders"; System = "Shop"; Repository = "org/orders"; Owner = "Orders Team"
-      Tech = ".NET"; Kind = AppKind.Api; Lifecycle = "production"; Tier = "1" }
+      Tech = ".NET"; Kind = AppKind.Api; Lifecycle = "production"; Tier = "1"; Tags = [] }
 
 let private collaborator name system direction (component': string) : CollaboratorDescriptor =
     { Direction = direction; Tech = ""; Protocol = "HTTPS"; DataDescription = "Ship order"; Description = "Ships"
       Name = name; System = system; Relationship = Relationship.Internal; ComponentName = component'
-      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" }
+      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
 
 let private person : CollaboratorDescriptor =
     { collaborator "Customer" "" Direction.Upstream "OrderController" with Kind = AppKind.Person; User = true; Protocol = ""; DataDescription = "Places orders" }
@@ -29,7 +29,7 @@ let private detail name deps : ComponentDetail =
       Dependencies = deps }
 
 let private resp name text : Descriptor =
-    Responsibility { Description = text; ComponentName = name; ComponentSource = "Orders.cs"; App = "" }
+    Responsibility { Description = text; ComponentName = name; ComponentSource = "Orders.cs"; App = ""; Tags = [] }
 
 let private app =
     App.ofDescriptors

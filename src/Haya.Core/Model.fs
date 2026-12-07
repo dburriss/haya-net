@@ -15,12 +15,25 @@ type AppKind = Unspecified = 0 | Service = 1 | WebApp = 2 | Api = 3 | Worker = 4
 /// users never declare it.
 type Language = Unknown = 0 | DotNet = 1 | JavaScript = 2
 
+/// Tags (ADR029): free-form labels on an attribute. Both analysers normalise the same way, so the two stacks agree.
+module Tags =
+    /// A tag is trimmed and lowercased. Empty ones are dropped, duplicates removed and the rest sorted.
+    let normalise (tags: string seq) : string list =
+        tags
+        |> Seq.map (fun t -> (if isNull t then "" else t).Trim().ToLowerInvariant())
+        |> Seq.filter (fun t -> t <> "")
+        |> Seq.distinct
+        |> Seq.sort
+        |> Seq.toList
+
 type ResponsibilityDescriptor = {
     Description: string
     ComponentName: string
     ComponentSource: string
     /// The app named by an explicit `App =` on the attribute (ADR027); "" when not given. Only read while the apps of an
     /// analysis are worked out (`Partition`): it is not written to or read from describe files.
+    /// Free-form labels of the class (ADR029), normalised by `Tags.normalise`: lowercase, sorted, no duplicates.
+    Tags: string list
     App: string
 }
 
@@ -31,6 +44,8 @@ type ImportantDescriptor = {
     ComponentSource: string
     /// The app named by an explicit `App =` on the attribute; "" when not given. Like `ResponsibilityDescriptor.App` it is
     /// only read while the apps are worked out and is not written to describe files.
+    /// Free-form labels of the class (ADR029), normalised by `Tags.normalise`: lowercase, sorted, no duplicates.
+    Tags: string list
     App: string
 }
 
@@ -54,6 +69,8 @@ type CollaboratorDescriptor = {
     /// can also be an app of ours.
     User: bool
     /// The app named by an explicit `App =` on the attribute (ADR027); "" when not given. See `ResponsibilityDescriptor.App`.
+    /// Free-form labels of the class (ADR029), normalised by `Tags.normalise`: lowercase, sorted, no duplicates.
+    Tags: string list
     App: string
 }
 
@@ -70,6 +87,8 @@ type AppDescriptor = {
     Lifecycle: string
     /// Criticality tier of the application, e.g. "1". Empty when not given.
     Tier: string
+    /// Free-form labels of the application (ADR029), normalised by `Tags.normalise`.
+    Tags: string list
 }
 
 type Descriptor =
@@ -156,7 +175,7 @@ type App = {
 }
 
 module App =
-    let private emptyInfo = { Name = ""; Description = ""; Owner = ""; System = ""; Repository = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    let private emptyInfo = { Name = ""; Description = ""; Owner = ""; System = ""; Repository = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = ""; Tags = [] }
 
     let ofDescriptors (descriptors: Descriptor list) =
         { Info = descriptors |> Descriptor.apps |> List.tryHead

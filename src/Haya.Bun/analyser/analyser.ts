@@ -23,6 +23,8 @@ export interface ImportantInfo {
   description: string;
   componentName: string;
   componentSource: string;
+  /** Normalised tags (ADR029): lowercase, sorted, no duplicates. */
+  tags: string[];
   /** The app named by an explicit `app` option (ADR027); "" when not given. */
   app: string;
   /** The package the class is in (see `projectOf`): groups descriptors while the apps are worked out, never written out. */
@@ -58,6 +60,8 @@ export interface CollaboratorInfo {
   appKind: AppKind | "Unspecified";
   /** True for a `@User` (ADR027): upstream, with no system; named by `name` alone. */
   user: boolean;
+  /** Normalised tags (ADR029). */
+  tags: string[];
   /** The app named by an explicit `app` option (ADR027); "" when not given. */
   app: string;
   /** The package the class is in (see `projectOf`). */
@@ -76,6 +80,8 @@ export interface AppInfo {
   appKind: AppKind | "Unspecified";
   lifecycle: string;
   tier: string;
+  /** Normalised tags (ADR029). */
+  tags: string[];
   /** The package the `@App` class or the `app()` call is in (see `projectOf`). */
   project: string;
 }
@@ -156,10 +162,10 @@ export class AnalysisError extends Error {
   }
 }
 
-type OptionSpec = Record<string, { type: "string" | "Direction" | "Relationship" | "AppKind" }>;
+type OptionSpec = Record<string, { type: "string" | "string[]" | "Direction" | "Relationship" | "AppKind" }>;
 
-const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, app: { type: "string" } };
-const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, app: { type: "string" } };
+const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
+const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
 const COLLABORATOR_OPTIONS: OptionSpec = {
   direction: { type: "Direction" },
   technology: { type: "string" },
@@ -172,6 +178,7 @@ const COLLABORATOR_OPTIONS: OptionSpec = {
   repository: { type: "string" },
   owner: { type: "string" },
   kind: { type: "AppKind" },
+  tags: { type: "string[]" },
   app: { type: "string" },
 };
 /** `@User`: the options of a collaborator that apply to a user. A user is always upstream and has no system. */
@@ -185,6 +192,7 @@ const USER_OPTIONS: OptionSpec = {
   repository: { type: "string" },
   owner: { type: "string" },
   kind: { type: "AppKind" },
+  tags: { type: "string[]" },
   app: { type: "string" },
 };
 const APP_OPTIONS: OptionSpec = {
@@ -197,6 +205,7 @@ const APP_OPTIONS: OptionSpec = {
   kind: { type: "AppKind" },
   lifecycle: { type: "string" },
   tier: { type: "string" },
+  tags: { type: "string[]" },
 };
 /** The deprecated `meta()`: the options of `app()`, with `appName` for `name`. */
 const META_OPTIONS: OptionSpec = { ...Object.fromEntries(Object.entries(APP_OPTIONS).filter(([k]) => k !== "name")), appName: { type: "string" } };
@@ -212,6 +221,10 @@ const SPECS: Record<AnnotationName, OptionSpec> = {
   app: APP_OPTIONS,
   meta: META_OPTIONS,
 };
+
+/** Tags (ADR029), normalised as `Tags.normalise` in Haya.Core: trimmed, lowercased, empty ones dropped, no duplicates, sorted. */
+export const normaliseTags = (json: string | undefined): string[] =>
+  [...new Set((json ? (JSON.parse(json) as string[]) : []).map((t) => t.trim().toLowerCase()).filter((t) => t !== ""))].sort();
 
 /** Make a path relative to `cwd` like .NET's `Uri.MakeRelativeUri` (forward slashes, URL-escaped). */
 export const makeRelativePath = (cwd: string, target: string): string => {
@@ -403,6 +416,21 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     return undefined;
   };
 
+  /** A `tags` option: an array literal of static strings. Stored as JSON text, since the options are a record of strings. */
+  const readTags = (expr: ts.Expression, option: string): string | undefined => {
+    if (!ts.isArrayLiteralExpression(expr)) {
+      problemAt(expr, `'${option}' must be an array literal of strings such as ["pci"]; non-static values are not supported`);
+      return undefined;
+    }
+    const tags: string[] = [];
+    for (const el of expr.elements) {
+      const t = ts.isStringLiteral(el) || ts.isNoSubstitutionTemplateLiteral(el) ? el.text : undefined;
+      if (t === undefined) problemAt(el, `'${option}' entries must be string literals; non-static values are not supported`);
+      else tags.push(t);
+    }
+    return JSON.stringify(tags);
+  };
+
   /** Read the options object of an annotation call statically. Unset options are absent from the result. */
   const readOptions = (call: ts.CallExpression, name: AnnotationName, label: string, allowMissing = false, argIndex = 0): Record<string, string> => {
     const spec = SPECS[name];
@@ -437,6 +465,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
       }
       const value =
         option.type === "string" ? readString(prop.initializer, key)
+        : option.type === "string[]" ? readTags(prop.initializer, key)
         : option.type === "Direction" ? readEnum(prop.initializer, "Direction", DIRECTIONS, key)
         : option.type === "AppKind" ? readEnum(prop.initializer, "AppKind", APP_KINDS, key)
         : readEnum(prop.initializer, "Relationship", RELATIONSHIPS, key);
@@ -621,6 +650,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     appKind: (o.kind as AppKind | undefined) ?? "Unspecified",
     lifecycle: o.lifecycle ?? "",
     tier: o.tier ?? "",
+    tags: normaliseTags(o.tags),
     project,
   });
 
@@ -694,6 +724,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
             owner: o.owner ?? "",
             appKind: (o.kind as AppKind | undefined) ?? "Person",
             user: true,
+            tags: normaliseTags(o.tags),
             app: o.app ?? "",
             project,
           };
@@ -708,9 +739,9 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         const o = { ...annotation.defaults, ...readOptions(call, name, `@${written}`, annotation.custom) };
         annotated = true;
         if (name === "Responsibility") {
-          responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, app: o.app ?? "", project });
+          responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", project });
         } else if (name === "Important") {
-          importants.push({ kind: "important", description: o.description ?? "", componentName, componentSource, app: o.app ?? "", project });
+          importants.push({ kind: "important", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", project });
         } else {
           collaborators.push({
             kind: "collaborator",
@@ -729,6 +760,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
             appKind: (o.kind as AppKind | undefined) ?? "Unspecified",
             // a collaborator of kind Person is a user too (ADR027): it says what a collaborator may, and is not held to what `@User` may
             user: o.kind === "Person",
+            tags: normaliseTags(o.tags),
             app: o.app ?? "",
             project,
           });

@@ -16,6 +16,10 @@ apps:
         owner: Identity team
     app:
       name: AuthApi
+      tags:
+        - security
+        - pii
+        - customer-facing
       description: Signs customers in
       system: Identity
       repository: shop/authapi
@@ -29,10 +33,16 @@ apps:
         description: Authenticates customers
         componentName: AuthApi
         componentSource: Identity/AuthApi/AuthApi.cs
+        tags:
+          - security
   -
     collaborators: []
     app:
       name: UserDb
+      tags:
+        - pii
+        - gdpr
+        - storage
       description: Store for customer accounts
       system: Identity
       repository: shop/userdb
@@ -63,6 +73,10 @@ apps:
         owner: Identity team
     app:
       name: ProfileApi
+      tags:
+        - pii
+        - gdpr
+        - customer-facing
       description: Customer profiles and preferences
       system: Identity
       repository: shop/profileapi
@@ -78,4 +92,4 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
     language: dotnet
 detail: apps
-version: '0.8'
+version: '0.10'

@@ -96,6 +96,10 @@ apps:
         source: Billing/PaymentsApi/PaymentsApi.cs
     app:
       name: PaymentsApi
+      tags:
+        - payments
+        - pci
+        - customer-facing
       description: Entry point for taking payments
       system: Billing
       repository: shop/paymentsapi
@@ -109,6 +113,9 @@ apps:
         description: Accepts payment requests
         componentName: PaymentsApi
         componentSource: Billing/PaymentsApi/PaymentsApi.cs
+        tags:
+          - card-data
+          - pci
     language: dotnet
   -
     collaborators:
@@ -259,6 +266,10 @@ apps:
         source: Billing/PaymentGateway/PaymentGateway.cs
     app:
       name: PaymentGateway
+      tags:
+        - payments
+        - pci
+        - external-integration
       description: Talks to card networks and providers
       system: Billing
       repository: shop/paymentgateway
@@ -342,6 +353,9 @@ apps:
         source: Billing/LedgerService/LedgerService.cs
     app:
       name: LedgerService
+      tags:
+        - finance
+        - audit
       description: Double-entry ledger
       system: Billing
       repository: shop/ledgerservice
@@ -360,6 +374,10 @@ apps:
     collaborators: []
     app:
       name: LedgerDb
+      tags:
+        - finance
+        - audit
+        - storage
       description: Store for the ledger
       system: Billing
       repository: shop/ledgerdb
@@ -485,6 +503,9 @@ apps:
         source: Billing/RefundService/RefundService.cs
     app:
       name: RefundService
+      tags:
+        - payments
+        - returns
       description: Coordinates refunds
       system: Billing
       repository: shop/refundservice
@@ -556,6 +577,9 @@ apps:
         source: Billing/FraudCheck/FraudCheck.ts
     app:
       name: FraudCheck
+      tags:
+        - fraud
+        - payments
       description: Scores orders for fraud risk
       system: Billing
       repository: shop/fraudcheck
@@ -589,6 +613,9 @@ apps:
         source: Billing/FraudModel/FraudModel.ts
     app:
       name: FraudModel
+      tags:
+        - fraud
+        - ml
       description: Machine learning model behind the fraud score
       system: Billing
       repository: shop/fraudmodel
@@ -602,6 +629,8 @@ apps:
         description: Predicts fraud risk
         componentName: FraudModel
         componentSource: Billing/FraudModel/FraudModel.ts
+        tags:
+          - ml
     language: javascript
   -
     collaborators:
@@ -735,6 +764,9 @@ apps:
         source: Billing/InvoiceWorker/InvoiceWorker.cs
     app:
       name: InvoiceWorker
+      tags:
+        - finance
+        - batch
       description: Produces and sends invoices
       system: Billing
       repository: shop/invoiceworker
@@ -754,4 +786,4 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.8'
+version: '0.10'

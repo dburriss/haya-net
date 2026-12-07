@@ -42,6 +42,9 @@ apps:
         owner: Analytics team
     app:
       name: EventCollector
+      tags:
+        - analytics
+        - event-driven
       description: Collects business events for analysis
       system: Analytics
       repository: shop/eventcollector
@@ -60,6 +63,10 @@ apps:
     collaborators: []
     app:
       name: DataWarehouse
+      tags:
+        - analytics
+        - storage
+        - pii
       description: Store for analytics data
       system: Analytics
       repository: shop/datawarehouse
@@ -120,6 +127,9 @@ apps:
         user: true
     app:
       name: ReportingUi
+      tags:
+        - analytics
+        - internal-tool
       description: Dashboards for the business
       system: Analytics
       repository: shop/reportingui
@@ -134,4 +144,4 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.8'
+version: '0.10'

@@ -120,7 +120,7 @@ let private cmd format : Haya.Core.DescribeCommand =
     { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Apps; CurrentDirectory = "" }
 
 let private app name system (collaborators: (string * string * Relationship) list) : App =
-    { Info = Some { Name = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    { Info = Some { Name = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = ""; Tags = [] }
       Language = Language.Unknown
       Components = []
       Responsibilities = []
@@ -130,7 +130,7 @@ let private app name system (collaborators: (string * string * Relationship) lis
         |> List.map (fun (cName, cSystem, rel) ->
             { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = ""
               Name = cName; System = cSystem; Relationship = rel; ComponentName = ""; ComponentSource = ""
-              Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" }) }
+              Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }) }
 
 [<Fact>]
 let ``Describe output decodes back to the same apps in json and yaml`` () =
@@ -322,7 +322,7 @@ let private onClass (name: string) (source: string) (a: App) =
 let ``Component diagram draws each app's classes in its boundary with the technology of their file`` () =
     let api =
         { (app "Api" "Ordering" [ "Visa", "Visa", Relationship.External ]) with
-            Responsibilities = [ { Description = "Takes orders"; ComponentName = ""; ComponentSource = ""; App = "" }; { Description = "Checks stock"; ComponentName = ""; ComponentSource = ""; App = "" } ] }
+            Responsibilities = [ { Description = "Takes orders"; ComponentName = ""; ComponentSource = ""; App = ""; Tags = [] }; { Description = "Checks stock"; ComponentName = ""; ComponentSource = ""; App = ""; Tags = [] } ] }
         |> onClass "OrdersController" "src/Orders.cs"
     let text = Haya.Core.Diagram.sprintMermaidC4L3 Detail.Components [ api ]
     Assert.StartsWith("C4Component", text)
@@ -358,8 +358,8 @@ let ``Component diagram numbers classes of the same name in one app`` () =
     let a =
         { a with
             Responsibilities =
-                [ { Description = "one"; ComponentName = "Handler"; ComponentSource = "a/Handler.cs"; App = "" }
-                  { Description = "two"; ComponentName = "Handler"; ComponentSource = "b/Handler.cs"; App = "" } ] }
+                [ { Description = "one"; ComponentName = "Handler"; ComponentSource = "a/Handler.cs"; App = ""; Tags = [] }
+                  { Description = "two"; ComponentName = "Handler"; ComponentSource = "b/Handler.cs"; App = ""; Tags = [] } ] }
     let text = Haya.Core.Diagram.sprintMermaidC4L3 Detail.Components [ a ]
     Assert.Contains("Component(ordering_api__handler, \"Handler\", \"C#\", \"one\")", text)
     Assert.Contains("Component(ordering_api__handler_2, \"Handler\", \"C#\", \"two\")", text)
@@ -395,7 +395,7 @@ let ``Describe round-trips tech and kind, leaves them out when unset, and reads 
     Assert.Contains("\"tech\": \"Bun\"", text)
     Assert.Contains("\"kind\": \"WebApp\"", text)
     Assert.Equal(1, text.Split("\"kind\"").Length - 1)
-    Assert.Contains("\"version\": \"0.9\"", text)
+    Assert.Contains("\"version\": \"0.10\"", text)
     match Haya.Core.Decode.apps "x.json" text with
     | Ok decoded -> Assert.True(([ set; unset ] = decoded))
     | Error e -> failwith e
@@ -617,7 +617,7 @@ let ``Graph json lists nodes and edges, leaves out empty values and is valid jso
     Assert.DoesNotContain("language", json)
 
 let private withComponents (api: App) =
-    let resp name source description : ResponsibilityDescriptor = { Description = description; ComponentName = name; ComponentSource = source; App = "" }
+    let resp name source description : ResponsibilityDescriptor = { Description = description; ComponentName = name; ComponentSource = source; App = ""; Tags = [] }
     let collabs =
         api.Collaborators
         |> List.mapi (fun i c ->
@@ -770,7 +770,7 @@ let private appWithPeople name system (people: (string * Relationship * Directio
             |> List.map (fun (pName, rel, dir) ->
                 { Direction = dir; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{pName} description"
                   Name = pName; System = ""; Relationship = rel; ComponentName = ""; ComponentSource = ""
-                  Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "" }) }
+                  Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = ""; Tags = [] }) }
 
 [<Fact>]
 let ``A collaborator's kind round-trips through describe and is left out when unset`` () =

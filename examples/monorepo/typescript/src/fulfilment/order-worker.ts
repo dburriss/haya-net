@@ -10,6 +10,7 @@ import { App, AppKind, Collaborator, Direction, Relationship, Responsibility } f
   kind: AppKind.Worker,
   lifecycle: "production",
   tier: "2",
+  tags: ["batch", "shipping"],
 })
 export class OrderWorker {}
 

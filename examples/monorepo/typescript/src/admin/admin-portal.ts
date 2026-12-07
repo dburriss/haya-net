@@ -10,6 +10,7 @@ import { App, AppKind, Relationship, User } from "@haya/annotations";
   kind: AppKind.WebApp,
   lifecycle: "production",
   tier: "3",
+  tags: ["internal-tool", "support"],
 })
 @User("Support Agent", {
   app: "AdminPortal",

@@ -47,6 +47,7 @@
       ],
       "app": {
         "name": "ShipmentApi",
+        "tags": ["shipping", "customer-facing"],
         "description": "Creates and tracks shipments",
         "system": "Shipping",
         "repository": "shop/shipmentapi",
@@ -69,6 +70,7 @@
       "collaborators": [],
       "app": {
         "name": "ShipmentDb",
+        "tags": ["shipping", "storage", "pii"],
         "description": "Store for shipments",
         "system": "Shipping",
         "repository": "shop/shipmentdb",
@@ -119,6 +121,7 @@
       ],
       "app": {
         "name": "CarrierGateway",
+        "tags": ["shipping", "external-integration"],
         "description": "Books parcels with carriers",
         "system": "Shipping",
         "repository": "shop/carriergateway",
@@ -170,6 +173,7 @@
       ],
       "app": {
         "name": "OrderTracking",
+        "tags": ["shipping", "customer-facing"],
         "description": "Tells customers where their parcel is",
         "system": "Shipping",
         "repository": "shop/ordertracking",
@@ -190,5 +194,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.8"
+  "version": "0.10"
 }

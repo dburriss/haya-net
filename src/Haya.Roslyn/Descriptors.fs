@@ -27,11 +27,20 @@ module Descriptors =
     let namedArgumentsToMap (args: ImmutableArray<KeyValuePair<string, TypedConstant>>) =
         args |> Seq.map (fun x -> x.Key, x.Value.Value.ToString()) |> Map.ofSeq
     let private constantToString (c: TypedConstant) = c.Value.ToString()
+    /// An array argument (`Tags`) has no single value: `TypedConstant.Value` throws for it, so it is read apart.
+    let private isArray (c: TypedConstant) = c.Kind = TypedConstantKind.Array
     /// The named arguments of an attribute: the defaults baked into a custom attribute with its `*Defaults` marker
     /// (`markerFullName`), overridden by the arguments written at the usage site.
     let namedArguments (markerFullName: string) (attr: AttributeData) =
-        let defaults = Roslyn.attributeDefaults markerFullName attr |> List.map (fun (k, v) -> k, constantToString v) |> Map.ofList
-        attr.NamedArguments |> Seq.fold (fun m x -> Map.add x.Key (constantToString x.Value) m) defaults
+        let defaults = Roslyn.attributeDefaults markerFullName attr |> List.filter (snd >> isArray >> not) |> List.map (fun (k, v) -> k, constantToString v) |> Map.ofList
+        attr.NamedArguments |> Seq.filter (fun x -> not (isArray x.Value)) |> Seq.fold (fun m x -> Map.add x.Key (constantToString x.Value) m) defaults
+    /// The `Tags` of an attribute (ADR029): the usage site's, else the defaults baked into a custom attribute. Normalised.
+    let namedTags (markerFullName: string) (attr: AttributeData) : string list =
+        let site = attr.NamedArguments |> Seq.tryFind (fun x -> x.Key = "Tags") |> Option.map (fun x -> x.Value)
+        let baked = Roslyn.attributeDefaults markerFullName attr |> List.tryFindBack (fun (k, _) -> k = "Tags") |> Option.map snd
+        match (match site with Some _ -> site | None -> baked) with
+        | Some c when isArray c -> c.Values |> Seq.map (fun v -> match v.Value with null -> "" | x -> x.ToString()) |> Tags.normalise
+        | _ -> []
     let (|IsResponsibility|_|) (rootPath: string) (symbol: ISymbol) =
         let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<ResponsibilityAttribute>.FullName]
         if attrs |> List.isEmpty |> not then
@@ -42,6 +51,7 @@ module Descriptors =
                     Description = description
                     ComponentName = symbol.Name
                     ComponentSource = componentSource rootPath symbol
+                    Tags = namedTags typeof<ResponsibilityDefaultsAttribute>.FullName attr
                     App = map |> Map.tryFind "App" |> Option.defaultValue ""
                 }
             ) |> Some
@@ -56,6 +66,7 @@ module Descriptors =
                     Description = map |> Map.tryFind "Description" |> Option.defaultValue ""
                     ComponentName = symbol.Name
                     ComponentSource = componentSource rootPath symbol
+                    Tags = namedTags typeof<ImportantDefaultsAttribute>.FullName attr
                     App = map |> Map.tryFind "App" |> Option.defaultValue ""
                 }
             ) |> Some
@@ -120,6 +131,7 @@ module Descriptors =
                     Owner = owner
                     Kind = kind
                     User = isUser || kind = AppKind.Person
+                    Tags = namedTags (if isUser then typeof<UserDefaultsAttribute>.FullName else typeof<CollaboratorDefaultsAttribute>.FullName) attr
                     App = (match map |> Map.tryFind "App" |> Option.defaultValue "" with "" -> ownApp | explicit -> explicit)
                 }
             )
@@ -140,12 +152,12 @@ module Descriptors =
     let (|IsApp|_|) (symbol: ISymbol) =
         if symbol.Kind = SymbolKind.Assembly || symbol.Kind = SymbolKind.NamedType then
             let attributes = symbol.GetAttributes()
-            let fromApp = attributes |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName] |> List.map (fun attr -> "Name", namedArguments typeof<AppDefaultsAttribute>.FullName attr)
-            let fromMeta = attributes |> Roslyn.filterAttributes [typeof<MetaAttribute>.FullName] |> List.map (fun attr -> "AppName", namedArguments typeof<MetaDefaultsAttribute>.FullName attr)
+            let fromApp = attributes |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName] |> List.map (fun attr -> "Name", namedArguments typeof<AppDefaultsAttribute>.FullName attr, namedTags typeof<AppDefaultsAttribute>.FullName attr)
+            let fromMeta = attributes |> Roslyn.filterAttributes [typeof<MetaAttribute>.FullName] |> List.map (fun attr -> "AppName", namedArguments typeof<MetaDefaultsAttribute>.FullName attr, [])
             match fromApp @ fromMeta with
             | [] -> None // no attributes
             | declared ->
-                declared |> List.map (fun (nameKey, map) ->
+                declared |> List.map (fun (nameKey, map, tags) ->
                     let get key = map |> Map.tryFind key |> Option.defaultValue ""
                     AppDecl {
                         Name = get nameKey
@@ -157,6 +169,7 @@ module Descriptors =
                         Kind = map |> Map.tryFind "Kind" |> Option.map parseEnum<AppKind> |> Option.defaultValue AppKind.Unspecified
                         Lifecycle = get "Lifecycle"
                         Tier = get "Tier"
+                        Tags = tags
                     }
                 ) |> Some
         else None // neither an assembly nor a class

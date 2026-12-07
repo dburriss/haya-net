@@ -15,12 +15,12 @@ open Haya.Roslyn
 let private collaborator (target: string) (system: string) (what: string) (component': string) : CollaboratorDescriptor =
     { Direction = Direction.Downstream; Tech = ""; Protocol = "HTTPS"; DataDescription = what; Description = what
       Name = target; System = system; Relationship = Relationship.Internal; ComponentName = component'
-      ComponentSource = "Payments.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = "" }
+      ComponentSource = "Payments.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
 
 let private app name system owner kind lifecycle tier tech (extra: Descriptor list) (collabs: (string * string * string) list) : App =
     let meta : AppDescriptor =
         { Name = name; Description = name + " does things"; System = system; Repository = "org/" + name.ToLowerInvariant()
-          Owner = owner; Tech = tech; Kind = kind; Lifecycle = lifecycle; Tier = tier }
+          Owner = owner; Tech = tech; Kind = kind; Lifecycle = lifecycle; Tier = tier; Tags = [] }
     App.ofDescriptors
         [ yield AppDecl meta
           yield! extra
@@ -31,7 +31,7 @@ let private tnode (key: string) name source line : TypeNode =
 
 let private payments =
     let resp name text : Descriptor =
-        Responsibility { Description = text; ComponentName = name; ComponentSource = "Payments.cs"; App = "" }
+        Responsibility { Description = text; ComponentName = name; ComponentSource = "Payments.cs"; App = ""; Tags = [] }
     let paymentService = Collaborator (collaborator "Gateway" "Billing" "Authorise" "PaymentService")
     let detail name deps : ComponentDetail =
         { Name = name; Source = "Payments.cs"; Constructors = [ [ { Name = "gateway"; Type = "CardGateway" } ] ]

@@ -16,6 +16,9 @@ apps:
         owner: Warehouse team
     app:
       name: StockReservation
+      tags:
+        - inventory
+        - event-driven
       description: Holds stock for orders
       system: Warehouse
       repository: shop/stockreservation
@@ -47,6 +50,8 @@ apps:
         owner: Warehouse team
     app:
       name: StockLevels
+      tags:
+        - inventory
       description: Reports what is in stock
       system: Warehouse
       repository: shop/stocklevels
@@ -65,6 +70,9 @@ apps:
     collaborators: []
     app:
       name: StockDb
+      tags:
+        - inventory
+        - storage
       description: Store for stock
       system: Warehouse
       repository: shop/stockdb
@@ -123,6 +131,9 @@ apps:
         user: true
     app:
       name: PickingApp
+      tags:
+        - inventory
+        - internal-tool
       description: Used by pickers on the warehouse floor
       system: Warehouse
       repository: shop/pickingapp
@@ -138,4 +149,4 @@ apps:
         componentSource: Warehouse/PickingApp/PickingApp.ts
     language: javascript
 detail: apps
-version: '0.8'
+version: '0.10'

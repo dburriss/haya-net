@@ -39,7 +39,8 @@ module QueryCommand =
           Tiers = Matches.getMany Ids.FilterTier m
           Kinds = Matches.getMany Ids.FilterKind m
           Techs = Matches.getMany Ids.FilterTech m
-          Apps = Matches.getMany Ids.FilterApp m }
+          Apps = Matches.getMany Ids.FilterApp m
+          Tags = Matches.getMany Ids.FilterTag m }
 
     /// Maps the matches of `<noun> <verb>` (or `find`, with `noun` None and verb "find") to a request.
     let mapRequest (noun: Resolve.Noun option) (verb: string) (m: Matches) : Result<Request, string> =

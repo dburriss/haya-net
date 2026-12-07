@@ -1,7 +1,7 @@
 # Graph format
 
 The graph that `haya diagram -f html` embeds in the page and the viewer reads. It is resolved from the apps by `Graph.ofApps`
-in `Haya.Core`, written by `Encode.graph`, and identical on both stacks. The current version is `0.8`. It is an internal
+in `Haya.Core`, written by `Encode.graph`, and identical on both stacks. The current version is `0.9`. It is an internal
 format for the page: it may change between versions, so read the [describe format](describe-format.md) if you need data
 to consume.
 
@@ -29,7 +29,7 @@ values are written as `\u` escapes, so the document is still valid JSON and no v
         { "id": "ordering_payments_api__pricing_rules", "name": "PricingRules", "source": "Pricing.cs", "important": [ "Applies the discount and tax rules" ] } ]
     }
   ],
-  "version": "0.8"
+  "version": "0.9"
 }
 ```
 
@@ -52,7 +52,7 @@ Nodes are sorted by `id`; edges keep the order in which the apps and collaborato
 | `relationship` | `Owned`, `Shared`, `Internal` or `External`. For a node known only from a collaborator, what that collaborator said. |
 | `description`, `tech`, `owner`, `repository`, `tier`, `lifecycle` | From the app's `App`; for a node known only from a collaborator, from that collaborator. |
 | `responsibilities` | Apps with an `App` only: the description of each responsibility. |
-| `components` | Only with `diagram --detail components`, and on apps with an `App` only: each class that carries a responsibility, `Important` or collaborator, once, as `{ "id", "name", "source", "responsibilities", "important" }`, sorted by name then source. `id` is the app id, `__` and the class name (`_2`, `_3` for a second class of the same name in the app), the same alias as in the component diagram. `source` is relative to the analysed root, or `Assembly::Namespace.Type` for a referenced assembly. `source`, `responsibilities` and `important` (the descriptions of its `Important`, as strings) are left out when empty. `important` was added in `0.8` ([ADR028](../adr/ADR028-important-attribute.md)). Added in `0.3` ([ADR014](../adr/ADR014-components-in-the-explorer-panel.md)). |
+| `components` | Only with `diagram --detail components`, and on apps with an `App` only: each class that carries a responsibility, `Important` or collaborator, once, as `{ "id", "name", "source", "responsibilities", "important" }`, sorted by name then source. `id` is the app id, `__` and the class name (`_2`, `_3` for a second class of the same name in the app), the same alias as in the component diagram. `source` is relative to the analysed root, or `Assembly::Namespace.Type` for a referenced assembly. `source`, `responsibilities` and `important` (the descriptions of its `Important`, as strings) are left out when empty. `important` was added in `0.8` ([ADR028](../adr/ADR028-important-attribute.md)). `tags` (the class's tags, as strings, left out when empty) was added in `0.9` ([ADR029](../adr/ADR029-tags.md)). Added in `0.3` ([ADR014](../adr/ADR014-components-in-the-explorer-panel.md)). |
 
 With `diagram --detail members` a component may also have, each left out when empty (added in `0.4`, [ADR017](../adr/ADR017-member-detail.md); `dependsOn` and `usedBy` replaced `uses` in `0.5`, [ADR018](../adr/ADR018-component-dependencies.md); `dependsOn` was renamed `uses` in `0.6`, [ADR022](../adr/ADR022-graph-uses-key.md); the node kind `person` was renamed `user` in `0.7`, [ADR027](../adr/ADR027-app-and-user-attributes.md)):
 

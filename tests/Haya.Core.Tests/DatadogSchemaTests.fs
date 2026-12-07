@@ -74,12 +74,12 @@ let rec private ofYaml (value: YamlValue) : JsonNode =
 
 let private meta name system kind : AppDescriptor =
     { Name = name; Description = $"{name} description"; System = system; Repository = ""; Owner = "Team"
-      Tech = ""; Kind = kind; Lifecycle = ""; Tier = "" }
+      Tech = ""; Kind = kind; Lifecycle = ""; Tier = ""; Tags = [] }
 
 let private collaborator name system direction relationship : CollaboratorDescriptor =
     { Direction = direction; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{name} description"
       Name = name; System = system; Relationship = relationship; ComponentName = ""; ComponentSource = ""; App = ""
-      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false }
+      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false; Tags = [] }
 
 let private app (m: AppDescriptor) language collaborators : App =
     { Components = []; Info = Some m; Language = language; Responsibilities = []; Importants = []; Collaborators = collaborators }

@@ -11,7 +11,8 @@ namespace Shop.Fulfilment;
     Technology = ".NET 10 / Worker Service",
     Kind = AppKind.Worker,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = ["batch", "shipping"])]
 public class OrderWorker;
 
 [Responsibility(App = "OrderWorker", Description = "Books a shipment for every placed order")]

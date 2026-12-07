@@ -13,16 +13,16 @@ open Xunit
 // ---- Partition, on descriptors ------------------------------------------------------------------------------------
 
 let private appDecl name : Descriptor =
-    AppDecl { Name = name; Description = ""; System = "S"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = "" }
+    AppDecl { Name = name; Description = ""; System = "S"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = ""; Tags = [] }
 
 let private resp (cls: string) (app: string) : Descriptor =
-    Responsibility { Description = $"{cls} work"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app }
+    Responsibility { Description = $"{cls} work"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app; Tags = [] }
 
 let private collab (cls: string) (app: string) : Descriptor =
     Collaborator
         { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = ""; Description = ""
           Name = "Other"; System = "S"; Relationship = Relationship.Internal; ComponentName = cls; ComponentSource = $"{cls}.cs"
-          Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = app }
+          Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = app; Tags = [] }
 
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 
@@ -209,7 +209,7 @@ let ``Partition: a user on an App class stays on the app, and the class is a com
         Collaborator
             { Direction = Direction.Upstream; Tech = ""; Protocol = ""; DataDescription = "Opens"; Description = "Someone"
               Name = "Customer"; System = ""; Relationship = Relationship.Internal; ComponentName = ""; ComponentSource = ""
-              Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "Web" }
+              Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "Web"; Tags = [] }
     let apps, diagnostics =
         Partition.apps [ shop [ user ] [] ] [ component' "Web" "Web.cs" [] ]
     Assert.Empty diagnostics

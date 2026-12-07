@@ -36,7 +36,10 @@ module Merge =
                     | Some x, Some y -> metaWarnings x y
                     | _ -> []
                 let merged =
-                    { Info = existing.Info
+                    { Info =
+                        match existing.Info, app.Info with
+                        | Some x, Some y -> Some { x with Tags = x.Tags @ y.Tags |> Tags.normalise }
+                        | info, _ -> info
                       Responsibilities = existing.Responsibilities @ app.Responsibilities |> List.distinct
                       Collaborators = existing.Collaborators @ app.Collaborators |> List.distinct
                       Importants = existing.Importants @ app.Importants |> List.distinct

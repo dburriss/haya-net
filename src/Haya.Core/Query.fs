@@ -123,11 +123,13 @@ module Query =
           Tiers: string list
           Kinds: string list
           Techs: string list
-          Apps: string list }
+          Apps: string list
+          /// Tags (ADR029), compared ignoring case. A thing matches when it has any of them.
+          Tags: string list }
 
     module Filters =
         let empty : Filters =
-            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = [] }
+            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = [] }
 
         let isEmpty (f: Filters) = f = empty
 
@@ -139,15 +141,16 @@ module Query =
               if not f.Tiers.IsEmpty then "tier"
               if not f.Kinds.IsEmpty then "kind"
               if not f.Techs.IsEmpty then "tech"
-              if not f.Apps.IsEmpty then "app" ]
+              if not f.Apps.IsEmpty then "app"
+              if not f.Tags.IsEmpty then "tag" ]
 
     /// The filters a noun has (the design's filter table).
     let filtersOf (noun: Resolve.Noun) : string list =
         match noun with
         | Resolve.Noun.System -> [ "owner" ]
-        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech" ]
+        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag" ]
         | Resolve.Noun.Owner -> [ "system" ]
-        | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app" ]
+        | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app"; "tag" ]
 
     /// A set filter the noun does not have, as an error naming both: a filter is rejected, never ignored.
     let private rejected (noun: Resolve.Noun) (f: Filters) : string option =
@@ -162,6 +165,10 @@ module Query =
 
     /// The app entity a type belongs to (its lifecycle, tier and owner are the type's).
     let private appOfType (ctx: Ctx) (e: Index.Entity) = Map.tryFind (e.System, e.App) ctx.AppByKey
+
+    /// The entity has any of the tags (none wanted: every entity does).
+    let private hasTag (wanted: string list) (e: Index.Entity) =
+        wanted.IsEmpty || wanted |> List.exists (fun w -> e.Tags |> List.exists (same w))
 
     let private matchesApp (wanted: string list) (e: Index.Entity) =
         wanted.IsEmpty
@@ -182,6 +189,7 @@ module Query =
             | Resolve.Noun.App ->
                 anyOf f.Systems row.System && anyOf f.Owners row.Owner && anyOf f.Lifecycles row.Lifecycle
                 && anyOf f.Tiers row.Tier && anyOf f.Kinds row.AppKind && anyOf f.Techs row.Tech
+                && hasTag f.Tags (Map.find row.Id ctx.Index.ById)
             | Resolve.Noun.Owner ->
                 f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems)
             | Resolve.Noun.Type ->
@@ -190,6 +198,7 @@ module Query =
                 let from (get: Index.Entity -> string) = app |> Option.map get |> Option.defaultValue ""
                 anyOf f.Systems row.System && matchesApp f.Apps e
                 && anyOf f.Owners (from (_.Owner)) && anyOf f.Lifecycles (from (_.Lifecycle)) && anyOf f.Tiers (from (_.Tier))
+                && hasTag f.Tags e
 
     let private rowsOf (ctx: Ctx) (noun: Resolve.Noun) : Row list =
         match noun with

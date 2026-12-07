@@ -4,6 +4,20 @@ open Haya.Core.Naming
 
 module Backstage =
 
+    /// A tag as Backstage accepts it (ADR029): lowercase letters, digits, `:`, `+` and `#`, in groups joined by single `-`,
+    /// at most 63 characters. Whitespace and `_` become `-`, any other character is dropped, and a tag with nothing left is
+    /// left out.
+    let tag (t: string) : string =
+        let mapped =
+            t.ToLowerInvariant()
+            |> Seq.map (fun c -> if System.Char.IsWhiteSpace c || c = '_' then '-' else c)
+            |> Seq.filter (fun c -> (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c = ':' || c = '+' || c = '#' || c = '-')
+            |> Seq.toArray
+            |> System.String
+        let groups = mapped.Split([| '-' |], System.StringSplitOptions.RemoveEmptyEntries)
+        let joined = System.String.Join("-", groups)
+        (if joined.Length > 63 then joined.Substring(0, 63).TrimEnd('-') else joined)
+
     /// An upstream collaborator calls this app, so it is a dependency of this app's `dependencyOf`; a downstream
     /// collaborator is called by this app, so it goes in `dependsOn`. `dependents` are the apps in the same catalog
     /// that call this app; `dependencies` are the apps in the same catalog that this app calls without declaring it
@@ -21,6 +35,7 @@ module Backstage =
             (Catalog.nameOfApp meta) meta.Name meta.Description
             meta.Owner meta.System
             dependsOn dependencyOf
+            (meta.Tags |> List.map tag |> List.filter (fun t -> t <> "") |> List.distinct)
 
     /// Stubs for collaborators that are not one of the apps in the catalog.
     let genCollaboratorComponents (knownApps: string list) (collaborators: Analysis.CollaboratorDescriptor list) =
@@ -33,7 +48,7 @@ module Backstage =
             Encode.backstageComponent
                 (Catalog.nameOfCollaborator x) x.Name x.Description
                 x.Owner x.System
-                [] [])
+                [] [] [])
 
     let generateCatalog (cmd: BackstageCommand) (apps: Analysis.App list) =
         // apps without a meta have no identity, so only their collaborators are catalogued

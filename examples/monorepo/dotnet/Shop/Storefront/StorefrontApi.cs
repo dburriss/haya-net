@@ -15,7 +15,8 @@ namespace Shop.Storefront;
     Technology = ".NET 10 / ASP.NET Core",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = ["customer-facing", "checkout"])]
 [User("Customer",
     App = "StorefrontApi",
     Relationship = Relationship.External,
