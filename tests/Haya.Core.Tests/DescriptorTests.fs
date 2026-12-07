@@ -16,6 +16,10 @@ let configuration =
     "Release"
 #endif
 
+/// MSBuild reads `Configuration` from the environment, so the `haya` code that tests run (in process or as a child
+/// process) opens the examples in the configuration the tests were built with, not the default Debug.
+let useBuildConfiguration () = System.Environment.SetEnvironmentVariable("Configuration", configuration)
+
 let allDescriptors = task {
                         let! sln = "../../../../../examples/dotnet/Example.sln" |> Roslyn.openSolutionWith ["Configuration", configuration]
                         return! sln |> Descriptors.getDescriptors "" Descriptors.attributeNames

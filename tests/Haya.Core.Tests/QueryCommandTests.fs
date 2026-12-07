@@ -146,6 +146,7 @@ let ``ls filters and limits`` () =
 // ---------------------------------------------------------------- index lifecycle
 
 let private withTempDir (f: string -> unit) =
+    DescriptorTests.useBuildConfiguration ()
     let dir = Path.Combine(Path.GetTempPath(), "haya-query-" + Guid.NewGuid().ToString("N"))
     Directory.CreateDirectory dir |> ignore
     try f dir finally (try Directory.Delete(dir, true) with _ -> ())

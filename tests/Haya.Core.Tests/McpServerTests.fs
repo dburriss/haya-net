@@ -26,6 +26,7 @@ let private cleanup (dir: string) = try Directory.Delete(dir, true) with _ -> ()
 /// A cache built once from the example solution, shared (read only) by the tests; each test copies it when it changes it.
 let private shared =
     lazy (
+        DescriptorTests.useBuildConfiguration ()
         let dir = tempDir ()
         AppDomain.CurrentDomain.ProcessExit.Add(fun _ -> cleanup dir)
         let cache = Path.Combine(dir, "cache")
@@ -48,6 +49,7 @@ type private Server(workDir: string, args: string list, env: (string * string) l
         ProcessStartInfo("dotnet", RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                          WorkingDirectory = workDir)
     do
+        DescriptorTests.useBuildConfiguration ()
         psi.ArgumentList.Add tool
         psi.ArgumentList.Add "mcp"
         for a in args do psi.ArgumentList.Add a
