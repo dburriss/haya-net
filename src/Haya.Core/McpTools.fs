@@ -419,7 +419,8 @@ module McpTools =
     let private countsText (i: Index.Impact) =
         let apps = plural i.Affected.Length "app" "apps"
         let teams = plural i.Teams.Length "team" "teams"
-        $"{apps}, {teams}"
+        let users = plural i.Users.Length "user" "users"
+        if i.Users.IsEmpty then $"{apps}, {teams}" else $"{apps}, {teams}, {users}"
 
     let private runImpact (index: Index.Index) (args: Args) : Result<ToolResult, string> =
         result {
@@ -434,7 +435,7 @@ module McpTools =
                 match Query.impact index events r, Query.impact index (not events) r with
                 | Some chosen, Some other ->
                     let line =
-                        let same = chosen.Affected.Length = other.Affected.Length && chosen.Teams.Length = other.Teams.Length
+                        let same = chosen.Affected.Length = other.Affected.Length && chosen.Teams.Length = other.Teams.Length && chosen.Users.Length = other.Users.Length
                         let chosenName, otherName = if events then "with events", "dependency reading" else "dependency reading", "with events"
                         let otherText = if same then "same" else countsText other
                         $"Complete: {countsText chosen} ({chosenName}; {otherName}: {otherText})"

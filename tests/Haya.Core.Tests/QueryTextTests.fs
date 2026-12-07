@@ -41,7 +41,7 @@ let ``Human ls aligns columns and shows names`` () =
     let expected =
         "FraudCheck             Billing team   FraudCheck does things\n"
         + "Gateway [deprecated]   Billing team   Gateway does things\n"
-        + "PaymentsApi            Billing team   Takes payments"
+        + "PaymentsApi            Billing team   PaymentsApi does things"
     Assert.Equal(expected, text)
 
 [<Fact>]

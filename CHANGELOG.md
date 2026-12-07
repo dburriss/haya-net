@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [ADR029](docs/adr/ADR029-tags.md).
 
 ### Changed
+- `haya app impact` and `system impact` (and the MCP `impact` tool) now report the users of the app, or of any affected app: the
+  people, agents and mobile apps declared with `[User]`. They are listed apart (`used by 1 user: Customer (Person)`; compact `users:`
+  block; JSON `users: [{ entity, uses }]`, additive, `"schema": 1`) and are not counted as apps or teams. Before, an app used only by
+  a user read as "0 apps, 0 teams". See [ADR023](docs/adr/ADR023-agent-query-index.md).
 - A class that names no app, in a project that declares several apps (or none, in a solution with several), is no longer left out
   at once: it belongs to every app whose classes reach it, directly or through other classes or types without an attribute. It
   is still a warning when no app reaches it. A class that carries `[App]` is now a component of its app, and a `[User]` on it
@@ -84,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Fixed
+- `app ls`, `app show` and the other query views showed the first `[Responsibility]` of an app instead of its own `[App]` `Description`.
+  The app's description now leads, and a responsibility is the fallback only when the app has none. `app show` lists the
+  responsibilities next to it.
 - TypeScript: a local type alias is followed when walking dependencies (`type Gate = CardGateway`, then a `Gate` parameter), so a class reached through an alias is no longer left out of an app with several apps. Free functions and dynamic `import()` are still not followed (ADR018).
 - The classes of a C# project are read in the order of the source (file path, then position in the file), not in the order the file
   system listed the files. With several files in a project, `describe`, `crc` and the diagrams could list an app's classes in a

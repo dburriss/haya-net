@@ -115,7 +115,8 @@ module Index =
           Annotated: bool
           /// A type that carries an `[Important]` (ADR028).
           Important: bool
-          /// The first responsibility, else the important description, else the description; "" when none.
+          /// An app's own description, else the first responsibility, else the important description, else the
+          /// description; "" when none.
           Summary: string
           Responsibilities: string list
           Owner: string
@@ -193,10 +194,18 @@ module Index =
           /// The queue the app was reached through (`ThroughEvents`), None for a direct dependency.
           Queue: Entity option }
 
+    /// A user (a person, agent or mobile app) of the root or of an affected app, so who feels the outage.
+    type AffectedUser =
+        { User: Entity
+          /// The root or affected app the user uses.
+          Uses: Entity }
+
     type Impact =
         { Root: Entity
           Affected: Affected list
-          Teams: (string * string list) list }
+          Teams: (string * string list) list
+          /// The users of the root or of any affected app, once each (ADR023). Not counted in `Affected` or `Teams`.
+          Users: AffectedUser list }
 
     // ------------------------------------------------------------------------------------------ building
 
@@ -360,7 +369,9 @@ module Index =
                 Name = n.Name
                 FullName = n.Name
                 Annotated = n.HasMeta
-                Summary = summaryOf n.Responsibilities [] n.Description
+                Summary =
+                    (if n.Kind = Graph.NodeKind.App && n.Description <> "" then n.Description
+                     else summaryOf n.Responsibilities [] n.Description)
                 Responsibilities = n.Responsibilities
                 Owner = n.Owner
                 System = (if n.Kind = Graph.NodeKind.User then "" else system)
@@ -557,7 +568,8 @@ module Index =
 
     /// What is affected when an app, a system, or a type's app goes down: the apps that depend on it, directly or
     /// transitively (`Collaborates` links between apps only, followed inbound; a link is `From` depends on `To`, whichever
-    /// the collaborator's direction). `hop` is the shortest distance. People and class level links are ignored. A system
+    /// the collaborator's direction). `hop` is the shortest distance. Class level links are ignored. The users (people, agents,
+    /// mobile apps) of the root or of any affected app are listed apart in `Users`; they never count as affected apps. A system
     /// only counts when something depends on it and it has no apps. `None` when `id` is unknown or has no app.
     let impactWith (options: ImpactOptions) (index: Index) (id: string) : Impact option =
         let isNode (i: string) = i.StartsWith "app:" || i.StartsWith "sys:"
@@ -630,7 +642,16 @@ module Index =
                 |> List.groupBy (fun a -> if a.Entity.Owner = "" then "(unknown)" else a.Entity.Owner)
                 |> List.map (fun (o, xs) -> o, xs |> List.map (fun a -> a.Entity.Name) |> List.distinct |> List.sort)
                 |> List.sortBy fst
-            Some { Root = root; Affected = affected; Teams = teams }
+            let users =
+                (roots @ (affected |> List.map (fun a -> a.Entity.Id)))
+                |> List.collect (fun target ->
+                    Map.tryFind target index.Incoming |> Option.defaultValue []
+                    |> List.filter (fun l -> l.Kind = Collaborates && l.From.StartsWith "user:")
+                    |> List.choose (fun l ->
+                        tryFind index l.From |> Option.map (fun u -> ({ User = u; Uses = entityOr target } : AffectedUser))))
+                |> List.distinctBy (fun u -> u.User.Id)
+                |> List.sortBy (fun u -> u.User.Name, u.User.Id)
+            Some { Root = root; Affected = affected; Teams = teams; Users = users }
 
     /// `impactWith` without events: the inbound dependency graph.
     let impact (index: Index) (id: string) : Impact option = impactWith { ThroughEvents = false } index id

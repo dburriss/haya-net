@@ -16,10 +16,10 @@ haya cache clear
 | Verb | Answers |
 | --- | --- |
 | `ls [terms...]` | The things of that kind, by name, or ranked by the terms. `type ls` needs `--app` or `--system`. |
-| `show <name>` | What is known: description, owner, tech, who uses it and what it uses. A type also shows its source, members and dependencies (in compact output, `--full` adds the members). |
+| `show <name>` | What is known: description (an app's own `[App]` description; a responsibility only when it has none), owner, tech, who uses it and what it uses. A type also shows its source, members and dependencies (in compact output, `--full` adds the members). |
 | `uses <name>` | What it uses. For a type: the components it reaches in code ([ADR018](../adr/ADR018-component-dependencies.md)). |
 | `used-by <name>` | What uses it. |
-| `impact <name>` | The apps that break if it goes down, directly or through others, and the teams affected. `system` is the union of its apps. |
+| `impact <name>` | The apps that break if it goes down, directly or through others, and the teams affected, plus the users (people, agents, mobile apps) of it or of any affected app. Users are listed apart and are not counted as apps or teams. `system` is the union of its apps. |
 
 An `owner` is derived from the owner names on apps and systems. Its `show` lists what it owns, with counts by lifecycle and by tier,
 and `uses` and `used-by` roll up its apps. The same roll-up applies to a `system`: it shows the other systems or owners with an edge
@@ -74,7 +74,7 @@ Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2`, `--edges c
 
 - **text**: names, aligned columns, no index header. Types show `file:line`.
 - **compact**: one line per hit, with ids, and a first line `haya index · <age> · <n> entities`. The format the agent evaluations measured.
-- **json**: the stable contract, `"schema": 1`, with ids and names. A relation uses `uses` and `usedBy`. A name that does not
+- **json**: the stable contract, `"schema": 1`, with ids and names. A relation uses `uses` and `usedBy`. `impact` has `apps`, `teams` and `users` (`{ entity, uses }`; `users` was added without a schema bump). A name that does not
   resolve gives `{ "schema": 1, "error": "not_found" | "ambiguous", "noun", "input", ... }`.
 
 Everything that is not the answer (index built, index stale) goes to stderr.

@@ -24,7 +24,7 @@ enough to be worth reading.
 - **The CLI first, MCP later.** `haya index <sln>...` analyses the inputs and writes the index. `haya query find <terms>`,
   `haya query neighbours <id>`, `haya query get <id>` and `haya query impact <id>` read it. `impact` is the blast radius: the apps (and
   owning teams) that depend on an app, a system or a type's app, directly or transitively, found by following app level
-  `collaborates` links inbound (a link is `From` depends on `To`, whatever the collaborator's direction). An MCP server would be a thin wrapper over the same
+  `collaborates` links inbound (a link is `From` depends on `To`, whatever the collaborator's direction). The users (`[User]`: people, agents, mobile apps) of the root or of any affected app are reported apart, so an app only a person calls does not read as "nothing depends on it"; they are not counted as apps or teams. An MCP server would be a thin wrapper over the same
   queries, so it waits until the CLI has been measured.
 - **A persisted index in `.haya/index/`** (gitignored):
   - `index.json` holds the inputs, not derived views: `{ version, createdAt, inputs, describe, typeGraphs }`. `describe` is

@@ -221,7 +221,7 @@ module QueryText =
                     blocks
                         [ [ title "app" where ] @ (if e.Summary = "" then [] else [ summary e.Summary ])
                           fields [ "Owner", e.Owner; "Repository", e.Repository; "Tech", e.Tech; "Kind", e.AppKind; "Tier", e.Tier; "Lifecycle", e.Lifecycle ]
-                          (if e.Responsibilities.Length > 1 then section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)) else [])
+                          (if e.Responsibilities |> List.exists (fun r -> r <> e.Summary) then section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)) else [])
                           edgeSection o "Used by" s.UsedBy @ edgeSection o "Uses" s.Uses
                             @ fields [ "Types", $"{s.TypeCount}   (haya type ls --app {shellQuote qualified})" ] ]
                 | Index.Type ->
@@ -291,8 +291,15 @@ module QueryText =
         let impact (o: Options) (i: Index.Impact) : string =
             let teams = i.Teams.Length
             let teamCount = plural teams "team" "teams"
-            let head = $"If {i.Root.Name} goes down: {nApps i.Affected.Length}, {teamCount} affected"
-            if i.Affected.IsEmpty then head + "\n\nNothing depends on it."
+            let users = i.Users |> List.map (fun u -> $"{u.User.Name} ({u.User.AppKind})")
+            let userCount = plural users.Length "user" "users"
+            let usedBy = if users.IsEmpty then "" else $"; used by {userCount}: {commas users}"
+            let head = $"If {i.Root.Name} goes down: {nApps i.Affected.Length}, {teamCount} affected{usedBy}"
+            let usersLine =
+                if i.Users.IsEmpty then []
+                else [ "Users: " + (i.Users |> List.map (fun u -> $"{u.User.Name} ({u.User.AppKind}) uses {u.Uses.Name}") |> String.concat "; ") ]
+            if i.Affected.IsEmpty then
+                if i.Users.IsEmpty then head + "\n\nNothing depends on it." else String.concat "\n\n" (head :: usersLine)
             else
                 let rows =
                     i.Affected
@@ -305,7 +312,7 @@ module QueryText =
                         idCell o e.Id @ [ e.Name; owner e.Owner; (if a.Hop = 1 then "directly" else $"hop {a.Hop}"); why ])
                 let teamsLine =
                     "Teams: " + (i.Teams |> List.map (fun (t, apps) -> $"{t} ({commas apps})") |> String.concat "; ")
-                head + "\n\n" + (table rows |> indent |> String.concat "\n") + "\n\n" + teamsLine
+                String.concat "\n\n" ([ head; (table rows |> indent |> String.concat "\n"); teamsLine ] @ usersLine)
 
         /// `find`: apps, systems and owners, then the top types and how to list the rest.
         let find (o: Options) (f: Query.FindResult) : string =
@@ -407,10 +414,11 @@ module QueryText =
             [ yield $"{e.Id}  {Index.EntityKind.name e.Kind}  {e.Name}"
               if e.FullName <> "" && e.FullName <> e.Name then yield! field "name" e.FullName
               yield! field "at" loc
+              // an app's own description leads; a summary that is just its first responsibility is not said twice
+              if e.Summary <> "" && not (List.contains e.Summary e.Responsibilities) then yield! field "about" e.Summary
               if not e.Responsibilities.IsEmpty then
                   yield "responsibilities:"
                   yield! e.Responsibilities |> List.map (fun r -> "  - " + r)
-              elif e.Summary <> "" then yield! field "about" e.Summary
               yield! field "owner" e.Owner
               yield! field "system" e.System
               yield! field "app" e.App
@@ -490,7 +498,9 @@ module QueryText =
         let impact (i: Index.Impact) : string =
             let hops = i.Affected |> List.map (_.Hop) |> List.distinct |> List.sort
             let label (l: Index.Link) = if l.Label = "" then "" else $" \"{l.Label}\""
-            let header = $"{i.Root.Name} down → {i.Affected.Length} apps, {i.Teams.Length} teams"
+            let userCount = plural i.Users.Length "user" "users"
+            let usersCount = if i.Users.IsEmpty then "" else $", {userCount}"
+            let header = $"{i.Root.Name} down → {i.Affected.Length} apps, {i.Teams.Length} teams{usersCount}"
             let body =
                 [ for h in hops do
                     yield $"hop {h}:"
@@ -503,7 +513,11 @@ module QueryText =
             let teams =
                 if i.Teams.IsEmpty then []
                 else "teams:" :: (i.Teams |> List.map (fun (o, apps) -> "  " + o + ": " + String.concat ", " apps))
-            header :: (if i.Affected.IsEmpty then [ "  (nothing depends on it)" ] else body) @ teams |> String.concat "\n"
+            let users =
+                if i.Users.IsEmpty then []
+                else "users:" :: (i.Users |> List.map (fun u -> $"  {u.User.Id}  {u.User.Name}  {u.User.AppKind}  uses {u.Uses.Name}"))
+            let nothing = i.Affected.IsEmpty && i.Users.IsEmpty
+            header :: (if nothing then [ "  (nothing depends on it)" ] else body) @ teams @ users |> String.concat "\n"
 
     // ------------------------------------------------------------------------------------------ Json
 
@@ -675,7 +689,13 @@ module QueryText =
                             match a.Queue with
                             | Some q -> "queue", J.str q.Id
                             | None -> () ])
-                  "teams", i.Teams |> J.array (fun (o, apps) -> J.record [ "owner", J.str o; "apps", J.strings apps ]) ]
+                  "teams", i.Teams |> J.array (fun (o, apps) -> J.record [ "owner", J.str o; "apps", J.strings apps ])
+                  "users",
+                  i.Users
+                  |> J.array (fun u ->
+                      J.record
+                          [ "entity", Index.entityJson false u.User
+                            "uses", J.str u.Uses.Id ]) ]
 
         /// `find`: `{ schema, terms, systems, apps, owners, types, typesScope }`, each group `{ total, items }` and the
         /// types also `more`.

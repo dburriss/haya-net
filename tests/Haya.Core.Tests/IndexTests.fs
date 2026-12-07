@@ -376,7 +376,7 @@ let private appOf name owner (collabs: (string * Direction) list) : App =
 // side (Db depends on nothing there); Reports declares Db as upstream, so Db calls Reports.
 let private impactIndex () =
     let apps =
-        [ appOf "Web" "Team W" [ "Api", Direction.Downstream ]
+        [ (let web = appOf "Web" "Team W" [ "Api", Direction.Downstream ] in { web with Collaborators = web.Collaborators @ [ person ] })
           appOf "Web2" "Team W" [ "Api", Direction.Downstream; "Db", Direction.Downstream ]
           appOf "Api" "Team A" [ "Db", Direction.Downstream ]
           appOf "Anon" "" [ "Db", Direction.Downstream ]
@@ -411,12 +411,66 @@ let ``Impact groups the teams by owner, an empty owner under (unknown)`` () =
         [ "(unknown)", [ "Anon" ]; "Team A", [ "Api" ]; "Team W", [ "Web"; "Web2" ] ], i.Teams)
 
 [<Fact>]
-let ``Impact ignores persons`` () =
+let ``Impact never counts a user as an affected app or team`` () =
     let ix = impactIndex ()
     let r = (Index.impact ix "app:shop_reports").Value
     Assert.DoesNotContain(r.Affected, fun a -> a.Entity.Kind = Index.User)
-    // a person that calls an app does not make it affected, and an app only a person calls affects nothing
-    Assert.Empty((Index.impact ix "app:shop_reports2").Value.Affected)
+    // an app only a person calls affects no app, and the person is reported apart
+    let r2 = (Index.impact ix "app:shop_reports2").Value
+    Assert.Empty(r2.Affected)
+    Assert.Empty(r2.Teams)
+    Assert.Equal<string list>([ "Customer" ], r2.Users |> List.map (fun u -> u.User.Name))
+    Assert.Equal("Person", r2.Users.Head.User.AppKind)
+    Assert.Equal("Reports2", r2.Users.Head.Uses.Name)
+
+[<Fact>]
+let ``Impact lists the users of an affected app once`` () =
+    let ix = impactIndex ()
+    // Customer uses Web, which is affected when Db goes down
+    let u = (Index.impact ix "app:shop_db").Value.Users
+    Assert.Equal<(string * string) list>([ "Customer", "Web" ], u |> List.map (fun x -> x.User.Name, x.Uses.Name))
+    // Reports going down reaches Web through Db: the same user
+    Assert.Equal(1, (Index.impact ix "app:shop_reports").Value.Users.Length)
+    // nobody uses the apps below Anon
+    Assert.Empty((Index.impact ix "app:shop_web").Value.Users |> List.filter (fun x -> x.Uses.Name <> "Web"))
+
+[<Fact>]
+let ``Impact on a system lists the users of its apps`` () =
+    let ix = impactIndex ()
+    let i = (Index.impact ix "sys:shop").Value
+    Assert.Equal<string list>([ "Customer" ], i.Users |> List.map (fun u -> u.User.Name))
+
+[<Fact>]
+let ``Impact says who uses the app in every renderer`` () =
+    let i = (Index.impact (impactIndex ()) "app:shop_reports2").Value
+    let human = QueryText.Human.impact QueryText.Human.defaults i
+    Assert.StartsWith("If Reports2 goes down: 0 apps, 0 teams affected; used by 1 user: Customer (Person)", human)
+    Assert.DoesNotContain("Nothing depends on it", human)
+    let compact = QueryText.Compact.impact i
+    Assert.StartsWith("Reports2 down → 0 apps, 0 teams, 1 user", compact)
+    Assert.Contains("users:\n  user:", compact)
+    Assert.Contains("Customer  Person  uses Reports2", compact)
+    Assert.DoesNotContain("nothing depends on it", compact)
+    let json = QueryText.Json.impact i
+    Assert.Contains("\"schema\": 1", json.Replace("\":1", "\": 1"))
+    Assert.Contains("\"users\"", json)
+    Assert.Contains("\"uses\"", json)
+
+[<Fact>]
+let ``Impact with no apps and no users says nothing depends on it`` () =
+    let i = (Index.impact (impactIndex ()) "app:shop_web2").Value
+    Assert.Empty(i.Users)
+    Assert.Contains("Nothing depends on it.", QueryText.Human.impact QueryText.Human.defaults i)
+
+[<Fact>]
+let ``An app's summary is its own description, a responsibility only when it has none`` () =
+    let described = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) []
+    let orders = described.Entities |> List.find (fun e -> e.Kind = Index.App && e.Name = "Orders")
+    Assert.Equal("Takes orders", orders.Summary)
+    Assert.Equal<string list>([ "Accepts orders"; "Prices and stores orders"; "Only known from a describe file" ], orders.Responsibilities)
+    let bare = App.ofDescriptors [ AppDecl { meta with Description = "" }; resp "OrderController" "Accepts orders" ]
+    let i = Index.ofGraph (Graph.ofApps Detail.Members [ bare ]) []
+    Assert.Equal("Accepts orders", (i.Entities |> List.find (fun e -> e.Kind = Index.App)).Summary)
 
 [<Fact>]
 let ``Impact resolves a type to its app`` () =
