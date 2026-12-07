@@ -2,20 +2,29 @@
 <Project>
   <PropertyGroup>
     <!-- One version for every package; scripts/publish.fsx rewrites these two. The release tag overrides Version in CI. -->
-    <Version>0.1.0</Version>
-    <PackageReleaseNotes>Configuration: defaults for output path, formats, detail, `crc` diagrams, referenced assemblies (`dotnet.references`) and the
-The html explorer's filters are hidden until the **Filters** button is pressed.
-The html explorer's side panel can be hidden and shown again with the **Panel** button or `p`. It is open by default on a
-The html explorer's address now always holds a link to the current view: shown apps, apps opened to their classes, and the
-**Breaking:** `--detail members` records **dependencies** between annotated classes instead of `Uses`. When an annotated
-`haya describe` writes describe format `0.5`: every document has a top-level `"detail"` (`"apps"` by default), so default
-**Breaking:** `haya diagram -t/--diagram-type c4system|c4container` is replaced by `-d/--detail systems|apps|components`
-A `members` detail level, opt-in: `haya describe --detail members` and `haya diagram --detail members` record, for each class
-With `--detail members`, the explorer's class panel shows **Constructor** and **Members** (graph format `0.4` adds
-The org-explorer example (and its [live page](https://dburriss.github.io/haya-net/)) is built with `--detail members`: the
-With `--detail components`, the explorer (`haya diagram -f html`) lists an app's components in its panel: each class that carries a `[Responsibility]`
-`haya diagram --detail components` writes a Mermaid C4 component diagram (level 3): each app's annotated classes inside its
-In the explorer with `--detail components`, double-click an app with annotated classes to open it: its classes are drawn inside it, the apps it connects
-In the explorer, selecting a class (or searching for one) no longer keeps its app's and system's own lines and neighbours</PackageReleaseNotes>
+    <Version>0.2.1-rc1</Version>
+    <PackageReleaseNotes>`Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
+A class that names no app, in a project that declares several apps (or none, in a solution with several), is no longer left out
+**Breaking:** `Meta` is renamed `App` (C# `[assembly: App(...)]`, `AppDefaults`; TypeScript `app({...})`, `defineApp`), and `AppName` is
+**Breaking:** describe format 0.8: `appName` is `name` and an app's `meta` block is `app`. Documents written as 0.7 or earlier are still
+The explorer says `[App]` where it said `[Meta]`.
+A user can be declared with the new `User` attribute: upstream, no system, a person unless told otherwise (`Agent` and `MobileApp`
+**Breaking:** graph format 0.7 renames the node kind `person` to `user`. The query layer's entity kind and id prefix go the same way
+`Meta` and `MetaDefaults` (C#, marked `[Obsolete("Use App")]`) and `meta()`/`defineMeta` (TypeScript, `@deprecated`). They are read
+`Important` (C# `[Important(Description = "why")]`, TypeScript `@Important({ description, app? })`): marks a class worth surfacing without writing a CRC
+A [monorepo example](examples/monorepo), in C# and TypeScript: one project holding three apps (`StorefrontApi`, `OrderWorker` and
+`User` (C# `[User("Customer", ...)]`, TypeScript `@User("Customer", {...})`): whoever or whatever uses an application, as a collaborator
+Several applications per solution (C#) or project (TypeScript). `App` goes on a class (C# `[App(...)]`, TypeScript `@App({...})`), once per
+`haya mcp` serves four tools to coding agents over stdio (Model Context Protocol): `find`, `show`, `relations` and `impact`, with
+Query commands for exploring an analysed solution from the terminal: `haya system|app|owner|type ls|show|uses|used-by`, `impact` on
+`haya completions &lt;shell&gt;` prints a completion script for bash, zsh, fish, powershell or nushell. Names complete per noun (`app` apps
+TypeScript: a local type alias is followed when walking dependencies (`type Gate = CardGateway`, then a `Gate` parameter), so a class reached through an alias is no longer left out of an app with several apps. Free functions and dynamic `import()` are still not followed (ADR018).
+The classes of a C# project are read in the order of the source (file path, then position in the file), not in the order the file
+Query commands and `haya mcp` resolve an id without its kind prefix: `ordering_orders_db` works like `app:ordering_orders_db` (also `sys:` and `type:`). The whole slug must match, an exact name still wins over a bare id, and printed ids keep their prefix.
+`haya mcp`: `find` lists without terms: `entity=app` (or any kind) or a filter alone lists everything that matches, `*` counts as no terms, and a truncated list says how to see the rest. Before, `terms` was required and agents got "No matches." when they tried `*`.
+`haya find` behaves as before. Its answer code moved into `Haya.Core` (`QueryAnswer`), so `haya mcp` shares it with the CLI.
+`haya --help` groups the commands under Explore, Generate and Other, and help and errors are coloured on a terminal (Flap 0.0.2). `--no-color` (now a global flag), `NO_COLOR`, `TERM=dumb` and pipes turn the colour off.
+**Breaking:** the graph format renames a component's `dependsOn` to `uses` (graph `0.6`, describe `0.7`; `usedBy` is unchanged), so
+The CLI parser is now Flap (was Argu), see ADR021. Commands, flags and output are unchanged. `haya &lt;command&gt; --help` now</PackageReleaseNotes>
   </PropertyGroup>
 </Project>
