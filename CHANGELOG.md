@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 20, `0` for no cap) match. See [Enable shell completion](docs/how-to/enable-shell-completion.md).
 
 ### Fixed
+- TypeScript: a local type alias is followed when walking dependencies (`type Gate = CardGateway`, then a `Gate` parameter), so a class reached through an alias is no longer left out of an app with several apps. Free functions and dynamic `import()` are still not followed (ADR018).
 - The classes of a C# project are read in the order of the source (file path, then position in the file), not in the order the file
   system listed the files. With several files in a project, `describe`, `crc` and the diagrams could list an app's classes in a
   different order on another machine, and differently from the TypeScript tool.

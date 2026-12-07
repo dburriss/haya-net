@@ -529,6 +529,25 @@ describe("dependencies", () => {
     expect(depsOf(root)).toEqual(["Controller -> Visa [PaymentService, CardGateway]", "Visa -> Bank []"]);
   });
 
+  test("a local type alias is followed to the classes it names, also through another alias and a union", () => {
+    const root = project({
+      "src/a.ts":
+        imports +
+        "export type Gate = CardGateway;\nexport type Either = Gate | Visa;\n" +
+        r("Entry") + "export class Entry { constructor(private g: Gate, private e: Either) {} }\n" +
+        r("CardGateway") + "export class CardGateway {}\n" +
+        r("Visa") + "export class Visa {}",
+    });
+    expect(depsOf(root).sort()).toEqual(["Entry -> CardGateway []", "Entry -> Visa []"]);
+  });
+
+  test("a cyclic type alias does not loop", () => {
+    const root = project({
+      "src/a.ts": imports + "export type Loop = Loop[] | Card;\n" + r("Entry") + "export class Entry { l?: Loop }\n" + r("Card") + "export class Card {}",
+    });
+    expect(depsOf(root)).toEqual(["Entry -> Card []"]);
+  });
+
   test("an interface reaches its implementation; implementing it does not link siblings", () => {
     const root = project({
       "src/a.ts":

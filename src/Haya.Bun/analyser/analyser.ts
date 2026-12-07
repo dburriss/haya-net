@@ -511,8 +511,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
    * The type graph of the source (ADR018), the counterpart of `Roslyn.typeGraph`: one node per class or interface, and an
    * edge for each type its code refers to: `extends`/`implements` (`inherits`), and every other identifier that resolves
    * to a class or interface, or to a member declared on one (types, generic arguments, `new`, calls, member access).
-   * Decorators are left out. A nested type belongs to its enclosing type unless it is annotated. Free functions, type
-   * aliases, enums and class expressions are not nodes. Edges to types that are not nodes (lib, node_modules) are dropped
+   * Decorators are left out. A nested type belongs to its enclosing type unless it is annotated. Type aliases are followed
+   * to the classes and interfaces they name. Free functions, enums and class expressions are not nodes. Edges to types that are not nodes (lib, node_modules) are dropped
    * by `Dependencies.attach` in Haya.Core.
    */
   const typeGraphOf = (decls: TypeDecl[], annotated: Set<ts.Node>): Analysis["typeGraph"] => {
@@ -569,9 +569,20 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           abstract: ts.isInterfaceDeclaration(d) || (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Abstract) !== 0,
         });
       }
-      const edgeTo = (sym: ts.Symbol | undefined, inherits: boolean): void => {
-        const t = sym && typeOfSymbol(sym);
-        if (t) edges.push({ from: fromKey, to: keyOf(owner(t)), inherits });
+      // a local type alias (`type Repo = IRepo | Cache`) stands for the types its definition names: follow it (cycles once)
+      const edgeTo = (sym: ts.Symbol | undefined, inherits: boolean, seen: Set<ts.Symbol> = new Set()): void => {
+        if (!sym) return;
+        const t = typeOfSymbol(sym);
+        if (t) {
+          edges.push({ from: fromKey, to: keyOf(owner(t)), inherits });
+        } else if (sym.flags & ts.SymbolFlags.TypeAlias && !seen.has(sym)) {
+          seen.add(sym);
+          const named = (n: ts.Node): void => {
+            if (ts.isIdentifier(n)) edgeTo(resolveSymbol(n), inherits, seen);
+            ts.forEachChild(n, named);
+          };
+          for (const decl of sym.declarations ?? []) if (ts.isTypeAliasDeclaration(decl)) named(decl.type);
+        }
       };
       for (const clause of d.heritageClauses ?? []) {
         for (const t of clause.types) edgeTo(resolveSymbol(ts.isPropertyAccessExpression(t.expression) ? t.expression.name : t.expression), true);

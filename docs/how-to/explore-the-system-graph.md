@@ -77,7 +77,8 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/),
   **Used by** (the classes that depend on it) and **Members** (its public methods, properties, fields and events with their
   types). Click a heading to fold it; it stays folded as you move to other classes. An opened app also draws a thin dashed
   line for each dependency between its classes. Dependencies are best effort: dependency injection registrations,
-  reflection, message handlers and TypeScript free functions are not followed. See
+  reflection, message handlers, TypeScript free functions and dynamic `import()` are not followed (a type alias is). A class that
+  can only be reached that way needs an `App =` in a project with several apps. See
   [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md).
 - **Double-click an app** without classes (every app, on a page without `--detail components`) to show the apps it connects to. The panel buttons do the same, and **Hide** removes one app.
 - **Search** finds an app or system by name, description, technology or owner, even if it is hidden, and shows just that app. Press **/** to jump to the search box from anywhere on the page (it is ignored while you are typing in a field), and **Esc** to leave it.

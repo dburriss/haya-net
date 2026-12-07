@@ -49,7 +49,8 @@ haya diagram --detail members -o components.mermaid ./Example.sln
 `--detail members` draws the same diagram as `components`, plus a `uses` relationship between two classes of one application
 when one reaches the other in code: directly, or through classes and interfaces without a Haya attribute (a controller that
 calls an unannotated service that calls an annotated gateway is drawn as controller `uses` gateway). It is best effort:
-dependency injection registrations, reflection, message handlers and TypeScript free functions are not followed. See
+dependency injection registrations, reflection, message handlers, TypeScript free functions and dynamic `import()` are not
+followed (a type alias is). A class that can only be reached that way needs an `App =` in a project with several apps. See
 [ADR018](../adr/ADR018-component-dependencies.md).
 
 ## Show the users of a system
