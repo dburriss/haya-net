@@ -272,6 +272,8 @@ let ``relations rolls up a system or an owner`` () =
     Assert.Contains("<- owner  Shipping team  1 edge", team)
     let expanded = ok "relations" """{"name":"Ordering","entity":"system","direction":"uses","expand":true}"""
     Assert.Contains("BasketApi -> FraudCheck", expanded)
+    let asString = ok "relations" """{"name":"Ordering","entity":"system","direction":"uses","expand":"true"}"""
+    Assert.Equal(expanded, asString)
 
 [<Fact>]
 let ``relations resolves a name across kinds and notes it`` () =

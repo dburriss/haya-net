@@ -154,6 +154,8 @@ module McpTools =
         match tryArg name args with
         | None -> Ok None
         | Some (JsonValue.Boolean b) -> Ok (Some b)
+        | Some (JsonValue.String s) when s.Trim().ToLowerInvariant() = "true" -> Ok (Some true)
+        | Some (JsonValue.String s) when s.Trim().ToLowerInvariant() = "false" -> Ok (Some false)
         | Some _ -> wrongType name "true or false"
 
     let private optInt (name: string) (args: Args) : Result<int option, string> =

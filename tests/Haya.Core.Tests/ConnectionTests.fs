@@ -119,3 +119,32 @@ let ``MCP find lists with the counts and takes unused and noUses`` () =
     let bad = run "{\"entity\":\"system\",\"unused\":true}"
     Assert.True(bad.IsError)
     Assert.Contains("does not take 'unused'", bad.Text)
+
+
+[<Theory>]
+[<InlineData("true")>]
+[<InlineData("\"true\"")>]
+[<InlineData("\"TRUE\"")>]
+[<InlineData("\" true \"")>]
+let ``MCP find unused accepts true as a boolean or a string`` (value: string) =
+    let r = McpTools.run index.Value "find" ("{\"entity\":\"app\",\"unused\":" + value + "}")
+    Assert.False(r.IsError, r.Text)
+    Assert.Contains("Loner uses 0 used-by 0 users 0", r.Text)
+    Assert.DoesNotContain("Api uses", r.Text)
+
+[<Theory>]
+[<InlineData("false")>]
+[<InlineData("\"false\"")>]
+let ``MCP find unused false gives the unfiltered list`` (value: string) =
+    let r = McpTools.run index.Value "find" ("{\"entity\":\"app\",\"unused\":" + value + "}")
+    Assert.False(r.IsError, r.Text)
+    Assert.Contains("Loner uses 0", r.Text)
+    Assert.Contains("Api uses", r.Text)
+
+[<Theory>]
+[<InlineData("\"yes\"")>]
+[<InlineData("1")>]
+let ``MCP find unused refuses other values`` (value: string) =
+    let r = McpTools.run index.Value "find" ("{\"entity\":\"app\",\"unused\":" + value + "}")
+    Assert.True(r.IsError)
+    Assert.Contains("Argument 'unused' must be true or false", r.Text)

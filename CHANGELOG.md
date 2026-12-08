@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker (it showed nothing), and `app used-by Broker` lists the publisher and the consumers.
 
 ### Fixed
+- MCP tools accept the strings `"true"` and `"false"` (any case, surrounding spaces ignored) for boolean arguments (`unused`, `noUses`, `full`,
+  `expand`, `throughEvents`), as models often send them; before, `find` refused `unused: "true"`. Other values are still refused and the schemas still say boolean.
 - A collaborator with no `System` that names an app declared in another system is now that app, not a second node of the same name in the
   owner's system. Its system is the app of that name in the owner's own system when there is one, else the only one elsewhere, else the owner's
   system as before (an app in another repository). Rendering decides this once the apps are merged, so describe files are unchanged.
