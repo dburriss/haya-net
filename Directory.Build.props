@@ -2,8 +2,21 @@
 <Project>
   <PropertyGroup>
     <!-- One version for every package; scripts/publish.fsx rewrites these two. The release tag overrides Version in CI. -->
-    <Version>0.2.1-rc1</Version>
-    <PackageReleaseNotes>`Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
+    <Version>0.2.1</Version>
+    <PackageReleaseNotes>Connection counts on apps in `ls`, `find` and the MCP `find`: `uses`, `used-by` and `users` (the people, mobile apps and agents that use it), equal to
+**Breaking:** `impact --through-events` no longer reads the data description (the publish verbs heuristic, `Index.isPublish`) and no
+A consumer's link to its broker is now stored from the consumer to the broker, like a publisher's: `app uses Consumer` lists the
+MCP argument type errors now show the value received, for example `Argument 'unused' must be true or false (got "yes").`, so a client can see what it sent wrong.
+MCP tools accept the strings `"true"` and `"false"` (any case, surrounding spaces ignored) for boolean arguments (`unused`, `noUses`, `full`,
+A collaborator with no `System` that names an app declared in another system is now that app, not a second node of the same name in the
+`Owner`, `Repository` and `Kind` on a collaborator now reach the graph. Collaborators that name the same app or
+`impact --through-events` listed the broker itself as an affected app (hop 2). It is now only named as the way through.
+The stale cache note looked only at the solution file, which editing an annotation never touches. It now compares the cache with the
+A misspelt enum member or property on a C# attribute (`AppKind.Web`, `Important(Reason = ...)`) no longer crashes with a
+`Interaction` on `Collaborator` (`Unspecified`, `Publishes`, `Consumes`; TypeScript `interaction: Interaction.Publishes`). `Publishes`
+The TypeScript CLI has the explore commands: `system|app|owner|type ls|show|uses|used-by|impact`, `find` and `cache build|clear`, with the same
+`Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
+`haya app impact` and `system impact` (and the MCP `impact` tool) now report the users of the app, or of any affected app: the
 A class that names no app, in a project that declares several apps (or none, in a solution with several), is no longer left out
 **Breaking:** `Meta` is renamed `App` (C# `[assembly: App(...)]`, `AppDefaults`; TypeScript `app({...})`, `defineApp`), and `AppName` is
 **Breaking:** describe format 0.8: `appName` is `name` and an app's `meta` block is `app`. Documents written as 0.7 or earlier are still
@@ -18,6 +31,7 @@ Several applications per solution (C#) or project (TypeScript). `App` goes on a 
 `haya mcp` serves four tools to coding agents over stdio (Model Context Protocol): `find`, `show`, `relations` and `impact`, with
 Query commands for exploring an analysed solution from the terminal: `haya system|app|owner|type ls|show|uses|used-by`, `impact` on
 `haya completions &lt;shell&gt;` prints a completion script for bash, zsh, fish, powershell or nushell. Names complete per noun (`app` apps
+`app ls`, `app show` and the other query views showed the first `[Responsibility]` of an app instead of its own `[App]` `Description`.
 TypeScript: a local type alias is followed when walking dependencies (`type Gate = CardGateway`, then a `Gate` parameter), so a class reached through an alias is no longer left out of an app with several apps. Free functions and dynamic `import()` are still not followed (ADR018).
 The classes of a C# project are read in the order of the source (file path, then position in the file), not in the order the file
 Query commands and `haya mcp` resolve an id without its kind prefix: `ordering_orders_db` works like `app:ordering_orders_db` (also `sys:` and `type:`). The whole slug must match, an exact name still wins over a bare id, and printed ids keep their prefix.

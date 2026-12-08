@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
 ### Added
 - Connection counts on apps in `ls`, `find` and the MCP `find`: `uses`, `used-by` and `users` (the people, mobile apps and agents that use it), equal to
   what `app uses` and `app used-by` list (users apart from `used-by`). New filters `--unused` (used-by 0) and `--no-uses` (uses 0) on the CLI (C# and
