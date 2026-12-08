@@ -1,7 +1,7 @@
 # Query commands reference
 
 Commands to explore an analysed code base from the terminal. They read a cache (see [Cache](#cache)), so a question is
-answered without analysing the solution again. C# only for now: the TypeScript CLI does not have them yet. Design: [ADR024](../adr/ADR024-query-cli-grammar.md).
+answered without analysing the solution again. Both CLIs have them, with the same flags, output and exit codes; the differences are under [TypeScript CLI](#typescript-cli). Design: [ADR024](../adr/ADR024-query-cli-grammar.md).
 
 ```
 haya system  ls | show <name> | uses <name> | used-by <name> | impact <name>
@@ -100,6 +100,19 @@ and [ADR025](../adr/ADR025-cache-command.md).
 `index.json`, so a wrong `--cache` cannot delete an unrelated folder. A directory that does not exist prints `Nothing to clear (<dir>)` and exits 0.
 
 Keep `.haya/cache/` out of git.
+
+## TypeScript CLI
+
+The Bun CLI (`src/Haya.Bun`) has the same verbs, flags, output and exit codes, and the same cache: it writes `index.json` and `names.txt` in the
+.NET format, so a cache built by either tool is read by the other. Where it differs:
+
+- It builds the cache from a `tsconfig.json`, a directory holding one, or describe files, and falls back to `cache.inputs` and then the
+  single `tsconfig.json` in the current directory (not a `.sln`). Its stale note watches the `.ts`, `.tsx`, `.mts`, `.cts`, `package.json` and
+  `tsconfig.json` files under the input's directory (not `node_modules`, `dist`, `bin`, `obj`).
+- Search is lexical only: `find` and `ls <terms>` rank with the query layer's own score, without Ferret, so a loose term can find different things
+  than on .NET (exact names answer the same). `cache build --search hybrid` stops with an error (exit 1); it writes no Ferret index or `docs/`.
+- No `haya mcp`, no `haya completions`, and no `--include-references`, `--include-assembly` or `--verbose` (they are about C# references).
+- Types in `type ls`, `show` and `uses` are named without a namespace (TypeScript has none).
 
 ## Completion
 

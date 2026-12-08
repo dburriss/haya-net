@@ -17,6 +17,7 @@
   "include": [
     "haya.ts",
     "analyser/**/*.ts",
+    "explore/**/*.ts",
     "scripts/**/*.ts",
     "fable_output/**/*.ts"
   ]

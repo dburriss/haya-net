@@ -23,6 +23,8 @@ import {
   type Descriptor_$union,
 } from "../fable_output/Haya.Core/Model.ts";
 import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Core/Dependencies.ts";
+import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
+import { TypeGraph } from "../fable_output/Haya.Core/Index.ts";
 import { empty, ofArray, type FSharpList } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import type { Analysis, AppKind, ComponentInfo, Direction, DescriptorInfo, MemberKind, ParameterInfo, Relationship } from "./analyser.ts";
 
@@ -123,6 +125,12 @@ export interface PartitionResult {
   apps: App[];
   /** Warnings and errors of working out which app each class belongs to (ADR027). An error stops the command. */
   diagnostics: { isError: boolean; message: string }[];
+  /**
+   * The type graph of each app, for the cache's index: a node is in the app of its package, the same sharing as
+   * `Inputs.loadOne` on the .NET side. `App` is the app's name, "" for one that declares none. Empty when the analysis
+   * holds no type graph.
+   */
+  typeGraphs: TypeGraph[];
 }
 
 /**
@@ -150,8 +158,23 @@ export const toFableApps = (analysis: Analysis): PartitionResult => {
       ),
   );
   const [partitioned, diagnostics] = Partition_apps(ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
+  const graph = analysis.typeGraph;
+  const typeGraphs =
+    graph.nodes.length === 0
+      ? []
+      : Array.from(partitioned).map((p) => {
+          const projectsOfApp = new Set(p.Projects);
+          const mine = graph.nodes.filter((n) => projectsOfApp.has(n.project));
+          const keys = new Set(mine.map((n) => n.key));
+          return new TypeGraph(
+            p.App.Info === undefined ? "" : unwrapOption(p.App.Info).Name,
+            ofArray(mine.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract, n.line))),
+            ofArray(graph.edges.filter((e) => keys.has(e.from)).map((e) => new TypeEdge(e.from, e.to, e.inherits))),
+          );
+        });
   return {
     apps: Array.from(partitioned).map((p) => AppModule_withLanguage(LANGUAGE_JAVASCRIPT, p.App)),
     diagnostics: Array.from(diagnostics).map((d) => ({ isError: d.IsError, message: d.Message })),
+    typeGraphs,
   };
 };

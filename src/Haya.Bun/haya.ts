@@ -30,6 +30,7 @@ import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.C
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Config from "./fable_output/Haya.Core/Config.ts";
 import type { Resolved } from "./fable_output/Haya.Core/Config.ts";
+import { dispatch as dispatchExplore, registerExplore } from "./explore/commands.ts";
 
 type Format = "json" | "yaml";
 
@@ -141,8 +142,8 @@ const runConfig = (words: string[], isLocal: boolean, isGlobal: boolean, showOri
   } else fail("Usage: haya config list | get <key> | set <key> <value> | unset <key>");
 };
 
-await yargs(hideBin(Bun.argv))
-  .scriptName("haya")
+// The explore commands and `cache` come first, as in Haya.Tool; the generate commands follow.
+await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplore)
   .command(
     "crc <inputPaths..>",
     "Generate Components, Responsibilities, and Collaborator documentation",

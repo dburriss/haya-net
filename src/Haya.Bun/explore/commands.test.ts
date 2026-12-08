@@ -1,0 +1,148 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import yargs from "yargs";
+import { allFlagNames, execute, mapRequest, parseEdges, type ExploreRequest } from "./commands.ts";
+
+const repo = resolve(import.meta.dir, "../../..");
+const root = mkdtempSync(join(tmpdir(), "haya-explore-test-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const ordering = join(repo, "src/Haya.Bun/scripts/fixtures/ordering.json");
+
+const requestOf = (noun: Parameters<typeof mapRequest>[0], verb: string, flags: Record<string, unknown>): ExploreRequest => {
+  const r = mapRequest(noun, verb, flags);
+  if (!r.ok) throw new Error(r.error);
+  return r.value;
+};
+
+describe("mapRequest", () => {
+  test("ls takes terms, filters (repeated or single), limit and offset", () => {
+    const r = requestOf("app", "ls", { terms: ["pay"], system: ["A", "B"], tag: "pci", limit: "5", offset: "2", format: "json", ids: true });
+    const verb = r.ask.Verb as any;
+    expect(verb.tag).toBe(0);
+    const [terms, filters, limit, offset] = verb.fields;
+    expect(Array.from(terms)).toEqual(["pay"]);
+    expect(Array.from(filters.Systems)).toEqual(["A", "B"]);
+    expect(Array.from(filters.Tags)).toEqual(["pci"]);
+    expect(limit).toBe(5);
+    expect(offset).toBe(2);
+    expect(r.ask.Format).toBe("json");
+    expect(r.ask.Ids).toBe(true);
+  });
+  test("ls without limit and offset", () => {
+    const verb = requestOf("owner", "ls", {}).ask.Verb as any;
+    expect(verb.fields[2]).toBeUndefined();
+    expect(verb.fields[3]).toBe(0);
+  });
+  test("limit and offset must be whole numbers of 0 or more", () => {
+    for (const bad of ["x", "-1", "1.5", ""]) {
+      const r = mapRequest("app", "ls", { limit: bad });
+      expect(r).toEqual({ ok: false, error: `--limit needs a whole number of 0 or more, got '${bad}'` });
+    }
+    expect(mapRequest("app", "ls", { offset: "-2" })).toEqual({ ok: false, error: "--offset needs a whole number of 0 or more, got '-2'" });
+  });
+  test("find has no noun", () => {
+    const r = requestOf(undefined, "find", { terms: ["a", "b"] });
+    expect(r.ask.Noun).toBeUndefined();
+    expect((r.ask.Verb as any).tag).toBe(1);
+  });
+  test("show, with --full", () => {
+    const verb = requestOf("type", "show", { name: "Pay", full: true }).ask.Verb as any;
+    expect(verb.tag).toBe(2);
+    expect(verb.fields).toEqual(["Pay", true]);
+  });
+  test("uses and used-by: direction, depth, edges (comma separated or repeated) and --expand", () => {
+    const uses = requestOf("app", "uses", { name: "A", depth: "2", edges: ["contains,uses", "inherits"], expand: true }).ask.Verb as any;
+    expect(uses.tag).toBe(3);
+    expect(uses.fields[0].tag).toBe(0);
+    expect(uses.fields[2].Depth).toBe(2);
+    expect(Array.from(uses.fields[2].Edges).length).toBe(3);
+    expect(uses.fields[2].Expand).toBe(true);
+    expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[0].tag).toBe(1);
+    expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[2].Depth).toBe(1);
+  });
+  test("an unknown edge kind lists the kinds", () => {
+    expect(parseEdges(["nope"])).toEqual({ ok: false, error: "Unknown edge kind 'nope'. Use: contains, references, inherits, uses, collaborates" });
+  });
+  test("impact", () => {
+    const verb = requestOf("system", "impact", { name: "S", "through-events": true }).ask.Verb as any;
+    expect(verb.tag).toBe(4);
+    expect(verb.fields).toEqual(["S", true]);
+  });
+  test("cache directory, inputs and refresh come along", () => {
+    const r = requestOf("app", "ls", { cache: "c", input: ["a", "b"], refresh: true });
+    expect([r.cacheDir, r.inputs, r.refresh]).toEqual(["c", ["a", "b"], true]);
+  });
+});
+
+describe("execute", () => {
+  const cwd = mkdtempSync(join(root, "cwd-"));
+  const run = (noun: Parameters<typeof mapRequest>[0], verb: string, flags: Record<string, unknown>, redirected = true) => {
+    const notes: string[] = [];
+    const answer = execute((l) => notes.push(l), redirected, cwd, requestOf(noun, verb, { cache: join(cwd, "cache"), input: [ordering], ...flags }));
+    return { answer, notes };
+  };
+  test("the first question builds the cache (notes on stderr) and answers", () => {
+    const { answer, notes } = run("app", "ls", { format: "compact" });
+    expect(answer.code).toBe(0);
+    expect(answer.out).toMatch(/^haya index · just now · \d+ entities\n/);
+    expect(notes[0]).toBe("Building cache for ordering.json ...");
+    expect(notes[1]).toMatch(/^Cached \d+ entities in /);
+  });
+  test("the second reads the cache and prints no note; auto is compact when redirected and text on a terminal", () => {
+    const piped = run("app", "ls", {});
+    expect(piped.notes).toEqual([]);
+    expect(piped.answer.out.startsWith("haya index")).toBe(true);
+    const tty = run("app", "ls", {}, false);
+    expect(tty.answer.out.startsWith("haya index")).toBe(false);
+  });
+  test("an unknown name is exit 2 with the message for stderr; with json the resolution is on stdout", () => {
+    const text = run("app", "show", { name: "NoSuchApp", format: "text" }).answer;
+    expect(text.code).toBe(2);
+    expect(text.out).toBe("");
+    expect(text.err).toContain("NoSuchApp");
+    const json = run("app", "show", { name: "NoSuchApp", json: true }).answer;
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.out)).toBeTruthy();
+  });
+  test("find with no match is still exit 0", () => {
+    expect(run(undefined, "find", { terms: ["zzzzqqqq"], json: true }).answer.code).toBe(0);
+  });
+  test("an empty cache says so on stderr", () => {
+    const empty = join(cwd, "empty.json");
+    writeFileSync(empty, JSON.stringify({ version: "0.10", apps: [] }));
+    const notes: string[] = [];
+    const r = execute((l) => notes.push(l), true, cwd, requestOf("app", "ls", { cache: join(cwd, "empty-cache"), input: [empty] }));
+    expect(r.code === 0 || r.code === 1).toBe(true);
+    if (r.code === 0) expect(notes.some((n) => n.startsWith("cache has 0 entities"))).toBe(true);
+  });
+  test("a broken input is exit 1 with an Error: line", () => {
+    const r = execute(() => {}, true, cwd, requestOf("app", "ls", { cache: join(cwd, "bad-cache"), input: [join(cwd, "missing.json")] }));
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith("Error: Input not found");
+  });
+});
+
+// The two stacks must not drift: the flags of the command tree in src/Haya.Cli/Commands.fs and the ones defined here.
+describe("flags against Commands.fs", () => {
+  // .NET-only: referenced assemblies (include-*), the verbose assembly listing, and the colour switch (yargs has none)
+  const dotnetOnly = new Set(["include-references", "include-assembly", "verbose", "no-color"]);
+  const longFlags = (source: string, pattern: RegExp) => new Set([...source.matchAll(pattern)].map((m) => m[1]!));
+  const commandsFs = readFileSync(join(repo, "src/Haya.Cli/Commands.fs"), "utf8");
+  // `Arg.long "name"`, and the filters, which are written `repeatable Ids.FilterSystem "system" ...`
+  const fsharp = new Set([...longFlags(commandsFs, /Arg\.long "([a-z0-9-]+)"/g), ...longFlags(commandsFs, /repeatable Ids\.\w+ "([a-z0-9-]+)"/g)]);
+  const typescript = new Set([...allFlagNames(() => yargs([])), ...longFlags(readFileSync(join(repo, "src/Haya.Bun/haya.ts"), "utf8"), /\.option\("([a-z0-9-]+)"/g)]);
+  const expected = new Set([...fsharp].filter((f) => !dotnetOnly.has(f)));
+  const diff = () =>
+    [
+      ...[...expected].filter((f) => !typescript.has(f)).map((f) => `--${f} is in Commands.fs but not defined for the TypeScript CLI`),
+      ...[...typescript].filter((f) => !expected.has(f)).map((f) => `--${f} is defined for the TypeScript CLI but not in Commands.fs`),
+    ].join("\n");
+  test("every flag of the .NET command tree exists here, and the other way round", () => {
+    expect(diff()).toBe("");
+  });
+  test("the .NET-only exceptions really are in Commands.fs", () => {
+    expect([...dotnetOnly].filter((f) => !fsharp.has(f))).toEqual([]);
+  });
+});

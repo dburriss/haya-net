@@ -124,6 +124,8 @@ export interface TypeNodeInfo {
   abstract: boolean;
   /** 1-based line of the declaration in `source`. */
   line: number;
+  /** The package the type is in (see `projectOf`): shares the graph out by app for the cache; never written out. */
+  project: string;
 }
 
 /** Code in `from` refers to `to`; `inherits` when `to` is in an `extends` or `implements` clause of `from`. */
@@ -598,6 +600,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           source: makeRelativePath(cwd, d.getSourceFile().fileName),
           line: d.getSourceFile().getLineAndCharacterOfPosition((d.name ?? d).getStart()).line + 1,
           abstract: ts.isInterfaceDeclaration(d) || (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Abstract) !== 0,
+          project: projectOf(d.getSourceFile().fileName, cwd, rootDir),
         });
       }
       // a local type alias (`type Repo = IRepo | Cache`) stands for the types its definition names: follow it (cycles once)

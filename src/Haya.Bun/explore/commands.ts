@@ -1,0 +1,374 @@
+// The explore commands (`<noun> ls | show | uses | used-by | impact`, `find`) and `cache build | clear` for the TypeScript CLI:
+// the counterpart of src/Haya.Tool/Commands/Query.fs and the cache commands of Cli.fs. The flags and help text are those of
+// src/Haya.Cli/Commands.fs (a test keeps the flag names equal). The answer itself is `QueryAnswer.answer` in Haya.Core.
+//
+// Exit codes: 0 answered (including `find` with no results); 1 usage error, unreadable input, internal error; 2 a name did not
+// resolve or was ambiguous. Stdout carries only the answer; every note (building, staleness, warnings) goes to stderr.
+import { existsSync } from "node:fs";
+import type { Argv } from "yargs";
+import * as Config from "../fable_output/Haya.Core/Config.ts";
+import * as Index from "../fable_output/Haya.Core/Index.ts";
+import * as Query from "../fable_output/Haya.Core/Query.ts";
+import * as QueryAnswer from "../fable_output/Haya.Core/QueryAnswer.ts";
+import * as QueryText from "../fable_output/Haya.Core/QueryText.ts";
+import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "../fable_output/Haya.Core/Resolve.ts";
+import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
+import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
+import * as Cache from "./cache.ts";
+
+// ------------------------------------------------------------------------------------------ definitions
+
+/** The explore nouns, in the order of `Commands.nouns`: name, about, whether it has `impact`, whether it is rolled up (takes `--expand`). */
+const nouns = [
+  { name: "system", about: "Explore systems", impact: true, rolledUp: true },
+  { name: "app", about: "Explore apps", impact: true, rolledUp: false },
+  { name: "owner", about: "Explore owners (the teams named on apps and systems)", impact: false, rolledUp: true },
+  { name: "type", about: "Explore types (the classes inside apps)", impact: false, rolledUp: false },
+] as const;
+
+const nounOf = { system: Noun_System, app: Noun_App, owner: Noun_Owner, type: Noun_Type } as const;
+
+const flagNames = new Set<string>();
+
+type Builder = Argv<any>;
+
+/** A string flag; repeated, it is an array (never greedy, so a term after it stays a term). */
+const text = (y: Builder, name: string, describe: string, extra: Record<string, unknown> = {}): Builder => {
+  flagNames.add(name);
+  return y.option(name, { type: "string", describe, ...extra });
+};
+const flag = (y: Builder, name: string, describe: string): Builder => {
+  flagNames.add(name);
+  return y.option(name, { type: "boolean", describe });
+};
+
+const cacheDirOption = (y: Builder) => text(y, "cache", "Cache directory (default: .haya/cache, or cache.path in config)");
+
+/** The flags every explore verb shares. */
+const shared = (y: Builder): Builder => {
+  let r = text(y, "format", "Output format. auto | text | compact | json (default: auto, which is compact when the output is redirected and text on a terminal)", {
+    choices: ["auto", "text", "compact", "json"],
+  });
+  r = flag(r, "json", "Shorthand for --format json");
+  r = cacheDirOption(r);
+  r = text(
+    r,
+    "input",
+    "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single tsconfig.json in the current directory)",
+  );
+  r = flag(r, "refresh", "Rebuild the cache from its inputs before answering");
+  return flag(r, "ids", "Text format only: show ids next to names");
+};
+
+const repeatable = (y: Builder, name: string, help: string) => text(y, name, `${help}. Can be repeated (any of them matches)`);
+
+/** The filters of `ls` and `find`. Every noun gets the flags; one it lacks is rejected with the reason (see `Query.ls`). */
+const filters = (y: Builder): Builder => {
+  let r = repeatable(y, "system", "Only things in this system (not for systems)");
+  r = repeatable(r, "owner", "Only things owned by this team (not for owners)");
+  r = repeatable(r, "lifecycle", "Only apps and types in apps with this lifecycle (not for systems and owners)");
+  r = repeatable(r, "tier", "Only apps and types in apps with this tier (not for systems and owners)");
+  r = repeatable(r, "kind", "Only apps of this kind, such as api, worker or database (apps only)");
+  r = repeatable(r, "tech", "Only apps using this technology (apps only)");
+  r = repeatable(r, "tag", "Only apps and types with this tag (not for systems and owners)");
+  return repeatable(r, "app", "Only types in this app, App or System/App (types only)");
+};
+
+const nameArg = (y: Builder, noun: string): Builder =>
+  y.positional("name", {
+    type: "string",
+    demandOption: true,
+    describe: `The ${noun}: a name, or System/App to pick one of several with the same name. A name with spaces needs quotes`,
+  });
+
+// The builder of each verb: one function per verb so the whole set of flags can be listed without parsing a command line.
+const lsBuilder = (v: Builder): Builder => {
+  let b = v.positional("terms", { type: "string", array: true, describe: "Rank by these terms instead of listing by name" });
+  b = filters(b);
+  b = text(b, "limit", "Show at most this many");
+  b = text(b, "offset", "Skip this many first (with --limit, to page)");
+  return shared(b);
+};
+const showBuilder = (noun: string) => (v: Builder): Builder => {
+  const b = nameArg(v, noun);
+  return shared(noun === "type" ? flag(b, "full", "Compact format: also list every member, responsibility and dependency (text always shows them)") : b);
+};
+const relationBuilder = (noun: string, rolledUp: boolean) => (v: Builder): Builder => {
+  let b = nameArg(v, noun);
+  b = text(b, "depth", "How many steps to follow, 1 or 2 (default: 1)", { choices: ["1", "2"] });
+  b = text(
+    b,
+    "edges",
+    "Link kinds to follow: contains, references, inherits, uses, collaborates (comma separated; default: an app's collaborations, a type's component dependencies)",
+  );
+  return shared(rolledUp ? flag(b, "expand", "List the app-to-app edges behind each rolled-up line") : b);
+};
+const impactBuilder = (noun: string) => (v: Builder): Builder =>
+  shared(flag(nameArg(v, noun), "through-events", "Also follow events: apps that consume from a queue an affected app publishes to are affected too"));
+const findBuilder = (v: Builder): Builder =>
+  shared(filters(v.positional("terms", { type: "string", array: true, demandOption: true, describe: "What to search for" })));
+const cacheBuildBuilder = (v: Builder): Builder => {
+  const b = v.positional("inputPaths", {
+    type: "string",
+    array: true,
+    describe:
+      "tsconfig.json files, directories containing one and/or haya describe files (json/yaml) to cache. Several can be given; one tsconfig.json is one app (or several, ADR027). Default: cache.inputs from config, then the single tsconfig.json in the current directory",
+  });
+  return text(cacheDirOption(b), "search", "Search mode: lexical (default) | hybrid (.NET tool only: this CLI supports lexical)", { choices: ["lexical", "hybrid"] });
+};
+
+/** Every long flag the commands here define (for the test that keeps them equal to `Commands.fs`). */
+export const allFlagNames = (probe: () => Builder): Set<string> => {
+  flagNames.clear();
+  for (const n of nouns) {
+    for (const b of [lsBuilder, showBuilder(n.name), relationBuilder(n.name, n.rolledUp), impactBuilder(n.name)]) b(probe());
+  }
+  for (const b of [findBuilder, cacheBuildBuilder, cacheDirOption]) b(probe());
+  return new Set(flagNames);
+};
+
+/** The full command tree here. `run` is called with the noun (none for find), the verb and what yargs parsed. */
+export const registerExplore = (y: Builder, run: (noun: string | undefined, verb: string, argv: Flags) => void): Builder => {
+  let root = y;
+  for (const n of nouns) {
+    root = root.command(
+      n.name,
+      n.about,
+      (ny) => {
+        let r = ny
+          .command("ls [terms..]", `List ${n.name}s, by name or ranked by the search terms`, lsBuilder, (argv) => run(n.name, "ls", argv as Flags))
+          .command("show <name>", `Show what is known about this ${n.name}`, showBuilder(n.name), (argv) => run(n.name, "show", argv as Flags));
+        for (const [verb, about] of [["uses", `Show what the ${n.name} uses`], ["used-by", `Show what uses the ${n.name}`]] as const) {
+          r = r.command(`${verb} <name>`, about, relationBuilder(n.name, n.rolledUp), (argv) => run(n.name, verb, argv as Flags));
+        }
+        if (n.impact) {
+          r = r.command("impact <name>", `Show what breaks, and which teams are affected, if the ${n.name} goes down`, impactBuilder(n.name), (argv) =>
+            run(n.name, "impact", argv as Flags),
+          );
+        }
+        return r.demandCommand(1);
+      },
+      () => {},
+    );
+  }
+  root = root.command("find <terms..>", "Search systems, apps, owners and types for some terms", findBuilder, (argv) => run(undefined, "find", argv as Flags));
+  return root.command(
+    "cache",
+    "Manage the cache the explore commands read (default .haya/cache)",
+    (cy) =>
+      cy
+        .command(
+          "build [inputPaths..]",
+          "Build the code and architecture cache that coding agents query (default .haya/cache)",
+          cacheBuildBuilder,
+          (argv) => run("cache", "build", argv as Flags),
+        )
+        .command("clear", "Delete the cache directory (only when it holds an index.json)", cacheDirOption, (argv) => run("cache", "clear", argv as Flags))
+        .demandCommand(1),
+    () => {},
+  );
+};
+
+// ------------------------------------------------------------------------------------------ mapping
+
+/** What yargs parsed: flags by their long name, positionals by theirs. */
+export type Flags = Record<string, unknown>;
+
+const many = (f: Flags, key: string): string[] => {
+  const v = f[key];
+  return v === undefined ? [] : (Array.isArray(v) ? v : [v]).map(String);
+};
+const str = (f: Flags, key: string): string | undefined => {
+  const v = many(f, key);
+  return v.length === 0 ? undefined : v[v.length - 1];
+};
+const isOn = (f: Flags, key: string): boolean => f[key] === true;
+
+/** A whole number of 0 or more, as the .NET parser takes it (`Int32.TryParse`, no negatives). */
+const count = (key: string, f: Flags): Result<number | undefined> => {
+  const s = str(f, key);
+  if (s === undefined) return { ok: true, value: undefined };
+  const n = /^\s*\+?\d+\s*$/.test(s) ? Number(s.trim()) : NaN;
+  return Number.isInteger(n) && n <= 2147483647 ? { ok: true, value: n } : { ok: false, error: `--${key} needs a whole number of 0 or more, got '${s}'` };
+};
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** `--edges`: the link kinds to follow, comma separated or repeated. */
+export const parseEdges = (values: string[]): Result<Index.LinkKind_$union[]> => {
+  const kinds = ["contains", "references", "inherits", "uses", "collaborates"];
+  const parsed: Index.LinkKind_$union[] = [];
+  for (const v of values.flatMap((x) => x.split(","))) {
+    const k = Index.LinkKindModule_tryParse(v);
+    if (k === undefined) return { ok: false, error: `Unknown edge kind '${v}'. Use: ${kinds.join(", ")}` };
+    parsed.push(unwrap(k));
+  }
+  return { ok: true, value: parsed };
+};
+
+const filtersOf = (f: Flags) =>
+  new Query.Filters(
+    ofArray(many(f, "system")),
+    ofArray(many(f, "owner")),
+    ofArray(many(f, "lifecycle")),
+    ofArray(many(f, "tier")),
+    ofArray(many(f, "kind")),
+    ofArray(many(f, "tech")),
+    ofArray(many(f, "app")),
+    ofArray(many(f, "tag")),
+  );
+
+/** An explore command as the CLI runs it: what to answer and where the index comes from. */
+export interface ExploreRequest {
+  ask: QueryAnswer.Request;
+  cacheDir: string | undefined;
+  inputs: string[];
+  refresh: boolean;
+}
+
+/** Maps the flags of `<noun> <verb>` (or `find`, with no noun) to a request; an error is a usage mistake. */
+export const mapRequest = (noun: keyof typeof nounOf | undefined, verb: string, f: Flags): Result<ExploreRequest> => {
+  const name = str(f, "name") ?? "";
+  const verbOf = (): Result<QueryAnswer.Verb_$union> => {
+    switch (verb) {
+      case "ls": {
+        const limit = count("limit", f);
+        if (!limit.ok) return limit;
+        const offset = count("offset", f);
+        if (!offset.ok) return offset;
+        return { ok: true, value: QueryAnswer.Verb_Ls(ofArray(many(f, "terms")), filtersOf(f), limit.value, offset.value ?? 0) };
+      }
+      case "find":
+        return { ok: true, value: QueryAnswer.Verb_Find(ofArray(many(f, "terms")), filtersOf(f)) };
+      case "show":
+        return { ok: true, value: QueryAnswer.Verb_Show(name, isOn(f, "full")) };
+      case "uses":
+      case "used-by": {
+        const edges = parseEdges(many(f, "edges"));
+        if (!edges.ok) return edges;
+        const depth = str(f, "depth") === undefined ? 1 : parseInt(str(f, "depth")!, 10);
+        const way = verb === "uses" ? Index.Way_Out() : Index.Way_In();
+        return { ok: true, value: QueryAnswer.Verb_Relation(way, name, new Query.RelationOptions(depth, ofArray(edges.value), isOn(f, "expand"))) };
+      }
+      case "impact":
+        return { ok: true, value: QueryAnswer.Verb_Impact(name, isOn(f, "through-events")) };
+      default:
+        return { ok: false, error: `Unknown verb '${verb}'` };
+    }
+  };
+  const v = verbOf();
+  if (!v.ok) return v;
+  return {
+    ok: true,
+    value: {
+      ask: new QueryAnswer.Request(noun === undefined ? undefined : (nounOf[noun]() as Noun_$union), v.value, str(f, "format"), isOn(f, "json"), isOn(f, "ids")),
+      cacheDir: str(f, "cache"),
+      inputs: many(f, "input"),
+      refresh: isOn(f, "refresh"),
+    },
+  };
+};
+
+// ------------------------------------------------------------------------------------------ running
+
+export interface Answer {
+  code: number;
+  out: string;
+  err: string;
+}
+
+const failure = (message: string): Answer => ({ code: 1, out: "", err: `Error: ${message}` });
+
+const opt = <T>(o: Option<T>): T | undefined => (o === undefined ? undefined : unwrap(o));
+
+/** The configuration of a directory; its warnings go to `say`. */
+export const configOf = (cwd: string, say: (line: string) => void): Result<Config.Resolved> => {
+  const loaded = Config.load(cwd);
+  if (loaded.tag === 1) return { ok: false, error: loaded.fields[0] };
+  for (const w of loaded.fields[0].Warnings) say(`Warning: ${w}`);
+  return { ok: true, value: loaded.fields[0] };
+};
+
+/**
+ * Loads (or first builds) the index, answers `req` and reports what to print. `say` takes the stderr notes (building,
+ * staleness). `redirected` is whether stdout is redirected (selects compact for `--format auto`).
+ */
+export const execute = (say: (line: string) => void, redirected: boolean, cwd: string, req: ExploreRequest): Answer => {
+  const cfg = configOf(cwd, say);
+  if (!cfg.ok) return failure(cfg.error);
+  const dir = req.cacheDir ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
+  const store = Cache.loadOrBuild(dir, req.refresh, cwd, req.inputs, Array.from(Config.list(cfg.value, "cache.inputs")), say);
+  if (!store.ok) return failure(store.error);
+  const s = store.value;
+  // a note, never a rebuild: only the first build and --refresh build
+  if (!s.built) {
+    const stale = Cache.staleNote(s.persisted);
+    if (stale) say(stale);
+  }
+  const age = Cache.age(s.persisted.CreatedAt);
+  const entities = Cache.entityCount(s);
+  const empty = Cache.emptyNote(age, entities);
+  if (empty) say(empty);
+  const format = QueryAnswer.formatOf(req.ask.Format, req.ask.Json, redirected);
+  const header = QueryText.Compact_header(age, entities);
+  // Ferret is .NET only: no ranking, so Query scores the terms itself
+  const answered = QueryAnswer.answer(s.index, header, () => undefined, format, req.ask);
+  return { code: answered.Code, out: answered.Out, err: answered.Err };
+};
+
+/** Prints an answer: the answer to stdout, errors to stderr; sets the exit code. */
+const print = (a: Answer) => {
+  if (a.out !== "") process.stdout.write(a.out + "\n");
+  if (a.err !== "") process.stderr.write(a.err + "\n");
+  process.exitCode = a.code;
+};
+
+const say = (line: string) => process.stderr.write(line + "\n");
+
+/** `haya cache build`: the inputs, else `cache.inputs`, else the single tsconfig.json in the current directory. */
+export const cacheBuild = (f: Flags, cwd: string): Answer => {
+  const cfg = configOf(cwd, say);
+  if (!cfg.ok) return failure(cfg.error);
+  const search = (str(f, "search") ?? "lexical").toLowerCase();
+  if (search === "hybrid") return failure("hybrid search needs the .NET tool; the TypeScript CLI supports lexical only");
+  if (search !== "lexical") return failure(`Unknown --search '${search}'. Use lexical | hybrid`);
+  const dir = str(f, "cache") ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
+  const configured = Array.from(Config.list(cfg.value, "cache.inputs"));
+  const tsconfig = `${cwd}/tsconfig.json`;
+  const explicit = many(f, "inputPaths");
+  const inputs = explicit.length > 0 ? explicit : configured.length > 0 ? configured : (existsSync(tsconfig) ? [tsconfig] : []);
+  if (inputs.length === 0) {
+    return failure("No inputs: pass tsconfig.json files or describe files, set cache.inputs, or run in a directory with a tsconfig.json");
+  }
+  const started = performance.now();
+  const built = Cache.build(dir, cwd, inputs, say, search);
+  if (!built.ok) return failure(built.error);
+  const links = Array.from(built.value.index.Links).length;
+  return { code: 0, out: `Cached ${Cache.entityCount(built.value)} entities, ${links} links (${search} search) in ${Math.round(performance.now() - started)} ms -> ${dir}`, err: "" };
+};
+
+/** `haya cache clear`: a refusal is exit 1 with a message; "nothing to clear" is a success. */
+export const cacheClear = (f: Flags, cwd: string): Answer => {
+  const cfg = configOf(cwd, say);
+  if (!cfg.ok) return failure(cfg.error);
+  const dir = str(f, "cache") ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
+  const r = Cache.clear(dir);
+  return r.tag === "cleared"
+    ? { code: 0, out: `Cleared ${dir}`, err: "" }
+    : r.tag === "nothing"
+      ? { code: 0, out: `Nothing to clear (${dir})`, err: "" }
+      : failure(r.reason);
+};
+
+/** Runs whatever `registerExplore` was asked for and sets the exit code. */
+export const dispatch = (noun: string | undefined, verb: string, f: Flags): void => {
+  try {
+    const cwd = process.cwd();
+    if (noun === "cache") return print(verb === "build" ? cacheBuild(f, cwd) : cacheClear(f, cwd));
+    const req = mapRequest(noun as keyof typeof nounOf | undefined, verb, f);
+    if (!req.ok) return print(failure(req.error));
+    print(execute(say, !process.stdout.isTTY, cwd, req.value));
+  } catch (e) {
+    print(failure(e instanceof Error ? e.message : String(e)));
+  }
+};

@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is given for a `[User]` with no name.
 
 ### Added
+- The TypeScript CLI has the explore commands: `system|app|owner|type ls|show|uses|used-by|impact`, `find` and `cache build|clear`, with the same
+  flags, output, exit codes and `.haya/cache` format as the .NET tool (a cache built by either is read by the other), and a parity check
+  against it. Search is lexical only (no Ferret: `--search hybrid` is an error), and there is no `haya mcp` or shell completion yet. See
+  [Query commands](docs/reference/cli-query.md#typescript-cli).
 - `Tags` on `App`, `Responsibility`, `Important`, `Collaborator` and `User` (TypeScript `tags: [...]`): free-form labels, normalised
   to lowercase and sorted. The html explorer's search finds them (`#pci` or `tag:pci` looks only at tags, apps and classes), and the panel
   shows them as chips you can click to search. `--tag` filters `app ls`, `type ls` and `find` (MCP: `tag`), and an app's tags are written

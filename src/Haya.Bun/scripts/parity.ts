@@ -230,9 +230,136 @@ configRuns.forEach((env, i) => {
     else { failed++; console.log(`FAIL  ${label} (${a[n] === undefined ? "missing from .NET" : b[n] === undefined ? "missing from Bun" : "content differs"})`); }
   }
 });
+// The explore commands (ADR023/024): the same questions put to both tools, each with a cache of its own in a scratch directory
+// (built on the first question from the solution on the .NET side and the tsconfig.json on the Bun side), comparing the exit
+// code and stdout. Only exact-name queries and `ls` are compared: `find <term>` and `ls <term>` retrieve and rank with Ferret on
+// .NET and with Query's own score here, so a loose term finds different things; they are compared by exact name only.
+const exploreRun = (cmd: string[], cwd: string) => {
+  const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+// the age in the compact header: both caches were built a moment ago
+const sameAge = (text: string) => text.replace(/(haya index · )(?:just now|\d+[mhd] ago)/g, "$1just now");
+const exploreExamples: { prefix: string; dotnetDir: string; sln: string; tsDir: string; apps: string[]; systems: string[]; terms: [string, string][]; types: string[]; pairs: [string, string][] }[] = [
+  {
+    prefix: "dotnet",
+    dotnetDir: dotnetCwd,
+    sln: dotnetSln,
+    tsDir: tsCwd,
+    apps: ["PaymentsApi", "ReceiptWorker"],
+    systems: ["Ordering"],
+    terms: [["PaymentsApi", "app:ordering_payments_api"], ["Ordering", "sys:ordering"]],
+    types: ["PaymentService"],
+    pairs: [["src/ecomm.ts", "HayaEcomm.cs"], ["src/worker/worker.ts", "../Example.Worker/Worker.cs"]],
+  },
+  {
+    prefix: "monorepo",
+    dotnetDir: join(repo, "examples/monorepo/dotnet/Shop"),
+    sln: join(repo, "examples/monorepo/dotnet/Monorepo.sln"),
+    tsDir: join(repo, "examples/monorepo/typescript"),
+    apps: ["StorefrontApi", "OrderWorker", "AdminPortal"],
+    systems: ["Shop", "Payments"],
+    terms: [["StorefrontApi", "app:shop_storefront_api"], ["Shop", "sys:shop"]],
+    types: [],
+    pairs: [
+      ["src/storefront/basket-controller.ts", "Storefront/BasketController.cs"],
+      ["src/storefront/checkout-service.ts", "Storefront/CheckoutService.cs"],
+      ["src/storefront/storefront-api.ts", "Storefront/StorefrontApi.cs"],
+      ["src/fulfilment/order-worker.ts", "Fulfilment/OrderWorker.cs"],
+      ["src/admin/admin-portal.ts", "Admin/AdminPortal.cs"],
+      ["src/admin/refunds-page.ts", "Admin/RefundsPage.cs"],
+      ["src/shared/audit-log.ts", "Shared/AuditLog.cs"],
+      ["src/storefront/pricing-rules.ts", "Storefront/PricingRules.cs"],
+      ["src/storefront/discount-codes.ts", "Storefront/DiscountCodes.cs"],
+    ],
+  },
+];
+// compact and json for each question; --through-events only where the verb takes it
+const exploreQuestions = (e: (typeof exploreExamples)[number]): string[][] => {
+  const qs: string[][] = [["app", "ls"], ["system", "ls"], ["owner", "ls"], ["type", "ls", "--app", e.apps[0]!]];
+  for (const a of e.apps) {
+    qs.push(["app", "show", a], ["app", "uses", a], ["app", "used-by", a], ["app", "uses", a, "--depth", "2"], ["app", "impact", a], ["app", "impact", a, "--through-events"]);
+  }
+  for (const s of e.systems) qs.push(["system", "show", s], ["system", "uses", s], ["system", "used-by", s], ["system", "uses", s, "--expand"], ["system", "impact", s]);
+  for (const t of e.types) qs.push(["type", "show", t], ["type", "uses", t]);
+  qs.push(["app", "show", "NoSuchApp"]);
+  return qs;
+};
+// the C# and TypeScript sources and member naming differ by design (see sameMembers above), and so do source:line locations
+// and the namespace C# puts in a type's full name and id (`Example.PaymentService`; two same-named classes of different
+// namespaces get a `~2` id, where the TypeScript twin has no namespaces)
+let exploreTotal = 0;
+const withoutNamespaces = (text: string) =>
+  text
+    .replace(/Example\.Worker\./g, "")
+    .replace(/Example\./g, "")
+    .replace(/~\d+/g, "")
+    .replace(/^name: .*\n/gm, "")
+    .replace(/^\s*"fullName": .*\n/gm, "");
+const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: ReturnType<typeof exploreRun>, e: (typeof exploreExamples)[number]) => {
+  exploreTotal++;
+  const norm = (text: string, isBun: boolean) => {
+    let t = sameAge(text);
+    if (isBun) {
+      t = e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), sameMembers(sameLanguage(t)));
+    }
+    // `path:line` of a type, and the line field of its json
+    t = withoutNamespaces(t.replace(/(\.(?:cs|ts)):\d+/g, "$1:N").replace(/("line": )\d+/g, "$1N"));
+    return t;
+  };
+  const a = norm(net.out, false), b = norm(bun.out, true);
+  if (net.code === bun.code && a === b) console.log(`PASS  ${label}`);
+  else {
+    failed++;
+    console.log(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
+    const x = join(out, "net-explore.txt"), y = join(out, "bun-explore.txt");
+    writeFileSync(x, a);
+    writeFileSync(y, b);
+    console.log(Bun.spawnSync(["diff", "-u", x, y], { stdout: "pipe" }).stdout.toString());
+    if (net.err.trim() !== bun.err.trim()) console.log(`stderr .NET: ${net.err.trim()}\nstderr Bun: ${bun.err.trim()}`);
+  }
+};
+for (const e of exploreExamples) {
+  const netCache = join(out, `cache-net-${e.prefix}`), bunCache = join(out, `cache-bun-${e.prefix}`);
+  const netBase = ["dotnet", "run", "--no-build", "--project", tool, "--"];
+  const ask = (q: string[], format: string[]) => {
+    const net = exploreRun([...netBase, ...q, ...format, "--cache", netCache, "--input", e.sln], e.dotnetDir);
+    const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCache], e.tsDir);
+    compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")}`, net, bun, e);
+  };
+  for (const q of exploreQuestions(e)) for (const format of [["--format", "compact"], ["--json"]]) ask(q, format);
+  // text output (the default on a terminal) too, once per verb
+  ask(["app", "show", e.apps[0]!], ["--format", "text"]);
+  ask(["app", "impact", e.apps[0]!], ["--format", "text", "--ids"]);
+  // `find <term>` and `ls <term>` retrieve with Ferret on .NET, so their hits and order differ: what must hold is that both
+  // answer (exit 0) and both find the thing the term names exactly
+  for (const [term, id] of e.terms) {
+    for (const q of [["find", term], ["app", "ls", term], ["system", "ls", term]]) {
+      exploreTotal++;
+      const net = exploreRun([...netBase, ...q, "--json", "--cache", netCache, "--input", e.sln], e.dotnetDir);
+      const bun = exploreRun(["bun", "run", hayaTs, ...q, "--json", "--cache", bunCache], e.tsDir);
+      const label = `explore-${e.prefix}: ${q.join(" ")} --json (exact name, not compared line by line)`;
+      const found = (r: ReturnType<typeof exploreRun>) => r.code === 0 && r.out.includes(`"id": "${id}"`);
+      // `app ls Ordering` and `system ls StorefrontApi` rightly find nothing of that id: only the matching noun must
+      const expectFound = q[0] === "find" || (q[0] === "app") === id.startsWith("app:");
+      if (net.code === bun.code && (!expectFound || (found(net) && found(bun)))) console.log(`PASS  ${label}`);
+      else { failed++; console.log(`FAIL  ${label}: .NET ${net.code} found=${found(net)}, Bun ${bun.code} found=${found(bun)}\n${bun.err}`); }
+    }
+  }
+  // a cache written by one tool is read by the other: the Bun tool answers from the cache .NET built, and the other way round
+  const crossBun = exploreRun(["bun", "run", hayaTs, "app", "ls", "--format", "compact", "--cache", netCache], e.tsDir);
+  const crossNet = exploreRun([...netBase, "app", "ls", "--format", "compact", "--cache", bunCache], e.dotnetDir);
+  exploreTotal += 2;
+  for (const [label, r] of [[`.NET cache read by Bun (${e.prefix})`, crossBun], [`Bun cache read by .NET (${e.prefix})`, crossNet]] as const) {
+    const names = (r.out.match(/^app:\S+/gm) ?? []).length;
+    if (r.code === 0 && names === e.apps.length && !r.err.includes("Building")) console.log(`PASS  ${label}`);
+    else { failed++; console.log(`FAIL  ${label}: exit ${r.code}\n${r.out}${r.err}`); }
+  }
+}
+
 rmSync(out, { recursive: true, force: true });
 if (failed > 0) {
-  console.error(`${failed} of ${total + configTotal} outputs differ`);
+  console.error(`${failed} of ${total + configTotal + exploreTotal} outputs differ`);
   process.exit(1);
 }
-console.log(`All ${total + configTotal} outputs identical`);
+console.log(`All ${total + configTotal + exploreTotal} outputs identical`);
