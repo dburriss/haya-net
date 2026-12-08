@@ -484,7 +484,8 @@
     {
       "collaborators": [
         {
-          "direction": "Downstream",
+          "direction": "Upstream",
+          "interaction": "Consumes",
           "tech": "Kafka",
           "protocol": "Kafka",
           "dataDescription": "Consume changes",
@@ -1047,5 +1048,5 @@
     }
   ],
   "detail": "members",
-  "version": "0.10"
+  "version": "0.11"
 }

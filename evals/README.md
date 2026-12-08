@@ -82,8 +82,10 @@ A missing or malformed line is `correct: false`, `partial: 0`, `format_ok: false
 - `blast-events` (S23-S26), the event-chain reading: also count the apps that consume events or messages the root (or any
   affected app) publishes, and what depends on them. Only roots whose answer differs from the dependency reading are here
   (OrderService, and the apps that depend on it: OrdersDb, StockDb, StockReservation). The expected sets come from
-  `haya app impact --through-events` and are cross-checked by `blast-check.ts` (publish or consume is a text heuristic on the
-  collaborator's data description; the tool stopped reading text in ADR030, so the sample data needs `Interaction` before the tool agrees).
+  `haya app impact --through-events` and are cross-checked by `blast-check.ts`. Both follow `Interaction` ([ADR030](../docs/adr/ADR030-collaborator-interaction.md)):
+  the sample data marks `OrderService`'s link to `OrderEvents` as `Publishes`, and six links as `Consumes` (`EventCollector`,
+  `InvoiceWorker`, `OrderReadModel` and `ShipmentApi` from `OrderEvents`; `EventCollector` and `SearchIndexer` from `CatalogEvents`).
+  `blast-check.ts` reads the `interaction` key of the describe files (it reads nothing else, no Haya code, no text).
 
 Every blast prompt tells the agent not to list the root.
 

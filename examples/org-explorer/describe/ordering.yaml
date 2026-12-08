@@ -319,6 +319,7 @@ apps:
         owner: Ordering team
       -
         direction: Downstream
+        interaction: Publishes
         tech: Kafka
         protocol: Kafka
         dataDescription: Publish OrderPlaced
@@ -551,7 +552,8 @@ apps:
   -
     collaborators:
       -
-        direction: Downstream
+        direction: Upstream
+        interaction: Consumes
         tech: Kafka
         protocol: Kafka
         dataDescription: Consume orders
@@ -835,4 +837,4 @@ apps:
         componentSource: Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
-version: '0.10'
+version: '0.11'

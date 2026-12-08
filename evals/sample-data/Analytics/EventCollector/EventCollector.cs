@@ -67,7 +67,7 @@ public class EventCollector(OrderEventsClient orderEvents, CatalogEventsClient c
 }
 
 [Collaborator(
-    Direction = Direction.Downstream,
+    Interaction = Interaction.Consumes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Consume orders",
@@ -100,7 +100,7 @@ public class OrderEventsClient(IConsumer<string, string> consumer)
 }
 
 [Collaborator(
-    Direction = Direction.Downstream,
+    Interaction = Interaction.Consumes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Consume changes",

@@ -7,25 +7,23 @@ import { dirname, join, resolve } from "node:path";
 
 const DESCRIBE = join(resolve(dirname(import.meta.path), ".."), "examples/org-explorer/describe");
 
-// The eval data has no `Interaction` (ADR030), so this check keeps its own text heuristic, the one `Index.isPublish` in Haya.Core
-// used until ADR030 removed it: a collaborator's data description that reads as publishing. `haya app impact --through-events` no
-// longer reads text, so on this data it follows no events until the sample data is annotated with `Interaction`.
-export const isPublish = (text: string) =>
-  /\b(publish(es|ed|ing)?|produc(e|es|ed|ing)|emit(s|ted|ting)?|announc(e|es|ed|ing)|sends? events?|writes? to (the )?topic)\b/i.test(text ?? "");
+// The event reading follows `Interaction` (ADR030), the same rule as `Index.impactWith` in Haya.Core: if A `publishes` to X and B
+// `consumes` from X, B is affected when A is down. It reads the `interaction` key of a describe collaborator, nothing else: no text,
+// and no `kind`, so X may be a queue app, any other app, or a name no app declares (a collaborator-only broker). Both sides must
+// name X the same way (this check compares names exactly; the tool also ignores case and uses the system).
 
 export type Org = {
   owner: Map<string, string>;
-  queues: Set<string>;
   dependents: Map<string, Set<string>>; // callee -> callers
-  producers: Map<string, Set<string>>; // queue -> apps that publish to it
-  consumers: Map<string, Set<string>>; // queue -> apps that consume from it
+  producers: Map<string, Set<string>>; // broker (any node both sides name) -> apps that publish to it
+  consumers: Map<string, Set<string>>; // broker -> apps that consume from it
   system: Map<string, string>; // app -> app.system
   lifecycle: Map<string, string>; // app -> app.lifecycle
   externals: Map<string, Set<string>>; // app -> systems of its non-Internal collaborators
 };
 
 export function loadOrg(): Org {
-  const org: Org = { owner: new Map(), queues: new Set(), dependents: new Map(), producers: new Map(), consumers: new Map(), system: new Map(), lifecycle: new Map(), externals: new Map() };
+  const org: Org = { owner: new Map(), dependents: new Map(), producers: new Map(), consumers: new Map(), system: new Map(), lifecycle: new Map(), externals: new Map() };
   const apps: any[] = [];
   for (const f of readdirSync(DESCRIBE).sort()) {
     const text = readFileSync(join(DESCRIBE, f), "utf8");
@@ -34,7 +32,6 @@ export function loadOrg(): Org {
   }
   for (const a of apps) {
     org.owner.set(a.app.name, a.app.owner);
-    if (a.app.kind === "Queue") org.queues.add(a.app.name);
     if (a.app.system) org.system.set(a.app.name, a.app.system);
     if (a.app.lifecycle) org.lifecycle.set(a.app.name, a.app.lifecycle);
   }
@@ -43,19 +40,23 @@ export function loadOrg(): Org {
     const n = a.app.name;
     for (const c of a.collaborators ?? []) {
       if (c.relationship !== "Internal" && c.system) put(org.externals, n, c.system);
-      if (!c.name || c.kind === "Person") continue;
-      // Upstream: the other app calls this one; Downstream: this one calls the other
-      const [caller, callee] = c.direction === "Upstream" ? [c.name, n] : [n, c.name];
+      // users (people, mobile apps, agents: `user: true`) are listed apart by the tool and never count as affected apps
+      if (!c.name || c.user || c.kind === "Person") continue;
+      // A publisher and a consumer both depend on the broker, so both are stored as "this app -> the broker" whatever the
+      // direction (the flow of the data is another matter). Any other Upstream link is stored reversed: the other app calls this one.
+      const interaction = c.interaction as string | undefined;
+      const [caller, callee] = c.direction === "Upstream" && !interaction ? [c.name, n] : [n, c.name];
       put(org.dependents, callee, caller);
-      const queue = org.queues.has(callee) ? callee : org.queues.has(caller) ? caller : undefined;
-      if (queue) put(isPublish(c.dataDescription) ? org.producers : org.consumers, queue, queue === callee ? caller : callee);
+      if (interaction === "Publishes") put(org.producers, c.name, n);
+      else if (interaction === "Consumes") put(org.consumers, c.name, n);
     }
   }
   return org;
 }
 
 /** Apps affected when `root` goes down: who depends on it directly or transitively; with `throughEvents`, also the
- *  consumers of any queue an affected app (or the root) publishes to, and what depends on them. The root is excluded. */
+ *  consumers of any broker an affected app (or the root) publishes to, and what depends on them. The broker is the way through,
+ *  not an affected app (unless something else makes it one). The root is excluded. */
 export function blast(org: Org, root: string, opts: { throughEvents: boolean }) {
   const seen = new Set<string>([root]);
   const stack = [root];
@@ -74,8 +75,8 @@ export function blast(org: Org, root: string, opts: { throughEvents: boolean }) 
 /** Apps that directly depend on `app` (call it, or publish to / read from it). */
 export const callers = (org: Org, app: string): string[] => [...(org.dependents.get(app) ?? [])].sort();
 
-/** Apps that consume from `queue`. */
-export const consumersOf = (org: Org, queue: string): string[] => [...(org.consumers.get(queue) ?? [])].sort();
+/** Apps that consume from `broker`. */
+export const consumersOf = (org: Org, broker: string): string[] => [...(org.consumers.get(broker) ?? [])].sort();
 
 export const systemOf = (org: Org, app: string): string | undefined => org.system.get(app);
 
@@ -122,7 +123,7 @@ function factRows(system: string): FactRow[] {
 
 if (import.meta.main) {
   const org = loadOrg();
-  for (const q of org.queues) console.log(`${q}: producers [${[...(org.producers.get(q) ?? [])]}] consumers [${[...(org.consumers.get(q) ?? [])]}]`);
+  for (const q of new Set([...org.producers.keys(), ...org.consumers.keys()])) console.log(`${q}: producers [${[...(org.producers.get(q) ?? [])]}] consumers [${[...(org.consumers.get(q) ?? [])]}]`);
   for (const root of [...org.owner.keys()].sort()) {
     const d = blast(org, root, { throughEvents: false }), e = blast(org, root, { throughEvents: true });
     const differs = d.apps.join() !== e.apps.join();

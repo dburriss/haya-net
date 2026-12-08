@@ -134,7 +134,7 @@ public class CarrierGatewayClient(HttpClient http)
 }
 
 [Collaborator(
-    Direction = Direction.Downstream,
+    Interaction = Interaction.Consumes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Consume orders",

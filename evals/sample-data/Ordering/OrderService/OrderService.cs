@@ -129,6 +129,7 @@ public class OrdersDbClient(NpgsqlDataSource dataSource)
 
 [Collaborator(
     Direction = Direction.Downstream,
+    Interaction = Interaction.Publishes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Publish OrderPlaced",

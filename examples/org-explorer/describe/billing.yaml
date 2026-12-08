@@ -635,7 +635,8 @@ apps:
   -
     collaborators:
       -
-        direction: Downstream
+        direction: Upstream
+        interaction: Consumes
         tech: Kafka
         protocol: Kafka
         dataDescription: Consume orders
@@ -786,4 +787,4 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.10'
+version: '0.11'

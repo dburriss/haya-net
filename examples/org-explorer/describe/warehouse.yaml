@@ -149,4 +149,4 @@ apps:
         componentSource: Warehouse/PickingApp/PickingApp.ts
     language: javascript
 detail: apps
-version: '0.10'
+version: '0.11'

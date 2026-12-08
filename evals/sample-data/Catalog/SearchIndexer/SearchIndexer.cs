@@ -43,7 +43,7 @@ public class SearchIndexer(CatalogEventsClient catalogEvents)
 }
 
 [Collaborator(
-    Direction = Direction.Downstream,
+    Interaction = Interaction.Consumes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Consume changes",

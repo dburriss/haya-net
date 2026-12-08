@@ -2,7 +2,8 @@ apps:
   -
     collaborators:
       -
-        direction: Downstream
+        direction: Upstream
+        interaction: Consumes
         tech: Kafka
         protocol: Kafka
         dataDescription: Consume orders
@@ -15,7 +16,8 @@ apps:
         repository: shop/orderevents
         owner: Ordering team
       -
-        direction: Downstream
+        direction: Upstream
+        interaction: Consumes
         tech: Kafka
         protocol: Kafka
         dataDescription: Consume changes
@@ -144,4 +146,4 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.10'
+version: '0.11'

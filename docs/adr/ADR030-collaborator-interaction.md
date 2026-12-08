@@ -63,8 +63,9 @@ JSON and the compact text show it on a collaboration (`publishes "x"`, `consumes
 names a system that is not ours, with no apps, is a system node in `impact`: both are unchanged here.
 
 ### Consequences
-- Code that relied on the data description to mark producers must add `Interaction` (the evals' sample data does not have it yet, so its
-  `--through-events` answers now match the plain reading until it is annotated).
+- Code that relied on the data description to mark producers must add `Interaction`. The evals' sample data has it (one publisher and
+  six consumers of `OrderEvents` and `CatalogEvents`), and `evals/blast-check.ts` and `evals/arch-check.ts` follow the same rule from the
+  describe files, so the event-chain tasks (S23-S26) and the architecture tasks agree with `haya app impact --through-events`.
 - A broker needs no `[App]`: a `Collaborator` on each side is enough, which is also how most teams model it.
 - Both sides must name the same broker (the same `Name` and `System`, ignoring case). A topic modelled as two differently named
   collaborators is two nodes and is not followed.

@@ -50,7 +50,7 @@ public class InvoiceWorker(OrderEventsClient orderEvents, LedgerServiceClient le
 }
 
 [Collaborator(
-    Direction = Direction.Downstream,
+    Interaction = Interaction.Consumes,
     Technology = "Kafka",
     Protocol = "Kafka",
     DataDescription = "Consume orders",

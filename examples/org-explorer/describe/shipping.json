@@ -31,7 +31,8 @@
           "owner": "Shipping team"
         },
         {
-          "direction": "Downstream",
+          "direction": "Upstream",
+          "interaction": "Consumes",
           "tech": "Kafka",
           "protocol": "Kafka",
           "dataDescription": "Consume orders",
@@ -194,5 +195,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.10"
+  "version": "0.11"
 }
