@@ -4,9 +4,8 @@ Always check `haya --help` and `haya <command> --help` for current flags. Full r
 https://github.com/dburriss/haya-net/blob/main/docs/reference/cli.md (query commands: `cli-query.md`).
 
 Input is a `.sln` (or a `haya describe` json/yaml file). TypeScript uses the Bun CLI, which takes a directory with a
-`tsconfig.json` (or a tsconfig, or a describe file) and has only the generate commands and `config`: no explore
-commands, so for "what depends on X" read `haya describe` output (`apps[].collaborators` are the edges) or the
-CRC. Pass arguments separately.
+`tsconfig.json` (or a tsconfig, or a describe file) and has the same commands, flags and cache, except: search is
+lexical only, and there is no `mcp`, `completions` or `--include-references`. Pass arguments separately.
 
 ## Generate (write files)
 
@@ -17,7 +16,7 @@ CRC. Pass arguments separately.
 | `describe -o out.json` | JSON/YAML model | Merge several repos into one system |
 | `backstage` / `datadog` | Catalog entities | Publish to Backstage or Datadog |
 
-## Explore (builds `.haya/cache` from the `.sln` in the cwd)
+## Explore (builds `.haya/cache` from the `.sln` (TS: `tsconfig.json`) in the cwd)
 
 `system | app | owner | type` take `ls`, `show`, and `uses`, `used-by`, `impact` (apps/systems). `find <terms>` searches all.
 
@@ -29,4 +28,4 @@ haya type ls --app PaymentsApi     # type ls needs --app or --system
 haya app impact PaymentsApi --through-events   # what breaks if it is down
 ```
 
-Also: `cache`, `config`, `mcp` (queries for agents over stdio), `completions`; `--include-references` reads referenced packages.
+Also: `cache`, `config`, `mcp` (queries for agents over stdio), `completions`; `--include-references` reads referenced packages (C# only).

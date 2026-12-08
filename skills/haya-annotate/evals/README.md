@@ -17,5 +17,5 @@ For a baseline, build `s1 base` and run the same prompt with no skill. The scena
 attributes stripped (s1 adds a broker, s3 adds a README that names owners); s5 is in `fixtures/s5`. Scores depend
 on the tool, so a change to `describe` or `impact` can move them: rerun after tool changes as well as skill edits.
 
-Grader caveats: it checks structure, not wording, and a few checks are strict (for instance s5 expects the
-Kafka broker as a Queue app, which the task does not demand). Read failures before acting on them.
+Grader caveats: it checks structure, not wording, and a few checks are strict (for instance s3 skips the User check because its README names none, and s5 expects the
+Kafka topic as a collaborator or Queue app, which the task does not demand). Read failures before acting on them.

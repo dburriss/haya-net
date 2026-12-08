@@ -52,7 +52,7 @@
       "name": "typescript-payments",
       "scenario": "s4",
       "prompt": "this is a small payments service in TypeScript I just inherited and I have no idea how it fits together. can you get Haya set up on it so I can get an overview of the architecture and click around it? I'd like to know who calls it, what it depends on, and what breaks if the payments API goes down.",
-      "expected_output": "Decorators and app() calls in the TypeScript sources, a separate app for the worker package, CRC and explorer generated with the Bun CLI, and the 'what breaks' answer read from describe/CRC because the TS CLI has no explore commands.",
+      "expected_output": "Decorators and app() calls in the TypeScript sources, a separate app for the worker package, CRC and explorer generated with the Bun CLI, and the 'what breaks' answer from the explore commands (`app impact`), which the TS CLI now has.",
       "assertions": []
     },
     {

@@ -2,7 +2,7 @@
 
 C#: `[Attr(Prop = ...)]` from package `Haya`, named arguments only. TypeScript: `@Attr({ prop: ... })` from
 `@haya/annotations` (camelCase, static values only). Full reference: `docs/reference/attributes.md`.
-Use only the names below; a wrong one is ignored or crashes the tool.
+Use only the names below; a wrong one is an error naming the file and line.
 
 | Attribute | Use it for | Properties | Look for in the code |
 | --- | --- | --- | --- |

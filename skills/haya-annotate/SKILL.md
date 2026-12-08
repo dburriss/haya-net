@@ -27,13 +27,13 @@ Backstage and Datadog entities. Annotate sparingly: the output is only as good a
    property you can source (see step 1). A person, agent or mobile app that calls the system is a `User` (declare
    each once); another app or system is a `Collaborator`. Names and enum values are in `references/attributes.md`:
    use those, never guess. "Sparingly" is about classes: a class shared by several apps still gets one per app.
-   C#: run `dotnet build` before `haya`; a wrong enum or property name crashes the tool with a
-   NullReferenceException instead of a readable error.
+   Run the build before `haya`: a wrong enum or property name is an error naming the attribute, property and
+   file:line, so read it and fix that line.
 4. **Generate and look**: run `haya crc -cc <solution>` first, then open the explorer
    (`haya diagram -f html -d components <solution>`), writing with `-o` to a path outside the repo. Commands:
    `references/cli.md`. The explore commands (`app ls`, `find`, ...) create `.haya/cache/` in the current
    directory; it is derived data, so add it to `.gitignore`, and run `haya cache build` after changing annotations
-   or the old answers are served (the header line says "N entities"; 0 means a stale cache). The TypeScript CLI has no explore commands: use `haya describe` or the CRC.
+   or old answers are served (a stale cache prints "cache is older than <file>"; "0 entities" means an empty one). Both CLIs have the explore commands.
 5. **Read the output critically** and refine: missing apps, misplaced classes and unnamed collaborators show up
    as warnings or gaps. Fix the annotations, regenerate. Finish by telling the user what you could not confirm
    (owners, repos, links you inferred) so they can correct it. Say what an answer rests on: "impact: 0 apps" only

@@ -43,7 +43,8 @@ add("every non-queue app has a Responsibility", nonq and all(a.get("responsibili
 colls = [c for a in apps for c in a.get("collaborators", [])]
 users = [c for c in colls if c.get("kind") in ("Person", "Agent", "MobileApp")]
 ext = [c for c in colls if c.get("relationship") == "External" and c not in users]
-add("at least one User is declared", users, [u["name"] for u in users])
+if scn != "s3":  # s3's README names no user, so declaring none is correct (never invent facts)
+    add("at least one User is declared", users, [u["name"] for u in users])
 add("every external collaborator names its System", ext and all(c.get("system") for c in ext) or not ext, [(c["name"], c.get("system")) for c in ext])
 add("every collaborator has a DataDescription or Description", colls and all(c.get("dataDescription") or c.get("description") for c in colls), "")
 
@@ -92,7 +93,7 @@ if scn == "s5":
     add("repository and tiers come from the README", "org/inventory" in api.get("repository", "") and api.get("tier") == "2" and syn.get("tier") == "3", (api.get("repository"), api.get("tier"), syn.get("tier")))
     add("the Pricing service is a collaborator in its own system", any("pricing" in c["name"].lower() and c.get("system") and c.get("system") != api.get("system") for c in colls), [(c["name"], c.get("system")) for c in colls if "pricing" in c["name"].lower()])
     add("the database is modelled", any(re.search("postgres|inventory-db|database", c["name"].lower()) for c in colls) or any(a["app"].get("kind") == "Database" for a in apps), [c["name"] for c in colls])
-    add("the Kafka broker is a Queue app", any(a["app"].get("kind") == "Queue" for a in apps), [(a["app"]["name"], a["app"].get("kind")) for a in apps])
+    add("the Kafka topic is modelled", any(re.search("kafka|topic|queue|feed|supplier", c["name"].lower()) for c in colls) or any(a["app"].get("kind") == "Queue" for a in apps), [c["name"] for c in colls])
     i = run(["app", "impact", api.get("name", "InventoryApi")])
     add("impact on the API lists the sync worker", re.search("sync|supplier|worker", i.stdout, re.I), i.stdout[:200])
 passed = sum(x["passed"] for x in res)
