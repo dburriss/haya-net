@@ -18,8 +18,7 @@ module Catalog =
     /// Apps as the catalog formats see them: collaborators' systems defaulted, so that every format agrees on which system a
     /// collaborator is in, and users (people, agents, mobile apps) left out, because neither Backstage nor Datadog has an entity for one.
     let withDefaultSystems (apps: Analysis.App list) =
-        apps
-        |> List.map Analysis.App.withDefaultSystems
+        Analysis.App.resolveSystems apps
         |> List.map (fun a ->
             { a with Collaborators = a.Collaborators |> List.filter (fun c -> not c.User) })
 

@@ -19,7 +19,7 @@ instance discovers catalog files, or reference it from a `Location` entity.
   call it (`Upstream` collaborators).
 - A collaborator that is not an application in the same run becomes a stub `Component` so references resolve. When you
   [pass several systems](document-multiple-systems.md) the real component is used instead of a stub.
-- A collaborator without a `System` takes the owning application's system, or `External` for an `External` relationship.
+- A collaborator without a `System` takes the system of the application of that name (the owning application's system first, else the only one elsewhere), otherwise the owning application's system, or `External` for an `External` relationship.
 
 ## Fill the gaps
 

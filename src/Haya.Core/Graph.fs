@@ -118,7 +118,7 @@ module Graph =
     /// The classes of the apps (`Node.Components`, `Edge.FromComponents`/`ToComponents`) are only filled from `Detail.Components`,
     /// and their constructors, members and dependencies only at `Detail.Members`.
     let ofApps (detail: Detail) (apps: App list) : Graph =
-        let apps = apps |> List.map App.withDefaultSystems
+        let apps = App.resolveSystems apps
         // apps without a meta (or app name) have no identity, so they cannot be a node
         let ownApps =
             apps

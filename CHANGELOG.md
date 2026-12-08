@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker (it showed nothing), and `app used-by Broker` lists the publisher and the consumers.
 
 ### Fixed
+- A collaborator with no `System` that names an app declared in another system is now that app, not a second node of the same name in the
+  owner's system. Its system is the app of that name in the owner's own system when there is one, else the only one elsewhere, else the owner's
+  system as before (an app in another repository). Rendering decides this once the apps are merged, so describe files are unchanged.
 - `Owner`, `Repository` and `Kind` on a collaborator now reach the graph. Collaborators that name the same app or
   system are merged, the first value of each field winning, so a later declaration's owner is no longer dropped; a collaborator in
   another system gives that system its owner (impact no longer lists it under `(unknown)`); and a collaborator's `Kind` is the kind

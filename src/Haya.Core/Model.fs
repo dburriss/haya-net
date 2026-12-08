@@ -204,15 +204,32 @@ module App =
     /// The app's details, or an empty one when it has none.
     let info (app: App) = app.Info |> Option.defaultValue emptyInfo
 
-    /// A collaborator without a system belongs to the owning app's system, or to "External" when it is external.
-    /// A user never belongs to a system. Renderers apply this so that they agree on which system a collaborator is in.
-    let withDefaultSystems (app: App) =
-        let owner = app.Info |> Option.map (_.System) |> Option.defaultValue ""
-        let fill (c: CollaboratorDescriptor) =
+    /// Where a collaborator that names no system belongs, worked out over all the analysed apps (it needs them, since the
+    /// app it names may be in another system than the one that names it). A user never belongs to a system, and an
+    /// `External` collaborator goes to "External". Otherwise it is the app of that name (case-insensitive):
+    /// - in the owning app's own system, when there is one;
+    /// - else the system of the one app of that name elsewhere, so it is that app and not a second one in the owner's system;
+    /// - else the owning app's system: an app that is not part of this analysis (another repository) is expected, and is a
+    ///   node of the owner's system until its own declaration is merged in (a describe file holds the collaborator as
+    ///   written, so this is decided when the apps are put together).
+    /// Renderers apply this so that they agree on which system a collaborator is in.
+    let resolveSystems (apps: App list) : App list =
+        let declared =
+            apps |> List.choose (fun a -> a.Info |> Option.filter (fun m -> m.Name <> "") |> Option.map (fun m -> m.Name.ToLowerInvariant(), m.System))
+        let systemOf (owner: string) (c: CollaboratorDescriptor) =
+            let name = c.Name.ToLowerInvariant()
+            let systems = declared |> List.filter (fun (n, _) -> n = name) |> List.map snd |> List.distinct
+            match systems with
+            | [ only ] when only <> owner -> only
+            | _ -> owner
+        let fill (owner: string) (c: CollaboratorDescriptor) =
             if c.System <> "" || c.User then c
             elif c.Relationship = Relationship.External then { c with System = "External" }
-            else { c with System = owner }
-        { app with Collaborators = app.Collaborators |> List.map fill }
+            else { c with System = systemOf owner c }
+        apps
+        |> List.map (fun app ->
+            let owner = app.Info |> Option.map (_.System) |> Option.defaultValue ""
+            { app with Collaborators = app.Collaborators |> List.map (fill owner) })
 
 
 /// The users of the apps (ADR027): collaborators declared with `User`. Users of the same name, whatever the case and

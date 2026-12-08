@@ -27,9 +27,10 @@ C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name
   every annotated class in that project, `User`s included, names its app with `App = "Name"`, or it is left out
   with a warning.
 - A class used by two apps carries one `Responsibility` per app, each with its own `App =`.
-- `System` groups apps; keep names stable, they link apps together. Unset on a collaborator, it falls back to this
-  app's own system, so a separate service then looks like part of it. A collaborator that names another app (or a
-  broker) repeats that app's `System`; one that is clearly another service or vendor gets its own name as `System`
+- `System` groups apps; keep names stable, they link apps together. Unset on a collaborator, it is the system of the app
+  of that name when the analysis holds one, else this app's own system (an app in another repository is expected, so a
+  separate service then looks like part of it, and a misspelt name makes a new node and no warning). A collaborator that names
+  another app (or a broker) repeats that app's `System`; one that is clearly another service or vendor gets its own name as `System`
   (a modelling choice, not an invented fact). It then shows as a system, so ask `system impact Visa`, not `app impact Visa`.
 - `Direction`: `Upstream` calls this app, `Downstream` is called by it. Impact follows "needs" edges, so a
   `Downstream` collaborator is a dependency: if it goes down, this app is affected.

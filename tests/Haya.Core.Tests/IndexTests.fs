@@ -656,3 +656,32 @@ let ``The owner of a collaborator's system reaches the impact report instead of 
     Assert.Equal<(string * string list) list>([ "Web Team", [ "Web" ] ], i.Teams)
     // and the system itself, which shows up as a root, carries the owner
     Assert.Equal("Shipping Team", i.Root.Owner)
+
+// ---------------------------------------------------------------- a collaborator that names no system
+
+[<Fact>]
+let ``A collaborator with no system is the app of that name, else a node of the owner's system`` () =
+    let app name system collaborators =
+        App.ofDescriptors [ yield AppDecl { meta with Name = name; System = system }; for c in collaborators -> Collaborator c ]
+    let names (graph: Graph.Graph) = graph.Nodes |> List.filter (fun n -> n.Kind = Graph.NodeKind.App) |> List.map (fun n -> n.Name, n.Parent) |> List.sort
+    let calls name = { collaborator name "" Direction.Downstream "Svc" with Relationship = Relationship.Internal }
+    // one app of that name in another system: the collaborator is that app, not a second one in the owner's system
+    let elsewhere = Graph.ofApps Detail.Apps [ app "Web" "Shop" [ calls "shipping" ]; app "Shipping" "Logistics" [] ]
+    Assert.Equal<(string * string option) list>([ "Shipping", Some "logistics"; "Web", Some "shop" ], names elsewhere)
+    Assert.Equal(1, elsewhere.Edges.Length)
+    Assert.Equal("logistics_shipping", elsewhere.Edges.Head.To)
+    // an app of that name in the owner's own system wins over one elsewhere
+    let both = Graph.ofApps Detail.Apps [ app "Web" "Shop" [ calls "Shipping" ]; app "Shipping" "Shop" []; app "Shipping" "Logistics" [] ]
+    Assert.Equal("shop_shipping", both.Edges.Head.To)
+    // no such app in the analysis (it is in another repository): a node of the owner's system, as it was
+    let absent = Graph.ofApps Detail.Apps [ app "Web" "Shop" [ calls "Shipping" ] ]
+    Assert.Equal<(string * string option) list>([ "Shipping", Some "shop"; "Web", Some "shop" ], names absent)
+    // several apps of that name, none in the owner's system: ambiguous, so the owner's system as before
+    let several = Graph.ofApps Detail.Apps [ app "Web" "Shop" [ calls "Shipping" ]; app "Shipping" "A" []; app "Shipping" "B" [] ]
+    Assert.Equal("shop_shipping", several.Edges.Head.To)
+    // an external collaborator is still in "External", and a collaborator that sets a system keeps it
+    let external = { calls "Shipping" with Relationship = Relationship.External }
+    let set = { calls "Shipping" with System = "Mine" }
+    let kept = Graph.ofApps Detail.Apps [ app "Web" "Shop" [ external; set ]; app "Shipping" "Logistics" [] ]
+    Assert.Contains(kept.Nodes, fun n -> n.Id = "external")
+    Assert.Contains(kept.Nodes, fun n -> n.Id = "mine")

@@ -31,7 +31,7 @@ module Diagram =
     /// C4 system context for all the apps. Apps are grouped by system; collaborators in another system
     /// become relationships (to a known system, or to an external/internal system declared from the collaborator).
     let sprintMermaidC4L1 (apps: App list) =
-        let apps = apps |> List.map App.withDefaultSystems
+        let apps = App.resolveSystems apps
         let metas = apps |> List.map App.info
         let ownSystems = metas |> List.map (_.System) |> List.distinct
         let isOther (x: CollaboratorDescriptor) = not x.User && x.System <> "" && not (List.contains x.System ownSystems)
@@ -112,7 +112,7 @@ module Diagram =
     /// app, to a container declared from the collaborator when it is in one of our systems, or to the system
     /// when it is in another one.
     let sprintMermaidC4L2 (apps: App list) =
-        let apps = apps |> List.map App.withDefaultSystems
+        let apps = App.resolveSystems apps
         // apps without a meta (or app name) have no identity, so they cannot be a container
         let ownApps = apps |> List.choose (fun a -> a.Info |> Option.filter (fun m -> m.Name <> "") |> Option.map (fun m -> m, a))
         let ownSystems = ownApps |> List.map (fun (m, _) -> m.System) |> List.distinct

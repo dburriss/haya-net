@@ -177,7 +177,7 @@ Another application or system this application interacts with.
 | Property | Required (TS) | Default | Description |
 | --- | --- | --- | --- |
 | `Name` | yes | | Name of the collaborator application. |
-| `System` | | the owning app's system (`External` for external relationships) | System the collaborator belongs to. |
+| `System` | | see below | System the collaborator belongs to. Unset, it is the system of the app of that name when one exists in the analysis (the owning app's own system first, else the only one elsewhere), otherwise the owning app's system: an app in another repository is a node of your system until its own declaration is merged in. `External` relationships go to `External`. |
 | `Description` | | | What the collaborator does. |
 | `Direction` | | `Downstream` | See below. |
 | `Interaction` | | unspecified | `Publishes` or `Consumes` when the link carries events, see [`Interaction`](#interaction). Not for a `User`. |
