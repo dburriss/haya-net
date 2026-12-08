@@ -47,6 +47,8 @@ The CRC document (Component, Responsibilities, Collaborators) is the quickest ov
 every annotated class with what it is for and who it talks to. Read it as a list of leads, not a conclusion. Pick
 a responsibility or collaborator, then dig: `haya find <term>`, `haya type show <name>`, `haya app uses <app>`,
 and read the code it points to. When a lead is missing, that is a hint to add an annotation.
+For "what does nothing depend on" or "what depends on nothing", `haya app ls --unused` and `--no-uses` answer in one call
+(each app row also shows `uses`, `used-by` and `users` counts; see `references/cli.md`).
 
 ## C4 and the explorer
 

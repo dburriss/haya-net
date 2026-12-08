@@ -20,6 +20,12 @@ lexical only, and there is no `mcp`, `completions` or `--include-references`. Pa
 
 `system | app | owner | type` take `ls`, `show`, and `uses`, `used-by`, `impact` (apps/systems). `find <terms>` searches all.
 
+App rows of `ls` and `find` end with `uses N used-by N users N`: direct links, distinct things at the other end, one hop.
+`uses` counts apps and external services named only as a system, so `uses 1` does not mean it depends on another app;
+`haya app uses <name>` shows what. `used-by` excludes users (people, mobile apps, agents), who are counted in `users`.
+`haya app ls --unused` lists apps nothing depends on, `--no-uses` the apps that depend on nothing. Use these before
+running `used-by` once per app.
+
 ```sh
 haya app ls --ids                  # ids are app:<system>_<app>, e.g. app:payments_payments_api (types: t:Ns.Class)
 haya app show PaymentsApi          # a name works; the noun fixes the kind
