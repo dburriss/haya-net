@@ -147,4 +147,11 @@ let ``MCP find unused false gives the unfiltered list`` (value: string) =
 let ``MCP find unused refuses other values`` (value: string) =
     let r = McpTools.run index.Value "find" ("{\"entity\":\"app\",\"unused\":" + value + "}")
     Assert.True(r.IsError)
-    Assert.Contains("Argument 'unused' must be true or false", r.Text)
+    Assert.Contains("Argument 'unused' must be true or false (got ", r.Text)
+    Assert.Contains("(got ", r.Text)
+
+[<Fact>]
+let ``MCP find error shows the value it received`` () =
+    let r = McpTools.run index.Value "find" "{\"unused\":\"\\\"true\\\"\"}"
+    Assert.True(r.IsError)
+    Assert.Equal("Argument 'unused' must be true or false (got \"\\\"true\\\"\").", r.Text)

@@ -115,7 +115,21 @@ module McpTools =
 
     let private tryArg (name: string) (args: Args) = args |> List.tryFind (fun (k, _) -> k = name) |> Option.map snd
 
-    let private wrongType (name: string) (expected: string) = Error $"Argument '{name}' must be {expected}."
+    /// The received value as JSON text (long strings cut), so the error shows what the client sent.
+    let private describeValue (v: JsonValue) =
+        match v with
+        | JsonValue.String s ->
+            let t = if s.Length > 40 then s.Substring(0, 40) + "..." else s
+            "\"" + t.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
+        | JsonValue.Boolean b -> if b then "true" else "false"
+        | JsonValue.Integer i -> string i
+        | JsonValue.Float f -> string f
+        | JsonValue.Array _ -> "a list"
+        | JsonValue.Record _ -> "an object"
+        | _ -> "null"
+
+    let private wrongType (name: string) (expected: string) (got: JsonValue) =
+        Error $"Argument '{name}' must be {expected} (got {describeValue got})."
 
     /// A string (a number is taken as its text, so `tier: 1` works); blank is absent.
     let private optString (name: string) (args: Args) : Result<string option, string> =
@@ -123,7 +137,7 @@ module McpTools =
         | None -> Ok None
         | Some (JsonValue.String s) -> Ok (if s.Trim() = "" then None else Some (s.Trim()))
         | Some (JsonValue.Integer i) -> Ok (Some (string i))
-        | Some _ -> wrongType name "a string"
+        | Some v -> wrongType name "a string" v
 
     let private reqString (name: string) (args: Args) : Result<string, string> =
         match optString name args with
@@ -146,9 +160,9 @@ module McpTools =
                     | JsonValue.String s -> Some (s.Trim())
                     | JsonValue.Integer i -> Some (string i)
                     | _ -> None)
-            if texts |> List.exists Option.isNone then wrongType name "a string or a list of strings"
+            if texts |> List.exists Option.isNone then wrongType name "a string or a list of strings" (JsonValue.Array items)
             else Ok (texts |> List.choose id |> List.filter (fun s -> s <> ""))
-        | Some _ -> wrongType name "a string"
+        | Some v -> wrongType name "a string" v
 
     let private optBool (name: string) (args: Args) : Result<bool option, string> =
         match tryArg name args with
@@ -156,7 +170,7 @@ module McpTools =
         | Some (JsonValue.Boolean b) -> Ok (Some b)
         | Some (JsonValue.String s) when s.Trim().ToLowerInvariant() = "true" -> Ok (Some true)
         | Some (JsonValue.String s) when s.Trim().ToLowerInvariant() = "false" -> Ok (Some false)
-        | Some _ -> wrongType name "true or false"
+        | Some v -> wrongType name "true or false" v
 
     let private optInt (name: string) (args: Args) : Result<int option, string> =
         match tryArg name args with
@@ -164,7 +178,7 @@ module McpTools =
         | Some (JsonValue.Integer i) -> Ok (Some (int i))
         | Some (JsonValue.Float f) when f = System.Math.Floor f -> Ok (Some (int f))
         | Some (JsonValue.String s) when s <> "" && s |> Seq.forall System.Char.IsDigit -> Ok (Some (int s))
-        | Some _ -> wrongType name "a whole number"
+        | Some v -> wrongType name "a whole number" v
 
     /// `entity`, which must be one of `valid`.
     let private optEntity (valid: Resolve.Noun list) (args: Args) : Result<Resolve.Noun option, string> =

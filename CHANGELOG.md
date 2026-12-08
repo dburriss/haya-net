@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker (it showed nothing), and `app used-by Broker` lists the publisher and the consumers.
 
 ### Fixed
+- MCP argument type errors now show the value received, for example `Argument 'unused' must be true or false (got "yes").`, so a client can see what it sent wrong.
 - MCP tools accept the strings `"true"` and `"false"` (any case, surrounding spaces ignored) for boolean arguments (`unused`, `noUses`, `full`,
   `expand`, `throughEvents`), as models often send them; before, `find` refused `unused: "true"`. Other values are still refused and the schemas still say boolean.
 - A collaborator with no `System` that names an app declared in another system is now that app, not a second node of the same name in the

@@ -188,7 +188,7 @@ An error is an answer, not a protocol failure. The result has `isError: true` an
 - **Ambiguous name.** `Ambiguous: 'Payment' matches 2. Repeat with name and entity set to one of:` followed by the candidates,
   each as `<kind>: <qualified name>` (up to 12, then a count). Repeat the call with one of those.
 - **Invalid arguments.** `Unknown argument 'bogus' for show. Valid: name, entity, full.`, `Invalid entity 'thing'. Valid: system, app, owner, type.`,
-  `Invalid direction ...`, `Invalid depth ...`, `Unknown edge kind ...`, `Argument 'name' is required.`, `Argument 'full' must be true or false.`
+  `Invalid direction ...`, `Invalid depth ...`, `Unknown edge kind ...`, `Argument 'name' is required.`, `Argument 'full' must be true or false (got "yes").` (a wrong type names the value received)
   Arguments outside the schema are refused, not ignored. Boolean arguments also accept the strings `"true"` and `"false"` (any case); any other value is refused.
 - **Unknown tool.** `Unknown tool 'x'. Tools: find, show, relations, impact.`
 - **Cache problems.** No cache and nothing to build one from, several solutions with no way to choose, an unreadable cache, or a
