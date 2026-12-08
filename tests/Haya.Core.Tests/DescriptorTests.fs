@@ -132,7 +132,7 @@ let private app name system (collaborators: (string * string * Relationship) lis
       Collaborators =
         collaborators
         |> List.map (fun (cName, cSystem, rel) ->
-            { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = ""
+            { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = ""
               Name = cName; System = cSystem; Relationship = rel; ComponentName = ""; ComponentSource = ""
               Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }) }
 
@@ -399,7 +399,7 @@ let ``Describe round-trips tech and kind, leaves them out when unset, and reads 
     Assert.Contains("\"tech\": \"Bun\"", text)
     Assert.Contains("\"kind\": \"WebApp\"", text)
     Assert.Equal(1, text.Split("\"kind\"").Length - 1)
-    Assert.Contains("\"version\": \"0.10\"", text)
+    Assert.Contains("\"version\": \"0.11\"", text)
     match Haya.Core.Decode.apps "x.json" text with
     | Ok decoded -> Assert.True(([ set; unset ] = decoded))
     | Error e -> failwith e
@@ -772,7 +772,7 @@ let private appWithPeople name system (people: (string * Relationship * Directio
         Collaborators =
             people
             |> List.map (fun (pName, rel, dir) ->
-                { Direction = dir; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{pName} description"
+                { Direction = dir; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{pName} description"
                   Name = pName; System = ""; Relationship = rel; ComponentName = ""; ComponentSource = ""
                   Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = ""; Tags = [] }) }
 

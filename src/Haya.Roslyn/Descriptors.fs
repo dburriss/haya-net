@@ -92,7 +92,7 @@ module Descriptors =
     /// as a whole, so it names no class (and the class is not a component for it). A plain `[Collaborator]` of kind
     /// `Person` is a user too, and says what it likes: it is as a collaborator was before `User` existed.
     /// Each collaborator attribute on the symbol as a descriptor, with whether it was written with `User` (or one derived from it).
-    let private readCollaborators (rootPath: string) (symbol: ISymbol) : (bool * CollaboratorDescriptor) list =
+    let private readCollaborators (rootPath: string) (symbol: ISymbol) : (bool * Direction option * CollaboratorDescriptor) list =
         let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<CollaboratorAttribute>.FullName]
         let carriesApp =
             not (symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName] |> List.isEmpty)
@@ -102,9 +102,11 @@ module Descriptors =
                 let map =
                     if isUser then namedArguments typeof<UserDefaultsAttribute>.FullName attr
                     else namedArguments typeof<CollaboratorDefaultsAttribute>.FullName attr
-                let direction =
-                    map |> Map.tryFind "Direction" |> Option.map parseEnum<Direction>
-                    |> Option.defaultValue (if isUser then Direction.Upstream else Direction.Downstream)
+                // the direction as written on the attribute (or baked into a custom one); None when it says nothing
+                let written = map |> Map.tryFind "Direction" |> Option.map parseEnum<Direction>
+                let interaction = map |> Map.tryFind "Interaction" |> Option.map parseEnum<Interaction> |> Option.defaultValue Interaction.Unspecified
+                // an interaction implies the direction (ADR030); a contradicting one is reported by `interactionProblems`
+                let direction = Interaction.direction interaction written (if isUser then Direction.Upstream else Direction.Downstream)
                 let tech = map |> Map.tryFind "Technology" |> Option.defaultValue "" 
                 let protocol = map |> Map.tryFind "Protocol" |> Option.defaultValue "" 
                 let dataDescription = map |> Map.tryFind "DataDescription" |> Option.defaultValue ""
@@ -129,8 +131,9 @@ module Descriptors =
                         |> Roslyn.filterAttributes [typeof<AppAttribute>.FullName]
                         |> List.map (fun a -> namedArguments typeof<AppDefaultsAttribute>.FullName a |> Map.tryFind "Name" |> Option.defaultValue "")
                         |> function [ one ] -> one | _ -> ""
-                isUser, {
+                isUser, written, {
                     Direction = direction
+                    Interaction = interaction
                     Tech = tech
                     Protocol = protocol 
                     DataDescription = dataDescription
@@ -153,7 +156,7 @@ module Descriptors =
     let (|IsCollaborator|_|) (rootPath: string) (symbol: ISymbol) =
         match readCollaborators rootPath symbol with
         | [] -> None
-        | xs -> xs |> List.map (snd >> Collaborator) |> Some
+        | xs -> xs |> List.map (fun (_, _, c) -> Collaborator c) |> Some
 
     /// What is wrong with the declarations made with `User` on the symbol (ADR027). A plain `Collaborator` of kind `Person`
     /// is not checked: it may say what a collaborator may.
@@ -161,9 +164,29 @@ module Descriptors =
         // `readCollaborators` keeps the order of the attributes, so they pair up with the descriptors
         let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<CollaboratorAttribute>.FullName]
         List.zip attrs (readCollaborators rootPath symbol)
-        |> List.filter (fun (_, (isUser, _)) -> isUser)
-        |> List.collect (fun (attr, (_, c)) ->
+        |> List.filter (fun (_, (isUser, _, _)) -> isUser)
+        |> List.collect (fun (attr, (_, _, c)) ->
             UserDeclaration.problems c |> List.map (fun d -> { d with Location = attributeLocation rootPath attr }))
+
+    /// What is wrong with the `Interaction` of the collaborators (not the users: `userProblems` has those) on the symbol
+    /// (ADR030): a `Direction` written that contradicts it. Located at the `Direction` argument when it is written there.
+    let interactionProblems (rootPath: string) (symbol: ISymbol) : Diagnostic list =
+        let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<CollaboratorAttribute>.FullName]
+        List.zip attrs (readCollaborators rootPath symbol)
+        |> List.filter (fun (_, (isUser, _, _)) -> not isUser)
+        |> List.collect (fun (attr, (_, written, c)) ->
+            let at =
+                match attr.ApplicationSyntaxReference with
+                | null -> attributeLocation rootPath attr
+                | r ->
+                    match r.GetSyntax() with
+                    | :? Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax as a when not (isNull a.ArgumentList) ->
+                        a.ArgumentList.Arguments
+                        |> Seq.tryFind (fun x -> not (isNull x.NameEquals) && x.NameEquals.Name.Identifier.Text = "Direction")
+                        |> Option.map (fun x -> locationOf rootPath (x.GetLocation()))
+                        |> Option.defaultWith (fun () -> attributeLocation rootPath attr)
+                    | _ -> attributeLocation rootPath attr
+            Interaction.problems c written |> List.map (fun d -> { d with Location = at }))
 
     /// What is wrong with how a Haya attribute on the symbol is written: a property it does not have (`Important(Reason = ...)`)
     /// or a value that does not exist (`AppKind.Web`). Roslyn does not fail on these and Haya does not read compiler
@@ -360,7 +383,7 @@ module Descriptors =
             let userDiagnostics =
                 (Seq.concat classes |> Seq.toList) @ (Seq.concat meta |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
-                |> List.collect (fun s -> attributeProblems rootPath s @ userProblems rootPath s)
+                |> List.collect (fun s -> attributeProblems rootPath s @ userProblems rootPath s @ interactionProblems rootPath s)
             let projects =
                 found
                 |> List.map fst

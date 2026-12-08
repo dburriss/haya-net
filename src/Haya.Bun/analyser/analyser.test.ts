@@ -861,3 +861,85 @@ describe("the monorepo example: one package, several apps (ADR027)", () => {
     expect(users("OrderWorker")).toEqual([]);
   });
 });
+
+// ADR030: `interaction` on a collaborator
+describe("interaction", () => {
+  const withInteraction = `import { App, Collaborator, Direction, Interaction, User, defineCollaborator } from "@haya/annotations";\n`;
+
+  test("Publishes implies Downstream and Consumes Upstream; unset is Unspecified", () => {
+    const root = project({
+      "src/a.ts":
+        withInteraction +
+        `@Collaborator({ name: "Bus", interaction: Interaction.Publishes })
+export class A {}
+@Collaborator({ name: "Bus", interaction: Interaction.Consumes })
+export class B {}
+@Collaborator({ name: "Bus", interaction: Interaction.Consumes, direction: Direction.Upstream })
+export class C {}
+@Collaborator({ name: "Bus" })
+export class D {}`,
+    });
+    const cs = analyse(root, root).filter((d): d is CollaboratorInfo => d.kind === "collaborator");
+    expect(cs.map((c) => [c.componentName, c.interaction, c.direction])).toEqual([
+      ["A", "Publishes", "Downstream"],
+      ["B", "Consumes", "Upstream"],
+      ["C", "Consumes", "Upstream"],
+      ["D", "Unspecified", "Downstream"],
+    ]);
+  });
+
+  test("a direction that contradicts the interaction is an error at the decorator", () => {
+    const root = project({
+      "src/a.ts":
+        withInteraction +
+        `@Collaborator({ name: "Bus", interaction: Interaction.Publishes, direction: Direction.Upstream })
+export class A {}
+@Collaborator({ name: "Bus", interaction: Interaction.Consumes, direction: Direction.Downstream })
+export class B {}`,
+    });
+    const problems = problemsOf(root);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^src\/a\.ts:2:\d+ The collaborator 'Bus' on A publishes, which is always downstream, but its Direction is upstream/);
+    expect(problems[1]).toMatch(/^src\/a\.ts:4:\d+ The collaborator 'Bus' on B consumes, which is always upstream, but its Direction is downstream/);
+  });
+
+  test("a @User may not publish or consume", () => {
+    const root = project({ "src/a.ts": `import { Interaction, User } from "@haya/annotations";\n@User("Pager", { interaction: Interaction.Consumes })\nexport class A {}` });
+    expect(problemsOf(root)[0]).toMatch(/The user 'Pager' on A consumes; a user only calls the app, remove interaction/);
+  });
+
+  test("a custom collaborator can bake the interaction in", () => {
+    const root = project({
+      "src/a.ts":
+        withInteraction +
+        `export const ConsumesOrders = defineCollaborator({ name: "Order Events", interaction: Interaction.Consumes });
+@ConsumesOrders({ dataDescription: "OrderPlaced" })
+export class Handler {}`,
+    });
+    const c = analyse(root, root)[0] as CollaboratorInfo;
+    expect([c.interaction, c.direction]).toEqual(["Consumes", "Upstream"]);
+  });
+
+  test("the interaction reaches the model: a broker that is only a collaborator links a publisher and a consumer", () => {
+    const root = project({
+      "src/a.ts":
+        withInteraction +
+        `@App({ name: "Pub", system: "Shop" })
+export class PubApp {}
+@Collaborator({ name: "Order Events", system: "Shop", interaction: Interaction.Publishes })
+export class Announcer {}`,
+      "src/sub/package.json": '{"name":"sub","type":"module"}',
+      "src/sub/b.ts":
+        withInteraction +
+        `@App({ name: "Sub", system: "Shop" })
+export class SubApp {}
+@Collaborator({ name: "Order Events", system: "Shop", interaction: Interaction.Consumes })
+export class Handler {}`,
+    });
+    const { apps, diagnostics } = toFableApps(analyseAll(root, root, false));
+    expect(diagnostics.filter((d) => d.isError)).toEqual([]);
+    const byName = (n: string) => apps.find((a) => unwrapOption(a.Info!).Name === n)!;
+    expect(Array.from(byName("Pub").Collaborators).map((c) => [c.Interaction, c.Direction])).toEqual([[1, 2]]);
+    expect(Array.from(byName("Sub").Collaborators).map((c) => [c.Interaction, c.Direction])).toEqual([[2, 1]]);
+  });
+});

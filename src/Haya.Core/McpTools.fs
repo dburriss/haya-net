@@ -73,10 +73,11 @@ module McpTools =
           Description =
             "What is affected when an app or system goes down: dependent apps by hop and the owning teams. "
             + "Lists the requested reading and states the counts of the other, so one call settles it. "
-            + "throughEvents also follows queue consumers."
+            + "throughEvents also follows events: an app that consumes from a node the down app publishes to is affected too "
+            + "(links marked Interaction Publishes and Consumes; a note says when queue links are not marked)."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp "\"app\",\"system\""
-            + ",\"throughEvents\":{\"type\":\"boolean\",\"description\":\"Follow events to their consumers (default false)\"}},"
+            + ",\"throughEvents\":{\"type\":\"boolean\",\"description\":\"Follow events from publishers to the consumers of the same queue, broker or app (default false)\"}},"
             + "\"required\":[\"name\"],\"additionalProperties\":false}" }
 
     /// The tools, for `tools/list`.

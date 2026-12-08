@@ -26,9 +26,10 @@ import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Co
 import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import { TypeGraph } from "../fable_output/Haya.Core/Index.ts";
 import { empty, ofArray, type FSharpList } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
-import type { Analysis, AppKind, ComponentInfo, Direction, DescriptorInfo, MemberKind, ParameterInfo, Relationship } from "./analyser.ts";
+import type { Analysis, AppKind, ComponentInfo, Direction, DescriptorInfo, Interaction, MemberKind, ParameterInfo, Relationship } from "./analyser.ts";
 
 const DIRECTION: Record<Direction, number> = { Upstream: 1, Downstream: 2 };
+const INTERACTION: Record<Interaction, number> = { Unspecified: 0, Publishes: 1, Consumes: 2 };
 const RELATIONSHIP: Record<Relationship, number> = {
   Owned: 1,
   Shared: 2,
@@ -62,6 +63,7 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
       return Descriptor_Collaborator(
         new CollaboratorDescriptor(
           DIRECTION[d.direction],
+          INTERACTION[d.interaction],
           d.tech,
           d.protocol,
           d.dataDescription,

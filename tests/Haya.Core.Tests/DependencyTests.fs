@@ -255,7 +255,7 @@ let private app =
 let ``Describe 0.6 round-trips dependencies`` (file: string) =
     let format = if file.EndsWith ".yaml" then DataFormat.Yaml else DataFormat.Json
     let text = Describe.serialize { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Members; CurrentDirectory = "" } [ app ]
-    Assert.Contains("0.10", text)
+    Assert.Contains("0.11", text)
     Assert.Contains("dependencies", text)
     match Decode.apps file text with
     | Ok [ decoded ] -> Assert.Equal(app, decoded)

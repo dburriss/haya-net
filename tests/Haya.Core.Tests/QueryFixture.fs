@@ -13,7 +13,7 @@ open Haya.Core.Analysis
 open Haya.Roslyn
 
 let private collaborator (target: string) (system: string) (what: string) (component': string) : CollaboratorDescriptor =
-    { Direction = Direction.Downstream; Tech = ""; Protocol = "HTTPS"; DataDescription = what; Description = what
+    { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = "HTTPS"; DataDescription = what; Description = what
       Name = target; System = system; Relationship = Relationship.Internal; ComponentName = component'
       ComponentSource = "Payments.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
 

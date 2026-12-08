@@ -11,10 +11,12 @@ import * as path from "node:path";
 export const ANNOTATIONS_PACKAGE = "@haya/annotations";
 
 export type Direction = "Upstream" | "Downstream";
+export type Interaction = "Unspecified" | "Publishes" | "Consumes";
 export type Relationship = "Owned" | "Shared" | "Internal" | "External";
 export type AppKind = "Service" | "WebApp" | "Api" | "Worker" | "Database" | "Queue" | "Person" | "Agent" | "MobileApp";
 
 const DIRECTIONS: readonly Direction[] = ["Upstream", "Downstream"];
+const INTERACTIONS: readonly Interaction[] = ["Unspecified", "Publishes", "Consumes"];
 const RELATIONSHIPS: readonly Relationship[] = ["Owned", "Shared", "Internal", "External"];
 const APP_KINDS: readonly AppKind[] = ["Service", "WebApp", "Api", "Worker", "Database", "Queue", "Person", "Agent", "MobileApp"];
 
@@ -46,7 +48,10 @@ export interface ResponsibilityInfo {
 
 export interface CollaboratorInfo {
   kind: "collaborator";
+  /** The direction as resolved: the one `interaction` implies, else the one written, else Downstream (a user: Upstream). */
   direction: Direction;
+  /** `Publishes` or `Consumes` (ADR030); "Unspecified" for an ordinary call. Never set on a user. */
+  interaction: Interaction;
   tech: string;
   protocol: string;
   dataDescription: string;
@@ -166,12 +171,13 @@ export class AnalysisError extends Error {
   }
 }
 
-type OptionSpec = Record<string, { type: "string" | "string[]" | "Direction" | "Relationship" | "AppKind" }>;
+type OptionSpec = Record<string, { type: "string" | "string[]" | "Direction" | "Interaction" | "Relationship" | "AppKind" }>;
 
 const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
 const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
 const COLLABORATOR_OPTIONS: OptionSpec = {
   direction: { type: "Direction" },
+  interaction: { type: "Interaction" },
   technology: { type: "string" },
   protocol: { type: "string" },
   dataDescription: { type: "string" },
@@ -185,8 +191,12 @@ const COLLABORATOR_OPTIONS: OptionSpec = {
   tags: { type: "string[]" },
   app: { type: "string" },
 };
-/** `@User`: the options of a collaborator that apply to a user. A user is always upstream and has no system. */
+/**
+ * `@User`: the options of a collaborator that apply to a user. A user is always upstream and has no system. `interaction` is
+ * read only to be rejected with a clear message (a user only calls the app); it is not in `UserOptions`.
+ */
 const USER_OPTIONS: OptionSpec = {
+  interaction: { type: "Interaction" },
   technology: { type: "string" },
   protocol: { type: "string" },
   dataDescription: { type: "string" },
@@ -471,6 +481,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         option.type === "string" ? readString(prop.initializer, key)
         : option.type === "string[]" ? readTags(prop.initializer, key)
         : option.type === "Direction" ? readEnum(prop.initializer, "Direction", DIRECTIONS, key)
+        : option.type === "Interaction" ? readEnum(prop.initializer, "Interaction", INTERACTIONS, key)
         : option.type === "AppKind" ? readEnum(prop.initializer, "AppKind", APP_KINDS, key)
         : readEnum(prop.initializer, "Relationship", RELATIONSHIPS, key);
       if (value !== undefined) result[key] = value;
@@ -713,9 +724,13 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           annotated = true;
           // `system` and `direction` are not options of `@User`; the name is the one thing it must have
           if ((o.name ?? "") === "") problemAt(decorator, `A user on ${carriesApp ? "an [App] class" : componentName} has no name`);
+          if (o.interaction !== undefined && o.interaction !== "Unspecified") {
+            problemAt(decorator, `The user '${o.name ?? ""}' on ${carriesApp ? "an [App] class" : componentName} ${o.interaction.toLowerCase()}; a user only calls the app, remove interaction (Publishes and Consumes are for a collaborator)`);
+          }
           const user: CollaboratorInfo = {
             kind: "collaborator",
             direction: "Upstream",
+            interaction: "Unspecified",
             tech: o.technology ?? "",
             protocol: o.protocol ?? "",
             dataDescription: o.dataDescription ?? "",
@@ -743,6 +758,13 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         }
         const o = { ...annotation.defaults, ...readOptions(call, name, `@${written}`, annotation.custom) };
         annotated = true;
+        // `Publishes` implies Downstream and `Consumes` Upstream (ADR030); a direction that says otherwise is an error
+        const interaction = (o.interaction as Interaction | undefined) ?? "Unspecified";
+        const implied: Direction | undefined = interaction === "Publishes" ? "Downstream" : interaction === "Consumes" ? "Upstream" : undefined;
+        if (name === "Collaborator" && implied !== undefined && o.direction !== undefined && o.direction !== implied) {
+          const word = (d: Direction) => d.toLowerCase();
+          problemAt(decorator, `The collaborator '${o.name ?? ""}' on ${componentName} ${interaction.toLowerCase()}, which is always ${word(implied)}, but its Direction is ${word(o.direction as Direction)}; remove direction`);
+        }
         if (name === "Responsibility") {
           responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", project });
         } else if (name === "Important") {
@@ -750,7 +772,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         } else {
           collaborators.push({
             kind: "collaborator",
-            direction: (o.direction as Direction | undefined) ?? "Downstream",
+            direction: implied ?? (o.direction as Direction | undefined) ?? "Downstream",
+            interaction,
             tech: o.technology ?? "",
             protocol: o.protocol ?? "",
             dataDescription: o.dataDescription ?? "",

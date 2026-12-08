@@ -66,7 +66,7 @@ not have is an error on `ls`, and leaves that kind out of `find`.
 `--tag` is case-insensitive. On an app it is the app's own tags; on a type it is the type's own tags (a class's tags over all its attributes), not its app's. `find` also matches a tag as a search term.
 
 Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2`, `--edges contains,references,inherits,uses,collaborates`, and
-`--expand` on `system` and `owner`; `impact --through-events` (follow publish and consume through queues); `type show --full` (compact only).
+`--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
 
 `find` prints apps, systems and owners first, then the top 5 types with a `(N more, haya type ls ...)` line.
 

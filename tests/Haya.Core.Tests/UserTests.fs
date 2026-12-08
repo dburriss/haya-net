@@ -13,7 +13,7 @@ open Xunit
 // ---- descriptors --------------------------------------------------------------------------------------------------
 
 let private user name (description: string) kind relationship (cls: string) (source: string) : CollaboratorDescriptor =
-    { Direction = Direction.Upstream; Tech = ""; Protocol = ""; DataDescription = $"{name} does"; Description = description
+    { Direction = Direction.Upstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = $"{name} does"; Description = description
       Name = name; System = ""; Relationship = relationship; ComponentName = cls; ComponentSource = source
       Repository = ""; Owner = ""; Kind = kind; User = true; App = ""; Tags = [] }
 
@@ -117,7 +117,7 @@ let ``The graph json says user, with the kind of user`` () =
     Assert.Equal("user", (node "user_support_agent").GetProperty("kind").GetString())
     Assert.Equal("Agent", (node "user_support_agent").GetProperty("appKind").GetString())
     Assert.Equal("MobileApp", (node "user_shopper_app").GetProperty("appKind").GetString())
-    Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString())
+    Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString())
 
 // ---- diagrams -----------------------------------------------------------------------------------------------------
 

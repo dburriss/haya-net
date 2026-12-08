@@ -32,6 +32,16 @@ module QueryText =
     /// ` "label"` or "".
     let private labelOf (l: Index.Link) = if l.Label = "" then "" else " " + quoted l.Label
 
+    /// What a collaboration is said to carry: `publishes "label"`, `consumes "label"`, or just `"label"` (ADR030).
+    let private whatOf (l: Index.Link) = [ l.Interaction; quoted l.Label ] |> List.filter (fun c -> c <> "") |> String.concat " "
+
+    /// The trailing line of an `impact --through-events` that met queue links it cannot follow (ADR030), or [].
+    let private unmarkedNote (i: Index.Impact) =
+        if i.UnmarkedQueueLinks = 0 then []
+        else
+            let n, say = if i.UnmarkedQueueLinks = 1 then "1 collaboration", "says" else $"{i.UnmarkedQueueLinks} collaborations", "say"
+            [ $"Note: {n} with a queue {say} neither publishes nor consumes, so events were not followed through them. Add Interaction = Interaction.Publishes or Interaction.Consumes to the collaborator (interaction: Interaction.Publishes in TypeScript)." ]
+
     let private nonProduction (lifecycle: string) = lifecycle <> "" && lifecycle.ToLowerInvariant() <> "production"
 
     let private memberLine (m: Analysis.Member) =
@@ -135,7 +145,7 @@ module QueryText =
 
         let private detailCells (l: Index.Link) =
             match l.Kind with
-            | Index.Collaborates -> [ quoted l.Label; l.Protocol ]
+            | Index.Collaborates -> [ whatOf l; l.Protocol ]
             | Index.Uses -> [ (if l.Via.IsEmpty then "" else "via " + String.concat " → " l.Via) ]
             | k -> [ Index.LinkKind.name k ]
 
@@ -271,7 +281,7 @@ module QueryText =
             let kids =
                 r.Edges
                 |> List.map (fun e ->
-                    let label = [ quoted e.Link.Label; e.Link.Protocol ] |> List.filter (fun c -> c <> "")
+                    let label = [ whatOf e.Link; e.Link.Protocol ] |> List.filter (fun c -> c <> "")
                     { Text = ([ $"{refDisplay e.From} -> {refDisplay e.To}" ] @ label) |> String.concat "   "; Kids = [] })
             { Text = (if expanded then (idCell o r.Other.Id @ [ refDisplay r.Other ]) else idCell o r.Other.Id @ [ refDisplay r.Other; nEdges r.Count ]) |> String.concat "   "
               Kids = kids }
@@ -299,7 +309,7 @@ module QueryText =
                 if i.Users.IsEmpty then []
                 else [ "Users: " + (i.Users |> List.map (fun u -> $"{u.User.Name} ({u.User.AppKind}) uses {u.Uses.Name}") |> String.concat "; ") ]
             if i.Affected.IsEmpty then
-                if i.Users.IsEmpty then head + "\n\nNothing depends on it." else String.concat "\n\n" (head :: usersLine)
+                if i.Users.IsEmpty then String.concat "\n\n" ((head + "\n\nNothing depends on it.") :: unmarkedNote i) else String.concat "\n\n" (head :: usersLine @ unmarkedNote i)
             else
                 let rows =
                     i.Affected
@@ -312,7 +322,7 @@ module QueryText =
                         idCell o e.Id @ [ e.Name; owner e.Owner; (if a.Hop = 1 then "directly" else $"hop {a.Hop}"); why ])
                 let teamsLine =
                     "Teams: " + (i.Teams |> List.map (fun (t, apps) -> $"{t} ({commas apps})") |> String.concat "; ")
-                String.concat "\n\n" ([ head; (table rows |> indent |> String.concat "\n"); teamsLine ] @ usersLine)
+                String.concat "\n\n" ([ head; (table rows |> indent |> String.concat "\n"); teamsLine ] @ usersLine @ unmarkedNote i)
 
         /// `find`: apps, systems and owners, then the top types and how to list the rest.
         let find (o: Options) (f: Query.FindResult) : string =
@@ -382,7 +392,7 @@ module QueryText =
             | Index.Collaborates ->
                 let label = if l.Label = "" then "" else $" \"{l.Label}\""
                 let protocol = if l.Protocol = "" then "" else $" [{l.Protocol}]"
-                "collaborates" + label + protocol
+                (if l.Interaction = "" then "collaborates" else l.Interaction) + label + protocol
             | k -> Index.LinkKind.name k
 
         /// The most lines of a `uses` or `used-by` tree.
@@ -517,7 +527,7 @@ module QueryText =
                 if i.Users.IsEmpty then []
                 else "users:" :: (i.Users |> List.map (fun u -> $"  {u.User.Id}  {u.User.Name}  {u.User.AppKind}  uses {u.Uses.Name}"))
             let nothing = i.Affected.IsEmpty && i.Users.IsEmpty
-            header :: (if nothing then [ "  (nothing depends on it)" ] else body) @ teams @ users |> String.concat "\n"
+            header :: (if nothing then [ "  (nothing depends on it)" ] else body) @ teams @ users @ unmarkedNote i |> String.concat "\n"
 
     // ------------------------------------------------------------------------------------------ Json
 
@@ -570,6 +580,7 @@ module QueryText =
               yield! optional "label" l.Label
               yield! optional "protocol" l.Protocol
               yield! optional "direction" l.Direction
+              yield! optional "interaction" l.Interaction
               if not l.Via.IsEmpty then "via", J.strings l.Via ]
 
         let private edgeJson (l: Index.Link, e: Index.Entity) = J.record (edgeProps l e)
@@ -585,6 +596,7 @@ module QueryText =
                     [ "from", J.record [ "id", J.str e.From.Id; "name", J.str e.From.Name ]
                       "to", J.record [ "id", J.str e.To.Id; "name", J.str e.To.Name ]
                       yield! optional "label" e.Link.Label
+                      yield! optional "interaction" e.Link.Interaction
                       yield! optional "protocol" e.Link.Protocol ]
             J.record
                 [ "id", J.str r.Other.Id
@@ -686,6 +698,7 @@ module QueryText =
                             "entity", Index.entityJson false a.Entity
                             "needs", J.str a.Needs.Id
                             "label", J.str a.Link.Label
+                            yield! optional "interaction" a.Link.Interaction
                             match a.Queue with
                             | Some q -> "queue", J.str q.Id
                             | None -> () ])
@@ -695,7 +708,9 @@ module QueryText =
                   |> J.array (fun u ->
                       J.record
                           [ "entity", Index.entityJson false u.User
-                            "uses", J.str u.Uses.Id ]) ]
+                            "uses", J.str u.Uses.Id ])
+                  // `--through-events` only: queue links with no interaction, which the event walk could not follow (ADR030)
+                  if i.UnmarkedQueueLinks > 0 then "unmarkedQueueLinks", J.int i.UnmarkedQueueLinks ]
 
         /// `find`: `{ schema, terms, systems, apps, owners, types, typesScope }`, each group `{ total, items }` and the
         /// types also `more`.

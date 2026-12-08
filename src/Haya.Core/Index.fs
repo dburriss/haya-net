@@ -9,9 +9,10 @@ open Haya.Core.Analysis
 /// components or collaborator resolution is re-derived here. Free of reflection so it compiles under Fable.
 module Index =
 
-    /// Version of the persisted index document. 0.3 added `Important` to an entity (ADR028).
+    /// Version of the persisted index document. 0.3 added `Important` to an entity (ADR028). 0.4 followed the describe document's
+    /// `interaction` of a collaborator (ADR030): an older cache has no interactions, so it is rebuilt rather than read.
     [<Literal>]
-    let Version = "0.3"
+    let Version = "0.4"
 
     module internal Text =
         open System
@@ -150,6 +151,9 @@ module Index =
           Via: string list
           /// `Collaborates`: "upstream" or "downstream". "" otherwise.
           Direction: string
+          /// `Collaborates`: "publishes" or "consumes" when the collaboration carries events (ADR030); "" for an ordinary call.
+          /// Such a link always runs from the app that declares it to the node it publishes to or consumes from.
+          Interaction: string
           Protocol: string }
 
     type Index =
@@ -189,9 +193,10 @@ module Index =
           Hop: int
           /// The entity at the previous hop (or a root) this app depends on, or, for an event consumer, the publisher.
           Needs: Entity
-          /// The collaborates link connecting this app to `Needs`; for an event consumer, the link to the queue.
+          /// The collaborates link connecting this app to `Needs`; for an event consumer, its `consumes` link to `Queue`.
           Link: Link
-          /// The queue the app was reached through (`ThroughEvents`), None for a direct dependency.
+          /// The node the events went through (`ThroughEvents`): what `Needs` publishes to and this app consumes from, whether
+          /// a queue, a broker app, a system or any app. None for a direct dependency. It is never itself listed as affected.
           Queue: Entity option }
 
     /// A user (a person, agent or mobile app) of the root or of an affected app, so who feels the outage.
@@ -205,7 +210,10 @@ module Index =
           Affected: Affected list
           Teams: (string * string list) list
           /// The users of the root or of any affected app, once each (ADR023). Not counted in `Affected` or `Teams`.
-          Users: AffectedUser list }
+          Users: AffectedUser list
+          /// `ThroughEvents` only: the collaborations with an app of kind `Queue` that say neither `Publishes` nor `Consumes`
+          /// (ADR030). The event walk cannot follow them, so the caller says so. 0 when events were not asked for.
+          UnmarkedQueueLinks: int }
 
     // ------------------------------------------------------------------------------------------ building
 
@@ -215,7 +223,7 @@ module Index =
           Tech = ""; AppKind = ""; Tier = ""; Lifecycle = "" }
 
     let private emptyLink : Link =
-        { From = ""; To = ""; Kind = Contains; Label = ""; Via = []; Direction = ""; Protocol = "" }
+        { From = ""; To = ""; Kind = Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = "" }
 
     let private appKindName (k: AppKind) = Encode.appKind k
 
@@ -242,7 +250,7 @@ module Index =
     let private sortLinks (links: Link list) =
         links
         |> List.distinct
-        |> List.sortBy (fun l -> l.From, l.To, LinkKind.rank l.Kind, l.Label, String.concat "\u0001" l.Via, l.Protocol, l.Direction)
+        |> List.sortBy (fun l -> l.From, l.To, LinkKind.rank l.Kind, l.Label, String.concat "\u0001" l.Via, l.Protocol, l.Direction, l.Interaction)
 
     /// Assemble an index from entities and links (sorted, with the lookups filled).
     let private assemble (entities: Entity list) (links: Link list) : Index =
@@ -433,7 +441,7 @@ module Index =
             [ for e in graph.Edges do
                 match Map.tryFind e.From nodeEntityIds, Map.tryFind e.To nodeEntityIds with
                 | Some f, Some t ->
-                    let link = { emptyLink with Kind = Collaborates; Label = e.Label; Direction = directionName e.Direction; Protocol = e.Protocol }
+                    let link = { emptyLink with Kind = Collaborates; Label = e.Label; Direction = directionName e.Direction; Interaction = Interaction.name e.Interaction; Protocol = e.Protocol }
                     yield { link with From = f; To = t }
                     // a class connects to the far node it calls (or is called by)
                     for c in e.FromComponents do
@@ -554,17 +562,11 @@ module Index =
 
     /// Options of `impactWith`.
     type ImpactOptions =
-        { /// Also follow events: when the walk reaches an app that publishes to a queue app, the apps that consume from
-          /// that queue are affected at the next hop (and what depends on them). Publish or consume is read from the
-          /// collaborator's data description (`isPublish`), the model has no direction for it.
+        { /// Also follow events (ADR030): when the walk reaches an app that publishes to a node `X` (a collaborator with
+          /// `Interaction = Publishes`), every app that consumes from `X` (`Interaction = Consumes`) is affected at the next hop,
+          /// and what depends on it after that. `X` is whatever both name: a queue or broker (declared as its own app or only
+          /// as a collaborator), an app, a system. Nothing is read from the kind of `X` or from any text.
           ThroughEvents: bool }
-
-    /// A collaborator's data description reads as publishing: publish, produce, emit, announce, send event(s), write to
-    /// topic. Anything else on a queue counts as consuming. A text heuristic, see ADR023 (Consequences).
-    let isPublish (text: string) : bool =
-        System.Text.RegularExpressions.Regex.IsMatch
-            (text, @"\b(publish(es|ed|ing)?|produc(e|es|ed|ing)|emit(s|ted|ting)?|announc(e|es|ed|ing)|sends? events?|writes? to (the )?topic)\b",
-             System.Text.RegularExpressions.RegexOptions.IgnoreCase)
 
     /// What is affected when an app, a system, or a type's app goes down: the apps that depend on it, directly or
     /// transitively (`Collaborates` links between apps only, followed inbound; a link is `From` depends on `To`, whichever
@@ -590,31 +592,27 @@ module Index =
                     |> List.map (_.Id)
                 | User -> []
             if roots.IsEmpty then None else
-            let isQueue (i: string) =
-                match tryFind index i with
-                | Some e -> e.Kind = App && e.AppKind = "Queue"
-                | None -> false
-            // the apps at the other end of a collaboration with queue `q`, with the link (its label is the data description)
-            let participants (q: string) =
-                (Map.tryFind q index.Incoming |> Option.defaultValue [] |> List.map (fun l -> l.From, l))
-                @ (Map.tryFind q index.Outgoing |> Option.defaultValue [] |> List.map (fun l -> l.To, l))
-                |> List.filter (fun (other, l) -> l.Kind = Collaborates && other.StartsWith "app:" && other <> q)
-            let consumersOf (q: string) =
-                participants q |> List.filter (fun (_, l) -> not (isPublish l.Label))
-            let publishedQueues (p: string) =
-                participants p
-                |> List.filter (fun (other, l) -> isQueue other && isPublish l.Label)
-                |> List.map fst
+            let collaboration (l: Link) = l.Kind = Collaborates && isNode l.From && isNode l.To
+            // the nodes `p` publishes to
+            let publishedTo (p: string) =
+                Map.tryFind p index.Outgoing |> Option.defaultValue []
+                |> List.filter (fun l -> collaboration l && l.Interaction = "publishes")
+                |> List.map (_.To)
                 |> List.distinct
+            // the apps that consume from `x`, with their link to it
+            let consumersOf (x: string) =
+                Map.tryFind x index.Incoming |> Option.defaultValue []
+                |> List.filter (fun l -> collaboration l && l.Interaction = "consumes" && l.From.StartsWith "app:")
+                |> List.map (fun l -> l.From, l)
             let dependents (target: string) =
                 let inbound =
                     Map.tryFind target index.Incoming |> Option.defaultValue []
-                    |> List.filter (fun l -> l.Kind = Collaborates && isNode l.From && isNode l.To)
+                    |> List.filter collaboration
                     |> List.map (fun l -> l.From, l, (None: string option))
                 let consumers =
                     if options.ThroughEvents then
-                        publishedQueues target
-                        |> List.collect (fun q -> consumersOf q |> List.map (fun (c, l) -> c, l, Some q))
+                        publishedTo target
+                        |> List.collect (fun x -> consumersOf x |> List.map (fun (c, l) -> c, l, Some x))
                     else []
                 inbound @ consumers |> List.distinctBy (fun (i, _, _) -> i)
             let rec walk (visited: Set<string>) (frontier: string list) (hop: int) (acc: (string * int * string * Link * string option) list) =
@@ -651,7 +649,17 @@ module Index =
                         tryFind index l.From |> Option.map (fun u -> ({ User = u; Uses = entityOr target } : AffectedUser))))
                 |> List.distinctBy (fun u -> u.User.Id)
                 |> List.sortBy (fun u -> u.User.Name, u.User.Id)
-            Some { Root = root; Affected = affected; Teams = teams; Users = users }
+            // an app of kind Queue that publishes and consumes are not said of: the walk cannot follow it
+            let unmarked =
+                if not options.ThroughEvents then 0 else
+                index.Links
+                |> List.filter (fun l ->
+                    collaboration l && l.Interaction = ""
+                    && (match tryFind index l.To, tryFind index l.From with
+                        | Some t, Some f -> (t.Kind = App && t.AppKind = "Queue") || (f.Kind = App && f.AppKind = "Queue")
+                        | _ -> false))
+                |> List.length
+            Some { Root = root; Affected = affected; Teams = teams; Users = users; UnmarkedQueueLinks = unmarked }
 
     /// `impactWith` without events: the inbound dependency graph.
     let impact (index: Index) (id: string) : Impact option = impactWith { ThroughEvents = false } index id
@@ -771,6 +779,7 @@ module Index =
               yield! optional "label" l.Label
               if not l.Via.IsEmpty then "via", Json.strings l.Via
               yield! optional "direction" l.Direction
+              yield! optional "interaction" l.Interaction
               yield! optional "protocol" l.Protocol ]
 
     // ------------------------------------------------------------------------------------------ persistence

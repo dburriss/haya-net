@@ -1,4 +1,4 @@
-import { App, AppKind, Collaborator, Direction, Relationship, Responsibility, User } from "@haya/annotations";
+import { App, AppKind, Collaborator, Direction, Interaction, Relationship, Responsibility, User } from "@haya/annotations";
 
 // The application's entry point: `@App` goes on a class (ADR027). It carries no responsibility or collaborator, so it is not
 // drawn as a component. A `@User` on it attaches to the application as a whole.
@@ -182,6 +182,23 @@ export class PaymentEvents {
 @Responsibility({ description: "Records each payment for the receipt", app: "ReceiptWorker" })
 export class ReceiptRecorder {
   record(orderId: string): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+// Events: published to a broker that is only named here, with no `app()` of its own. ReceiptWorker consumes from it, so it is
+// affected when PaymentsApi is down (`haya app impact PaymentsApi --through-events`). `Publishes` implies `Downstream`.
+@Collaborator({
+  name: "Payment Events",
+  system: "Ordering",
+  relationship: Relationship.Internal,
+  interaction: Interaction.Publishes,
+  technology: "MQTT broker",
+  protocol: "MQTT",
+  dataDescription: "PaymentCompleted",
+})
+export class PaymentEventPublisher {
+  publish(orderId: string): Promise<void> {
     return Promise.resolve();
   }
 }

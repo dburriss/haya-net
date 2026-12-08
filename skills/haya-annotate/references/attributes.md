@@ -8,7 +8,7 @@ Use only the names below; a wrong one is ignored or crashes the tool.
 | --- | --- | --- | --- |
 | `App` | One per application | `Name`, `System`, `Description`, `Technology`, `Kind`, `Owner`, `Repository`, `Tier`, `Lifecycle`, `Tags` | `Program.cs`, `index.ts`, one per deployable (API, worker, web app, broker) |
 | `Responsibility` | A use case or capability, repeatable | `Description`, `App`, `Tags` | Handlers, use cases, controllers, services named after a verb or feature |
-| `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
+| `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Interaction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
 | `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
 | `Important` | A class worth finding, once per class | `Description` (why it matters), `App` | Pricing rules, retry policy, the one place a legacy format is parsed |
 
@@ -34,11 +34,15 @@ C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name
 - `Direction`: `Upstream` calls this app, `Downstream` is called by it. Impact follows "needs" edges, so a
   `Downstream` collaborator is a dependency: if it goes down, this app is affected.
 - `Relationship`: `Owned`, `Shared`, `Internal` (same system), `External` (other org).
-- Events: `app impact --through-events` needs the broker declared as its own `[App(Kind = AppKind.Queue)]`, plus a
-  `Collaborator` naming it (`Kind = AppKind.Queue`) on the publisher and the consumer. Both use the same `Direction`;
-  a `DataDescription` starting "Publishes ..." marks the producer, anything else the consumer. A collaborator
-  alone gives 0 apps: without a broker app, publisher-to-consumer is a plain collaboration and the consumer does not
-  count as depending on the publisher in `impact`.
+- Events: mark every link that carries events with `Interaction` (TypeScript `interaction: Interaction.Publishes`):
+  `Interaction.Publishes` on the class that publishes, `Interaction.Consumes` on the class that consumes. Both name the **same**
+  `Name` and `System` for the broker, topic, queue or app the events go through. The broker needs no `[App]` and no
+  `Kind = AppKind.Queue`: a `Collaborator` on each side is enough. `Publishes` implies `Downstream` and `Consumes` implies
+  `Upstream`, so leave `Direction` out (a contradicting one is an error). A `User` takes no `Interaction`. Leave it unset for an
+  ordinary call. Then `app impact <publisher> --through-events` lists the consumers (and what depends on them) as affected,
+  with the broker named as the way through. Without `Interaction` the link is a plain dependency, and `--through-events`
+  prints a note saying how many queue links it met without one. Check with `app uses <consumer>` (lists the broker) and
+  `app used-by <broker>` (lists publishers and consumers).
 - Every attribute takes `Tags` (searchable in the explorer).
 
 ## Judgement

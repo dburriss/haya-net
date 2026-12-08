@@ -69,6 +69,10 @@ module Graph =
         { From: string
           To: string
           Direction: Direction
+          /// `Publishes` or `Consumes` (ADR030) when the collaboration carries events. Such an edge always runs from the app
+          /// that declares it to the node it publishes to or consumes from, whatever its `Direction`: the app depends on the
+          /// broker either way. `Unspecified` for an ordinary call.
+          Interaction: Interaction
           Protocol: string
           Label: string
           /// The ids of the classes at the `From` end: the class the collaborator is on, or, at the far end of one, the
@@ -276,14 +280,17 @@ module Graph =
             |> List.map (fun (self, c, target) ->
                 let mine = classesOf self c
                 let theirs = namingBack target self
+                // an upstream collaborator calls us, so the edge runs from it to us; but a consumer of events depends on
+                // what it consumes from, so its edge runs from us to the broker like a publisher's (ADR030)
+                let flipped = c.Direction = Direction.Upstream && c.Interaction = Interaction.Unspecified
                 let edge =
-                    if c.Direction = Direction.Upstream then
-                        { From = target; To = self; Direction = c.Direction; Protocol = c.Protocol; Label = c.DataDescription
+                    if flipped then
+                        { From = target; To = self; Direction = c.Direction; Interaction = c.Interaction; Protocol = c.Protocol; Label = c.DataDescription
                           FromComponents = []; ToComponents = [] }
                     else
-                        { From = self; To = target; Direction = c.Direction; Protocol = c.Protocol; Label = c.DataDescription
+                        { From = self; To = target; Direction = c.Direction; Interaction = c.Interaction; Protocol = c.Protocol; Label = c.DataDescription
                           FromComponents = []; ToComponents = [] }
-                let fromClasses, toClasses = if c.Direction = Direction.Upstream then theirs, mine else mine, theirs
+                let fromClasses, toClasses = if flipped then theirs, mine else mine, theirs
                 edge, (fromClasses, toClasses))
             // one edge per app pair, direction, protocol and label, as before; the classes of all its collaborators together
             |> fun all ->

@@ -309,8 +309,9 @@ let ``impact through events leads with that reading`` () =
 [<Fact>]
 let ``impact with events that differ states the other counts`` () =
     // a queue app Q consumed by Worker; Producer publishes to Q and depends on Core
-    let collab target what : Analysis.CollaboratorDescriptor =
-        { Direction = Analysis.Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = what; Description = what
+    let collab (target: string) (what: string) : Analysis.CollaboratorDescriptor =
+        let interaction = if what.StartsWith "Publishes" then Analysis.Interaction.Publishes elif what.StartsWith "Consumes" then Analysis.Interaction.Consumes else Analysis.Interaction.Unspecified
+        { Direction = Analysis.Interaction.direction interaction None Analysis.Direction.Downstream; Interaction = interaction; Tech = ""; Protocol = ""; DataDescription = what; Description = what
           Name = target; System = "S"; Relationship = Analysis.Relationship.Internal; ComponentName = ""
           ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = ""; Tags = [] }
     let app name kind owner (targets: (string * string) list) : Analysis.App =

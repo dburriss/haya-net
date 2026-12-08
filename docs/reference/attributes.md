@@ -12,7 +12,7 @@ form of the C# property names (`Technology` becomes `technology`).
 | Collaborator | `[Collaborator(...)]` on a class or struct, repeatable | `@Collaborator({...})` class decorator, repeatable |
 | User | `[User("name", ...)]` on a class or struct, repeatable | `@User("name", {...})` class decorator, repeatable |
 
-TypeScript values must be static: string literals, template literals without substitutions, and `Direction.*`,
+TypeScript values must be static: string literals, template literals without substitutions, and `Direction.*`, `Interaction.*`,
 `Relationship.*` and `AppKind.*` members. Anything else is an error with file and line. The C# analyser reads named
 arguments only.
 
@@ -180,6 +180,7 @@ Another application or system this application interacts with.
 | `System` | | the owning app's system (`External` for external relationships) | System the collaborator belongs to. |
 | `Description` | | | What the collaborator does. |
 | `Direction` | | `Downstream` | See below. |
+| `Interaction` | | unspecified | `Publishes` or `Consumes` when the link carries events, see [`Interaction`](#interaction). Not for a `User`. |
 | `Relationship` | | `Internal` | See below. |
 | `Kind` | | unspecified | An `AppKind` saying what the collaborator is. `Person` makes it a user, as [`User`](#user) does, but it keeps what a collaborator may say (a `Direction`, a `System`); `User` is the shorter and stricter form. `Agent` and `MobileApp` here are applications, not users. |
 | `Technology` | | | Technology of the **collaborator** (contrast `App.Technology`, which is this application's). |
@@ -202,6 +203,38 @@ public class ShippingService { }
 | --- | --- |
 | `Upstream` | The collaborator sends data to (calls) the application. |
 | `Downstream` | The application sends data to the collaborator. |
+
+### `Interaction`
+
+| Value | Meaning |
+| --- | --- |
+| unspecified | An ordinary call or dependency. `Direction` says who calls whom. |
+| `Publishes` | This class publishes events to the collaborator. Implies `Downstream`. |
+| `Consumes` | This class consumes events from the collaborator. Implies `Upstream`. |
+
+The collaborator is whatever the publisher and the consumer both name: a queue, a topic or a broker, another application or a system.
+It does not need an `[App]` of its own and it does not need `Kind = AppKind.Queue`: a `Collaborator` on each side is enough. In
+TypeScript it is `interaction: Interaction.Publishes` (`Interaction` is exported from `@haya/annotations`, like `Direction`).
+
+```csharp
+[Collaborator(Name = "Order Events", System = "Shop", Interaction = Interaction.Publishes, DataDescription = "OrderPlaced")]
+public class OrderAnnouncer { }          // in the publishing app
+
+[Collaborator(Name = "Order Events", System = "Shop", Interaction = Interaction.Consumes, DataDescription = "OrderPlaced")]
+public class OrderHandler { }            // in the consuming app
+```
+
+- `haya app impact --through-events` (and `system impact`, and the `impact` MCP tool with `throughEvents`) follows a publisher to everyone
+  who consumes from the same collaborator: when the publisher is down, the consumers are affected, and so is whatever depends on
+  them, plain or through events. The broker is the way through and is not listed as affected.
+- Both sides use the same `Name` and `System`. A consumer that is also a publisher continues the walk.
+- `Publishes` and `Consumes` imply the direction. Writing a `Direction` that says the opposite (`Publishes` with `Upstream`,
+  `Consumes` with `Downstream`) is an error with the file and line; writing the one it implies is allowed.
+- A `User` may not have an `Interaction`: a user only calls the application, so the analyser rejects it with an error.
+- A link to a queue with no `Interaction` still counts as a plain dependency. `impact --through-events` says how many such links it
+  met, and what to add.
+- The link is stored from the application that declares it to the collaborator, for a consumer as for a publisher, so
+  `app uses` lists the broker for both and `app used-by <broker>` lists both. Backstage and Datadog still follow `Direction`.
 
 ### `Relationship`
 
@@ -257,7 +290,7 @@ export class PaymentsController {}
 - **One user per name.** A user is matched by name, ignoring case, so declarations on several classes, or in several
   applications, are one user with one node and one relationship per declaring class. Its description is the first one in
   source order (file, then declaration order). Two declarations that give different descriptions are a warning.
-- **`System` and `Direction`** have no meaning for a `User`: the analyser rejects them with an error, and a `User` without a
+- **`System`, `Direction` and `Interaction`** have no meaning for a `User`: the analyser rejects them with an error, and a `User` without a
   name is an error too. A plain `[Collaborator(Kind = AppKind.Person)]` is also a user, and is not held to this: it says what a
   collaborator may, so a person the application notifies is `Direction = Downstream` on a collaborator of kind `Person`.
   `User` is the shorter form for the usual case, an upstream user.

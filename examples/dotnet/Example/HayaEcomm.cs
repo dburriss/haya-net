@@ -146,3 +146,17 @@ public class ReceiptRecorder
 {
     public Task Record(string orderId) => Task.CompletedTask;
 }
+
+// Events: published to a broker that is only named here, with no `[App]` of its own. ReceiptWorker consumes from it, so it is
+// affected when PaymentsApi is down (`haya app impact PaymentsApi --through-events`). `Publishes` implies `Downstream`.
+[Collaborator(Name = "Payment Events",
+    System = "Ordering",
+    Relationship = Relationship.Internal,
+    Interaction = Interaction.Publishes,
+    Technology = "MQTT broker",
+    Protocol = "MQTT",
+    DataDescription = "PaymentCompleted")]
+public class PaymentEventPublisher
+{
+    public Task Publish(string orderId) => Task.CompletedTask;
+}

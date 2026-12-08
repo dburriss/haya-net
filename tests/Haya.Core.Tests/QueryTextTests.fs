@@ -195,7 +195,7 @@ let ``Compact relation draws arrows and via`` () =
 
 [<Fact>]
 let ``Compact relation caps long output`` () =
-    let link : Index.Link = { From = "a"; To = "b"; Kind = Index.Contains; Label = ""; Via = []; Direction = ""; Protocol = "" }
+    let link : Index.Link = { From = "a"; To = "b"; Kind = Index.Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = "" }
     let e = ix.Value.Entities.Head
     let branch : Index.Branch = { Link = link; Way = Index.Out; Entity = e; Children = [] }
     let r : Query.Relation =
@@ -279,23 +279,23 @@ let ``Json resolution errors`` () =
 
 [<Fact>]
 let ``Impact through events says which queue and publisher`` () =
-    let app name kind (collabs: (string * string) list) : App =
+    let app name kind (collabs: (string * Interaction * string) list) : App =
         let m : AppDescriptor =
             { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = name + " team"; Tech = ""; Kind = kind; Lifecycle = "production"; Tier = "1"; Tags = [] }
         App.ofDescriptors
             [ yield AppDecl m
-              for (target, what) in collabs ->
+              for (target, interaction, what) in collabs ->
                   Collaborator
-                      { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = what; Description = ""
+                      { Direction = Interaction.direction interaction None Direction.Downstream; Interaction = interaction; Tech = ""; Protocol = ""; DataDescription = what; Description = ""
                         Name = target; System = ""; Relationship = Relationship.Internal; ComponentName = "Svc"
                         ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] } ]
     let apps =
         [ app "Bus" AppKind.Queue []
-          app "Pub" AppKind.Api [ "Bus", "Publish OrderPlaced" ]
-          app "Sub1" AppKind.Worker [ "Bus", "Consume orders" ] ]
+          app "Pub" AppKind.Api [ "Bus", Interaction.Publishes, "OrderPlaced" ]
+          app "Sub1" AppKind.Worker [ "Bus", Interaction.Consumes, "orders" ] ]
     let index = Index.ofGraph (Graph.ofApps Detail.Members apps) []
     let pub = Resolve.refOfEntity index.ById["app:shop_pub"]
     let i = (Query.impact index true pub).Value
-    Assert.Contains("consumes Bus \"Consume orders\" from Pub", QueryText.Compact.impact i)
-    Assert.Contains("consumes Bus \"Consume orders\" from Pub", QueryText.Human.impact human i)
+    Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Compact.impact i)
+    Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Human.impact human i)
     Assert.Contains("\"queue\"", (QueryText.Json.impact i).Replace("\":\"", "\": \""))

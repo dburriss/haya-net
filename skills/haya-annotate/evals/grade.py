@@ -32,7 +32,7 @@ warn = [l for l in (r.stdout + r.stderr).splitlines() if re.search(r"warn|left o
 add("no analyser warnings or errors", not warn, "; ".join(warn)[:250])
 
 names = [a["app"]["name"] for a in apps]
-want = {"s1": 3, "s2": 3, "s3": 2, "s4": 2, "s5": 2}[scn]
+want = {"s1": 2, "s2": 3, "s3": 2, "s4": 2, "s5": 2}[scn]
 add(f"at least {want} apps found", len(apps) >= want, names)
 add("every app has a System", apps and all(a["app"].get("system") for a in apps), [(a["app"]["name"], a["app"].get("system")) for a in apps])
 add("every app has a Description", apps and all(a["app"].get("description") for a in apps), "")
@@ -65,7 +65,8 @@ add("an html explorer was generated", htmls, htmls)
 
 # scenario specific
 if scn == "s1":
-    add("the broker is declared as a Queue app", any(a["app"].get("kind") == "Queue" for a in apps), names)
+    inter = sorted(c.get("interaction", "") for a in apps for c in a.get("collaborators", []) if c.get("interaction"))
+    add("the publisher is marked Publishes and the consumer Consumes", "Consumes" in inter and "Publishes" in inter, inter)
     i = run(["app", "impact", "PaymentsApi", "--through-events"])
     add("impact --through-events lists the receipt worker", "ReceiptWorker" in i.stdout, i.stdout[:250])
 if scn == "s2":

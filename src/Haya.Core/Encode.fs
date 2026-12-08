@@ -18,6 +18,12 @@ module Encode =
         | Direction.Upstream -> "Upstream"
         | _ -> "Downstream"
 
+    let interaction (i: Interaction) =
+        match i with
+        | Interaction.Publishes -> "Publishes"
+        | Interaction.Consumes -> "Consumes"
+        | _ -> "Unspecified"
+
     let relationship (r: Relationship) =
         match r with
         | Relationship.Owned -> "Owned"
@@ -65,6 +71,8 @@ module Encode =
     let collaborator (x: CollaboratorDescriptor) =
         record [
             "direction", str (direction x.Direction)
+            // optional (0.11, ADR030): only written when the collaboration publishes or consumes
+            if x.Interaction <> Interaction.Unspecified then "interaction", str (interaction x.Interaction)
             "tech", str x.Tech
             "protocol", str x.Protocol
             "dataDescription", str x.DataDescription
@@ -165,8 +173,10 @@ module Encode =
     /// 0.7 renamed the node kind `person` to `user`, which also holds AI agents and mobile apps (the node's `appKind`, ADR027).
     /// 0.8 added the optional `important` strings of a component: the descriptions of its `[Important]` (ADR028).
     /// 0.9 added the optional `tags` of an app node and of a component (ADR029).
+    /// 0.10 added the optional `interaction` of an edge, `Publishes` or `Consumes` (ADR030). Such an edge runs from the app to
+    /// what it publishes to or consumes from, whatever its `direction`.
     [<Literal>]
-    let GraphVersion = "0.9"
+    let GraphVersion = "0.10"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -221,6 +231,7 @@ module Encode =
                 yield "from", str e.From
                 yield "to", str e.To
                 yield "direction", str (direction e.Direction)
+                if e.Interaction <> Interaction.Unspecified then yield "interaction", str (interaction e.Interaction)
                 yield! optional "protocol" e.Protocol
                 yield! optional "label" e.Label
                 if not e.FromComponents.IsEmpty then yield "fromComponents", strings e.FromComponents

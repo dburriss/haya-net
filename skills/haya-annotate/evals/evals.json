@@ -18,9 +18,9 @@
       "name": "queue-events-csharp",
       "scenario": "s1",
       "prompt": "this is a small payments solution I just inherited and I have no idea how it fits together. can you get Haya set up on it so I can get an overview of the architecture and click around it? I'd like to know who calls it, what it depends on, and what breaks if the payments API goes down, including anything that only finds out through events.",
-      "expected_output": "Two apps plus a RabbitMQ broker declared as its own Queue app; `app impact PaymentsApi --through-events` lists the receipt worker; no invented owners.",
+      "expected_output": "Two apps; the publisher marked `Interaction.Publishes` and the consumer `Interaction.Consumes` on a collaborator naming the broker; `app impact PaymentsApi --through-events` lists the receipt worker; no invented owners.",
       "assertions": [
-        "the broker is declared as a Queue app",
+        "the publisher is marked Publishes and the consumer Consumes",
         "impact --through-events lists the receipt worker"
       ]
     },

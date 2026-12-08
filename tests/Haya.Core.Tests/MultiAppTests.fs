@@ -20,7 +20,7 @@ let private resp (cls: string) (app: string) : Descriptor =
 
 let private collab (cls: string) (app: string) : Descriptor =
     Collaborator
-        { Direction = Direction.Downstream; Tech = ""; Protocol = ""; DataDescription = ""; Description = ""
+        { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = ""; Description = ""
           Name = "Other"; System = "S"; Relationship = Relationship.Internal; ComponentName = cls; ComponentSource = $"{cls}.cs"
           Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = app; Tags = [] }
 
@@ -207,7 +207,7 @@ let ``Partition: a class with only App is a component of its app, and a root for
 let ``Partition: a user on an App class stays on the app, and the class is a component`` () =
     let user : Descriptor =
         Collaborator
-            { Direction = Direction.Upstream; Tech = ""; Protocol = ""; DataDescription = "Opens"; Description = "Someone"
+            { Direction = Direction.Upstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = "Opens"; Description = "Someone"
               Name = "Customer"; System = ""; Relationship = Relationship.Internal; ComponentName = ""; ComponentSource = ""
               Repository = ""; Owner = ""; Kind = AppKind.Person; User = true; App = "Web"; Tags = [] }
     let apps, diagnostics =
@@ -324,7 +324,7 @@ let ``The example solution has two apps, the second in its own project`` () =
     Assert.Equal<string list>([ "PaymentsApi"; "ReceiptWorker" ], apps |> List.map (fun a -> (App.info a).Name))
     let worker = apps[1]
     // `ReceiptRecorder` is in the Example project and names the worker with `App =`
-    Assert.Equal<string list>([ "ReceiptRecorder"; "ReceiptSender" ], worker.Responsibilities |> List.map (_.ComponentName) |> List.sort)
+    Assert.Equal<string list>([ "PaymentCompletedListener"; "ReceiptRecorder"; "ReceiptSender" ], worker.Responsibilities |> List.map (_.ComponentName) |> List.sort)
     Assert.DoesNotContain(apps[0].Responsibilities, fun r -> r.ComponentName = "ReceiptRecorder")
 
 [<Fact>]

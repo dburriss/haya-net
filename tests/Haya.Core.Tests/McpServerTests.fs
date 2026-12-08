@@ -225,7 +225,7 @@ let ``a stale cache answers and adds one trailing line`` () =
         let text, isError = server.Call("show", {| name = "PaymentsApi" |})
         Assert.False isError
         Assert.EndsWith("; run haya cache build", text)
-        Assert.Contains("cache is older than Example/", text)
+        Assert.Matches(@"cache is older than Example(\.Worker)?/", text)
         Assert.Contains("PaymentsApi", text))
 
 [<Fact>]

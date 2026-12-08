@@ -28,3 +28,17 @@ public class ReceiptSender
 {
     public Task Send(string orderId) => Task.CompletedTask;
 }
+
+// Consumes what PaymentsApi publishes to the same broker. `Consumes` implies `Upstream`.
+[Responsibility(Description = "Turns each completed payment into a receipt to send")]
+[Collaborator(Name = "Payment Events",
+    System = "Ordering",
+    Relationship = Relationship.Internal,
+    Interaction = Interaction.Consumes,
+    Technology = "MQTT broker",
+    Protocol = "MQTT",
+    DataDescription = "PaymentCompleted")]
+public class PaymentCompletedListener
+{
+    public Task Handle(string orderId) => Task.CompletedTask;
+}

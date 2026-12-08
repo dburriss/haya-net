@@ -5,6 +5,12 @@ type Direction =
     | Upstream = 1
     | Downstream = 2
 
+/// What a collaboration is, beyond who calls whom (ADR030). Mirrors `Haya.Interaction`. `Unspecified` is an ordinary call and
+/// `Direction` says who calls whom; `Publishes` and `Consumes` mark a link to a queue, broker, topic, app or system that
+/// carries events. They imply the direction (`Publishes` downstream, `Consumes` upstream) and are what `impact --through-events`
+/// follows.
+type Interaction = Unspecified = 0 | Publishes = 1 | Consumes = 2
+
 /// The type of relationship between the team and the application or system. Mirrors `Haya.Relationship`.
 type Relationship = Owned = 1 | Shared = 2 | Internal = 3 | External = 4
 
@@ -51,6 +57,9 @@ type ImportantDescriptor = {
 
 type CollaboratorDescriptor = {
     Direction: Direction
+    /// `Publishes` or `Consumes` (ADR030) when the collaboration carries events; `Unspecified` for an ordinary call. The
+    /// analysers have already made `Direction` agree with it, so a reader of the model need not.
+    Interaction: Interaction
     Tech: string
     Protocol: string
     DataDescription: string
@@ -260,6 +269,41 @@ module Diagnostic =
     /// The message as shown to a person: prefixed with its location when there is one.
     let show (d: Diagnostic) = if d.Location = "" then d.Message else d.Location + ": " + d.Message
 
+module Interaction =
+    /// The direction an interaction stands for: `Publishes` is downstream (we send), `Consumes` upstream (it comes to us).
+    let implied (i: Interaction) : Direction option =
+        match i with
+        | Interaction.Publishes -> Some Direction.Downstream
+        | Interaction.Consumes -> Some Direction.Upstream
+        | _ -> None
+
+    /// The words for an interaction in output: `publishes`, `consumes`, or "" for an ordinary call.
+    let name (i: Interaction) =
+        match i with
+        | Interaction.Publishes -> "publishes"
+        | Interaction.Consumes -> "consumes"
+        | _ -> ""
+
+    /// The direction of a collaborator: the one its interaction implies, else the one written, else `fallback`. When the
+    /// written direction contradicts the interaction `problems` reports it, and the implied one is used.
+    let direction (interaction: Interaction) (written: Direction option) (fallback: Direction) : Direction =
+        match implied interaction, written with
+        | Some d, _ -> d
+        | None, Some d -> d
+        | None, None -> fallback
+
+    /// What is wrong with the `Interaction` of a collaborator declaration (ADR030): a `Direction` written on the attribute that
+    /// contradicts it (`Publishes` with `Upstream`, `Consumes` with `Downstream`). `written` is the direction as written, None
+    /// when the attribute does not say. An analyser knows this; the descriptor does not (it holds the resolved direction).
+    let problems (c: CollaboratorDescriptor) (written: Direction option) : Diagnostic list =
+        let cls = if c.ComponentName = "" then "an [App] class" else c.ComponentName
+        let error message = { IsError = true; Message = message; Location = "" }
+        match implied c.Interaction, written with
+        | Some d, Some w when d <> w ->
+            let word (x: Direction) = if x = Direction.Upstream then "upstream" else "downstream"
+            [ error $"The collaborator '{c.Name}' on {cls} {name c.Interaction}, which is always {word d}, but its Direction is {word w}; remove Direction" ]
+        | _ -> []
+
 /// What a `User` may say (ADR027). An analyser checks the declarations made with `User` (or an attribute derived from it)
 /// with this, where it knows which attribute a descriptor came from: a plain `Collaborator` of kind `Person` is also a
 /// user, but it may say whatever a collaborator may, so it is not checked.
@@ -269,7 +313,9 @@ module UserDeclaration =
         let error message = { IsError = true; Message = message; Location = "" }
         [ if c.Name = "" then error $"A user on {cls} has no name"
           if c.System <> "" then error $"The user '{c.Name}' on {cls} names a system; a user has no system, remove System"
-          if c.Direction = Direction.Downstream then error $"The user '{c.Name}' on {cls} is downstream; a user is always upstream, remove Direction" ]
+          if c.Direction = Direction.Downstream then error $"The user '{c.Name}' on {cls} is downstream; a user is always upstream, remove Direction"
+          if c.Interaction <> Interaction.Unspecified then
+              error $"The user '{c.Name}' on {cls} {Interaction.name c.Interaction}; a user only calls the app, remove Interaction (Publishes and Consumes are for a collaborator)" ]
 
 /// One app that `Partition.apps` found, and the projects whose code is its own: the projects that declare it, and
 /// the projects with no app that join the only app there is. Used to share the type graph out between the apps.

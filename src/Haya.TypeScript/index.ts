@@ -4,12 +4,26 @@
 // the Haya analyser reads the annotations statically from the source and never runs user code.
 //
 // Option values must be static: string literals, template literals without substitutions, and `Direction.*` /
-// `Relationship.*` / `AppKind.*` members. Anything else is reported as an error by the analyser.
+// `Interaction.*` / `Relationship.*` / `AppKind.*` members. Anything else is reported as an error by the analyser.
 
 /** The direction of the data flow or dependency. */
 export enum Direction {
   Upstream = "Upstream",
   Downstream = "Downstream",
+}
+
+/**
+ * What a collaboration is, beyond who calls whom. `Unspecified` (the default, leave `interaction` out) is an ordinary call and
+ * `direction` says who calls whom. `Publishes` and `Consumes` are for a link to a queue, broker, topic, app or system that
+ * carries events: they imply the direction and are what `haya app impact --through-events` follows.
+ */
+export enum Interaction {
+  /** An ordinary call or dependency: `direction` says who calls whom. */
+  Unspecified = "Unspecified",
+  /** This component publishes events to the collaborator. Implies `Direction.Downstream`. */
+  Publishes = "Publishes",
+  /** This component consumes events from the collaborator. Implies `Direction.Upstream`. */
+  Consumes = "Consumes",
 }
 
 /** The type of relationship between the team and the application or system. */
@@ -65,6 +79,12 @@ export interface ResponsibilityOptions {
 export interface CollaboratorOptions {
   /** The direction of the data flow or dependency (default: Downstream). */
   direction?: Direction;
+  /**
+   * Whether this publishes events to the collaborator or consumes events from it. `Publishes` implies `Direction.Downstream`
+   * and `Consumes` implies `Direction.Upstream` (a `direction` that contradicts it is an error); leave it out for an
+   * ordinary call. `haya app impact --through-events` follows a publisher to the consumers of the same collaborator.
+   */
+  interaction?: Interaction;
   /** The technology used by the collaborator. */
   technology?: string;
   /** The technology or protocol used to communicate with the collaborator (unset is reported as empty). */

@@ -7,8 +7,9 @@ import { dirname, join, resolve } from "node:path";
 
 const DESCRIBE = join(resolve(dirname(import.meta.path), ".."), "examples/org-explorer/describe");
 
-// Same rule as Index.isPublish in Haya.Core: a collaborator's data description that reads as publishing. The model has
-// no publish/consume direction, so this is a text heuristic.
+// The eval data has no `Interaction` (ADR030), so this check keeps its own text heuristic, the one `Index.isPublish` in Haya.Core
+// used until ADR030 removed it: a collaborator's data description that reads as publishing. `haya app impact --through-events` no
+// longer reads text, so on this data it follows no events until the sample data is annotated with `Interaction`.
 export const isPublish = (text: string) =>
   /\b(publish(es|ed|ing)?|produc(e|es|ed|ing)|emit(s|ted|ting)?|announc(e|es|ed|ing)|sends? events?|writes? to (the )?topic)\b/i.test(text ?? "");
 

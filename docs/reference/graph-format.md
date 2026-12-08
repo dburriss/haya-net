@@ -69,8 +69,9 @@ Language is not part of the graph.
 
 | Field | Notes |
 | --- | --- |
-| `from`, `to` | Node ids. With a collaborator `Direction` of `Upstream` the other node is the source. |
+| `from`, `to` | Node ids. With a collaborator `Direction` of `Upstream` the other node is the source, except for a `Consumes` interaction, whose edge still runs from the consumer. |
 | `direction` | `Upstream` or `Downstream`, as written on the collaborator. |
+| `interaction` | `Publishes` or `Consumes` when the collaboration carries events, left out otherwise (0.10). Such an edge always runs from the application that declares it to what it publishes to or consumes from, whatever its `direction`. |
 | `protocol` | The collaborator's `Protocol`. |
 | `label` | The collaborator's `DataDescription`. |
 | `fromComponents`, `toComponents` | The class ids at each end, left out when empty. The end with the collaborator: the class it is on. The other end, when it is one of our apps: its classes whose collaborators name this app back. Empty means the node as a whole. The viewer draws lines to these when an app is opened. Only with `diagram --detail components`. Added in `0.3`. |

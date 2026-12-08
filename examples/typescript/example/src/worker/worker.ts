@@ -1,4 +1,4 @@
-import { App, AppKind, Collaborator, Direction, Relationship, Responsibility } from "@haya/annotations";
+import { App, AppKind, Collaborator, Direction, Interaction, Relationship, Responsibility } from "@haya/annotations";
 
 // The second application of the example: this folder is its own package (it has a package.json), so everything in it
 // belongs to ReceiptWorker.
@@ -28,6 +28,23 @@ export class ReceiptWorkerApp {}
 })
 export class ReceiptSender {
   send(orderId: string): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+// Consumes what PaymentsApi publishes to the same broker. `Consumes` implies `Upstream`.
+@Responsibility({ description: "Turns each completed payment into a receipt to send" })
+@Collaborator({
+  name: "Payment Events",
+  system: "Ordering",
+  relationship: Relationship.Internal,
+  interaction: Interaction.Consumes,
+  technology: "MQTT broker",
+  protocol: "MQTT",
+  dataDescription: "PaymentCompleted",
+})
+export class PaymentCompletedListener {
+  handle(orderId: string): Promise<void> {
     return Promise.resolve();
   }
 }

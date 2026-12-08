@@ -52,6 +52,12 @@ module Decode =
         | "Upstream" -> Direction.Upstream
         | _ -> Direction.Downstream
 
+    let private interaction (s: string) =
+        match s with
+        | "Publishes" -> Interaction.Publishes
+        | "Consumes" -> Interaction.Consumes
+        | _ -> Interaction.Unspecified
+
     let private relationship (s: string) =
         match s with
         | "Owned" -> Relationship.Owned
@@ -110,6 +116,8 @@ module Decode =
 
     let private collaborator (v: JsonValue) =
         Collaborator { Direction = direction (str "direction" v)
+                       // optional (0.11, ADR030): documents written before it have none
+                       Interaction = interaction (str "interaction" v)
                        Tech = str "tech" v
                        Protocol = str "protocol" v
                        DataDescription = str "dataDescription" v

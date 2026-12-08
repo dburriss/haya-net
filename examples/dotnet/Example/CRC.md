@@ -22,6 +22,7 @@ This document describes the components, responsibilities, and collaborators for 
 |Customer|[CustomerPayment](HayaEcomm.cs)||
 |Shopper App|[CustomerPayment](HayaEcomm.cs)|[Mobile app] iOS and Android app of the shop|
 |ReceiptWorker|[PaymentEvents](HayaEcomm.cs)||
+|Payment Events|[PaymentEventPublisher](HayaEcomm.cs)||
 
 ## ReceiptWorker
 
@@ -31,12 +32,14 @@ This document describes the components, responsibilities, and collaborators for 
 |---|---|
 |Records each payment for the receipt|[ReceiptRecorder](HayaEcomm.cs)|
 |Sends a receipt for each paid order|[ReceiptSender](../Example.Worker/Worker.cs)|
+|Turns each completed payment into a receipt to send|[PaymentCompletedListener](../Example.Worker/Worker.cs)|
 
 ### Collaborators
 
 |Collaborator|Component|Description|
 |---|---|---|
 |Email Provider|[ReceiptSender](../Example.Worker/Worker.cs)|Delivers email to customers|
+|Payment Events|[PaymentCompletedListener](../Example.Worker/Worker.cs)||
 
 ```mermaid
 C4Context
@@ -71,6 +74,7 @@ title C4 Container Diagram for Ordering
 System_Boundary(ordering, "Ordering") {
   Container(ordering_payments_api, "PaymentsApi", ".NET 10 / ASP.NET Core", "Handles processing payment for a shopping cart")
   Container(ordering_receipt_worker, "ReceiptWorker", ".NET 10 / Worker Service", "Sends a receipt once an order is paid")
+  Container(ordering_payment_events, "Payment Events", "MQTT broker", "")
 }
 System(web_shop, "WebShop", "Handles cart checkout for a customer")
 System_Ext(visa, "VISA", "Handles payment processing of Visa cards")
@@ -88,6 +92,8 @@ Rel(ordering_payments_api, shipping, "Ship order", "MQTT")
 Rel(user_customer, ordering_payments_api, "Pays for an order")
 Rel(user_shopper_app, ordering_payments_api, "Checks out a cart")
 Rel(ordering_payments_api, ordering_receipt_worker, "Payment completed", "MQTT")
+Rel(ordering_payments_api, ordering_payment_events, "PaymentCompleted", "MQTT")
 Rel(ordering_receipt_worker, email, "Send receipt", "SMTP")
+Rel(ordering_payment_events, ordering_receipt_worker, "PaymentCompleted", "MQTT")
 
 ```

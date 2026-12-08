@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.10\"", apps)
+    Assert.Contains("\"version\": \"0.11\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]
@@ -239,7 +239,7 @@ let ``Graph document carries constructors, dependencies and members only at memb
     Assert.Contains("\"uses\"", full)
     Assert.DoesNotContain("\"dependsOn\"", full) // renamed in graph 0.6 (ADR022)
     Assert.Contains("\"usedBy\"", full)
-    Assert.Contains("\"version\": \"0.9\"", full)
+    Assert.Contains("\"version\": \"0.10\"", full)
 
 [<Fact>]
 let ``The component diagram draws dependencies between classes only at members`` () =

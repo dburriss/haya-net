@@ -77,7 +77,7 @@ let private meta name system kind : AppDescriptor =
       Tech = ""; Kind = kind; Lifecycle = ""; Tier = ""; Tags = [] }
 
 let private collaborator name system direction relationship : CollaboratorDescriptor =
-    { Direction = direction; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{name} description"
+    { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{name} description"
       Name = name; System = system; Relationship = relationship; ComponentName = ""; ComponentSource = ""; App = ""
       Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false; Tags = [] }
 

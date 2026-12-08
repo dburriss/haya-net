@@ -118,7 +118,7 @@ What something uses and what uses it.
 **Output:** a root line (the same headline as `show`), then `uses:` and `used by:` sections (only the one asked for when
 `direction` is set). Each link is a line, indented by level, with `->` for a link leaving the parent and `<-` for one arriving.
 A link reads as its kind (`references`, `inherits`), `uses via ...` for a dependency with the types it passes through, or
-`collaborates` with its label and protocol in brackets, followed by the far end's headline. A system or owner lists
+`collaborates` (`publishes` or `consumes` for an event link) with its label and protocol in brackets, followed by the far end's headline. A system or owner lists
 `-> <kind>  <name>  N edges` roll-ups instead.
 
 Each tree ends with a completeness line that says how far the tree goes:
@@ -138,10 +138,10 @@ What is affected when an app or system goes down, directly or through other apps
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | none | See [Names](#names). |
 | `entity` | string | no | `app` or `system` | `app` or `system` only. |
-| `throughEvents` | boolean | no | `false` | Also follow events to their consumers: an app that consumes what a down app publishes is affected too. |
+| `throughEvents` | boolean | no | `false` | Also follow events to their consumers: an app that consumes (`Interaction = Consumes`) from what a down app publishes to (`Interaction = Publishes`) is affected too, and what depends on it. A trailing note says when queue links have no interaction. |
 
 **Output:** a header `<name> down → N apps, M teams`, the affected apps by hop (`hop 1:`, then `  id  name  owner  needs <app>` or
-`consumes <queue> from <app>` for event consumers), then `teams:` with each team's apps. If nothing depends on the thing,
+`consumes <broker> from <app>` for event consumers), then `teams:` with each team's apps. If nothing depends on the thing,
 the list says `(nothing depends on it)`.
 
 The last line is the **count line** for both readings, so one call settles the question:

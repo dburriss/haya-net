@@ -246,7 +246,8 @@ const exploreExamples: { prefix: string; dotnetDir: string; sln: string; tsDir: 
     dotnetDir: dotnetCwd,
     sln: dotnetSln,
     tsDir: tsCwd,
-    apps: ["PaymentsApi", "ReceiptWorker"],
+    // the broker has no [App]: it is a node only because PaymentsApi publishes to it and ReceiptWorker consumes from it (ADR030)
+    apps: ["PaymentsApi", "ReceiptWorker", "Payment Events"],
     systems: ["Ordering"],
     terms: [["PaymentsApi", "app:ordering_payments_api"], ["Ordering", "sys:ordering"]],
     types: ["PaymentService"],

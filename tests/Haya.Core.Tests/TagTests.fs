@@ -70,7 +70,7 @@ let ``The graph carries the tags of an app and, over all its attributes, of a cl
     Assert.Equal<string list>([ "checkout"; "legacy" ], cart.Tags)
     let json = Graph.ofApps Detail.Components [ tagged ] |> Encode.graph |> Serializer.toJson
     Assert.Contains("\"tags\"", json)
-    Assert.Equal("0.9", Encode.GraphVersion)
+    Assert.Equal("0.10", Encode.GraphVersion)
 
 [<Fact>]
 let ``The index filters apps and types by tag, ignoring case, and any of several matches`` () =

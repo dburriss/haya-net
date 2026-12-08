@@ -29,7 +29,7 @@ You need a C# solution annotated with Haya attributes ([getting started](../tuto
      WebShop   (unknown)   directly   needs PaymentsApi "Request payment"
    ```
 
-   Add `--through-events` to follow queues: an app that consumes what a down app publishes is affected too. For a whole system, `haya system impact Billing`.
+   Add `--through-events` to follow events: an app that consumes from a queue, topic or broker that a down app publishes to is affected too, and so is whatever depends on it. This needs `Interaction = Interaction.Publishes` and `Interaction.Consumes` on the collaborators (see [`Interaction`](../reference/attributes.md#interaction)); the command says when it met queue links without one. For a whole system, `haya system impact Billing`.
 
 4. Ask what an app calls and what calls it:
 

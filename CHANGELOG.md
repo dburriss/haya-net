@@ -9,7 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `impact --through-events` no longer reads the data description (the publish verbs heuristic, `Index.isPublish`) and no
+  longer requires the broker to be an `[App(Kind = AppKind.Queue)]`. Mark the links with `Interaction` instead; without it the
+  command follows plain dependents only and says so.
+- A consumer's link to its broker is now stored from the consumer to the broker, like a publisher's: `app uses Consumer` lists the
+  broker (it showed nothing), and `app used-by Broker` lists the publisher and the consumers.
+
 ### Fixed
+- `impact --through-events` listed the broker itself as an affected app (hop 2). It is now only named as the way through.
 - The stale cache note looked only at the solution file, which editing an annotation never touches. It now compares the cache with the
   newest source file under its inputs (`.cs`, `.fs`, `.ts`, project files; not `bin`, `obj`, `node_modules`) and names it. A cache
   with 0 entities says so instead of answering "No matches".
@@ -18,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is given for a `[User]` with no name.
 
 ### Added
+- `Interaction` on `Collaborator` (`Unspecified`, `Publishes`, `Consumes`; TypeScript `interaction: Interaction.Publishes`). `Publishes`
+  implies `Downstream` and `Consumes` implies `Upstream`; a `Direction` that says the opposite is an error with a file and line, and a
+  `User` may not have one. `haya app impact --through-events` (and `system impact`, and the MCP `impact` tool) now follows a publisher
+  to everyone who consumes from the same queue, topic, broker, app or system, over several hops: a consumer that publishes carries the
+  walk on. The broker needs no `[App]` or `Kind = AppKind.Queue`. When a queue app has links with no interaction, the command adds a
+  note saying so and what to add. Describe format 0.11, graph format 0.10, cache index 0.4 (an older cache is rebuilt). The
+  examples have a publisher, a consumer and a broker that is only a collaborator. See [ADR030](docs/adr/ADR030-collaborator-interaction.md).
 - The TypeScript CLI has the explore commands: `system|app|owner|type ls|show|uses|used-by|impact`, `find` and `cache build|clear`, with the same
   flags, output, exit codes and `.haya/cache` format as the .NET tool (a cache built by either is read by the other), and a parity check
   against it. Search is lexical only (no Ferret: `--search hybrid` is an error), and there is no `haya mcp` or shell completion yet. See

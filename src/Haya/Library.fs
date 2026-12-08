@@ -9,6 +9,17 @@ type Direction =
     /// The data flows from the component to the collaborator
     | Downstream = 2
 
+/// What a collaboration is, beyond who calls whom. `Unspecified` is an ordinary call (`Direction` says who calls whom).
+/// `Publishes` and `Consumes` are for a link to a queue, broker, topic, application or system that carries events: they
+/// imply the direction and are what `haya app impact --through-events` follows.
+type Interaction =
+    /// An ordinary call or dependency: `Direction` says who calls whom
+    Unspecified = 0
+    /// This component publishes events to the collaborator. Implies `Direction.Downstream`.
+    | Publishes = 1
+    /// This component consumes events from the collaborator. Implies `Direction.Upstream`.
+    | Consumes = 2
+
 /// The type of relationship between the team and the application or system
 type Relationship = Owned = 1 | Shared = 2 | Internal = 3 | External = 4
 
@@ -68,6 +79,10 @@ type CollaboratorAttribute() =
     inherit Attribute()
     /// The direction of the data flow or dependency
     member val Direction = Direction.Downstream with get,set
+    /// Whether this publishes events to the collaborator or consumes events from it. `Publishes` implies `Direction.Downstream`
+    /// and `Consumes` implies `Direction.Upstream` (a contradicting `Direction` is an error); `Unspecified` is an ordinary call.
+    /// `haya app impact --through-events` follows publishers to consumers of the same collaborator. Not for a `User`.
+    member val Interaction = Interaction.Unspecified with get,set
     /// Then technology used by the collaborator
     member val Technology = "" with get,set
     /// The technology or protocol used to communicate with the collaborator
@@ -97,7 +112,7 @@ type CollaboratorAttribute() =
 /// A user of the application: whoever or whatever uses it. A collaborator preset (ADR027): `Name` is required, `Kind` is
 /// `AppKind.Person` unless told otherwise (`AppKind.Agent`, `AppKind.MobileApp`) and the direction is always upstream.
 /// `Description` is who or what the user is, `DataDescription` the arrow (what the user sends or does).
-/// `System` and `Direction` have no meaning for a user and are rejected by the analyser. May be put on any class: on a
+/// `System`, `Direction` and `Interaction` have no meaning for a user (it only calls the application) and are rejected by the analyser. May be put on any class: on a
 /// screen it says where the interaction happens, on the class that carries `[App]` it attaches to the application.
 [<AttributeUsage(AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
 type UserAttribute(name: string) =
@@ -197,6 +212,8 @@ type CollaboratorDefaultsAttribute() =
     inherit Attribute()
     /// The direction of the data flow or dependency
     member val Direction = Direction.Downstream with get,set
+    /// Whether the collaborator is published to or consumed from (see <see cref="CollaboratorAttribute"/>)
+    member val Interaction = Interaction.Unspecified with get,set
     /// Then technology used by the collaborator
     member val Technology = "" with get,set
     /// The technology or protocol used to communicate with the collaborator
