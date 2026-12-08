@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker (it showed nothing), and `app used-by Broker` lists the publisher and the consumers.
 
 ### Fixed
+- `Owner`, `Repository` and `Kind` on a collaborator now reach the graph. Collaborators that name the same app or
+  system are merged, the first value of each field winning, so a later declaration's owner is no longer dropped; a collaborator in
+  another system gives that system its owner (impact no longer lists it under `(unknown)`); and a collaborator's `Kind` is the kind
+  of the app it declares.
 - `impact --through-events` listed the broker itself as an affected app (hop 2). It is now only named as the way through.
 - The stale cache note looked only at the solution file, which editing an annotation never touches. It now compares the cache with the
   newest source file under its inputs (`.cs`, `.fs`, `.ts`, project files; not `bin`, `obj`, `node_modules`) and names it. A cache

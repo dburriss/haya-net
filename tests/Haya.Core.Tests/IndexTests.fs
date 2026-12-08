@@ -624,3 +624,35 @@ let ``An index written before the search mode existed loads as lexical`` () =
     match Index.decode old with
     | Error e -> failwith e
     | Ok back -> Assert.Equal("lexical", back.Search)
+
+// ---------------------------------------------------------------- what several collaborators say of one node
+
+[<Fact>]
+let ``Several collaborators naming one app or system are merged: the first of each field that says it, whichever declared first`` () =
+    let app name collaborators =
+        App.ofDescriptors [ yield AppDecl { meta with Name = name; Owner = "T" }; for c in collaborators -> Collaborator c ]
+    // Ledger is declared in the own system by both apps, Shipping is another system named by both
+    let ledgerBare = { collaborator "Ledger" "" Direction.Downstream "Svc" with Description = ""; Kind = AppKind.Unspecified }
+    let ledgerFull = { ledgerBare with Owner = "Finance"; Kind = AppKind.Database; Tech = "Postgres"; Repository = "org/ledger" }
+    let shippingBare = { collaborator "Carrier" "Logistics" Direction.Downstream "Svc" with Description = "" }
+    let shippingOwned = { shippingBare with Owner = "Shipping Team" }
+    let graph = Graph.ofApps Detail.Apps [ app "A" [ ledgerBare; shippingBare ]; app "B" [ ledgerFull; shippingOwned ] ]
+    let node name = graph.Nodes |> List.find (fun n -> n.Name = name)
+    // the owner of a later declaration is not lost
+    Assert.Equal("Finance", (node "Ledger").Owner)
+    Assert.Equal("Postgres", (node "Ledger").Tech)
+    Assert.Equal("org/ledger", (node "Ledger").Repository)
+    // a collaborator's Kind is the app's kind, so diagrams and queries can tell a database from a service
+    Assert.Equal(AppKind.Database, (node "Ledger").AppKind)
+    // a collaborator in another system gives that system its owner
+    Assert.Equal("Shipping Team", (node "Logistics").Owner)
+
+[<Fact>]
+let ``The owner of a collaborator's system reaches the impact report instead of unknown`` () =
+    let owned = { collaborator "Carrier" "Logistics" Direction.Downstream "Svc" with Owner = "Shipping Team" }
+    let web = App.ofDescriptors [ AppDecl { meta with Name = "Web"; Owner = "Web Team" }; Collaborator owned ]
+    let ix = Index.ofGraph (Graph.ofApps Detail.Apps [ web ]) []
+    let i = (Index.impact ix "sys:logistics").Value
+    Assert.Equal<(string * string list) list>([ "Web Team", [ "Web" ] ], i.Teams)
+    // and the system itself, which shows up as a root, carries the owner
+    Assert.Equal("Shipping Team", i.Root.Owner)

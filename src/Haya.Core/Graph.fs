@@ -130,15 +130,27 @@ module Graph =
         let isOwnSystem (c: CollaboratorDescriptor) =
             not c.User && c.Name <> "" && (c.System = "" || List.contains c.System ownSystems)
         let collaborators = ownApps |> List.collect (fun (_, a) -> a.Collaborators)
+        // Several collaborators can name the same app or system, each saying a little. The first one of source order
+        // stands for them, and what it leaves unsaid is filled from the next that says it, as for users.
+        let mergeCollaborators (declared: CollaboratorDescriptor list) : CollaboratorDescriptor =
+            let first (get: CollaboratorDescriptor -> string) = declared |> List.map get |> List.tryFind (fun v -> v <> "") |> Option.defaultValue ""
+            { declared.Head with
+                Description = first (_.Description)
+                Tech = first (_.Tech)
+                Owner = first (_.Owner)
+                Repository = first (_.Repository)
+                Kind = declared |> List.map (_.Kind) |> List.tryFind (fun k -> k <> AppKind.Unspecified) |> Option.defaultValue AppKind.Unspecified }
+        let mergedBy (key: CollaboratorDescriptor -> string) (cs: CollaboratorDescriptor list) =
+            cs |> List.groupBy key |> List.map (snd >> mergeCollaborators)
         let declaredHere =
             collaborators
             |> List.filter isOwnSystem
             |> List.filter (fun c -> not (List.contains (sameKey c.System c.Name) ownKeys))
-            |> List.distinctBy (fun c -> sameKey c.System c.Name)
+            |> mergedBy (fun c -> sameKey c.System c.Name)
         let otherSystems =
             collaborators
             |> List.filter (fun c -> not c.User && c.System <> "" && not (List.contains c.System ownSystems))
-            |> List.distinctBy (_.System)
+            |> mergedBy (_.System)
         // a user is known by name alone; one without a name cannot be drawn. Declarations of one name, whatever the case
         // and wherever they are, are one user (ADR027): its description is the first one in source order.
         let users =
@@ -213,6 +225,7 @@ module Graph =
                     Id = appId c.System c.Name
                     Name = c.Name
                     Parent = parentOf c.System
+                    AppKind = c.Kind
                     Relationship = c.Relationship
                     Description = c.Description
                     Tech = c.Tech
@@ -232,7 +245,9 @@ module Graph =
                     Kind = NodeKind.System
                     Name = c.System
                     Relationship = c.Relationship
-                    Description = c.Description })
+                    Description = c.Description
+                    Owner = c.Owner
+                    Repository = c.Repository })
 
         let userNodes =
             users
