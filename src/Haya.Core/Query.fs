@@ -15,6 +15,11 @@ module Query =
 
     // ------------------------------------------------------------------------------------------ rows
 
+    /// The direct connections of an app, counted over the links `uses` and `used-by` follow (ADR031): `Uses` the apps (and
+    /// system nodes) it depends on, `UsedBy` those that depend on it, `Users` the people, mobile apps and agents (`[User]`)
+    /// that use it. Users are never apps, so they are not in `UsedBy`; `UsedBy + Users` is the length of `app used-by`.
+    type Connections = { Uses: int; UsedBy: int; Users: int }
+
     /// One line of `ls` and `find`: what a list shows about a system, app, owner or type. Parts that do not apply are
     /// empty or 0. `Id` of an owner is its name. `Apps` and `Types` count what a system, app or owner holds.
     type Row =
@@ -34,6 +39,8 @@ module Query =
           Line: int
           Apps: int
           Types: int
+          /// An app: its direct connections. None for a system, owner or type (they get no counts).
+          Connections: Connections option
           /// An owner: the systems it has apps or ownership in.
           Systems: string list }
 
@@ -87,12 +94,26 @@ module Query =
     /// The owners of the index, in name order.
     let owners (index: Index.Index) : OwnerInfo list = buildOwners (ctxOf index)
 
+    /// The counts of an app from the same walk `show`, `uses` and `used-by` make (`Index.neighbours` over `Collaborates`,
+    /// class level nodes left out), so each equals the length of what that verb lists.
+    let private connectionsOf (index: Index.Index) (e: Index.Entity) : Connections =
+        let side way =
+            match Index.neighbours index e.Id way [ Index.Collaborates ] 1 with
+            | Some t -> t.Branches |> List.map (_.Entity) |> List.filter (fun x -> x.Kind <> Index.Type)
+            | None -> []
+        let isUser (x: Index.Entity) = x.Kind = Index.User
+        let outs, ins = side Index.Out, side Index.In
+        { Uses = outs |> List.filter (isUser >> not) |> List.length
+          UsedBy = ins |> List.filter (isUser >> not) |> List.length
+          Users = ins |> List.filter isUser |> List.length }
+
     let private rowOfEntity (ctx: Ctx) (e: Index.Entity) : Row =
         let r = Resolve.refOfEntity e
         let appsIn = ctx.Apps |> List.filter (fun a -> a.System = e.Name)
         { Kind = r.Kind; Id = e.Id; Name = e.Name; Qualified = r.Qualified; Summary = e.Summary; System = e.System; App = e.App
           Owner = e.Owner; Lifecycle = e.Lifecycle; Tier = e.Tier; AppKind = e.AppKind; Tech = e.Tech; Source = e.Source
           Line = e.Line; Systems = []
+          Connections = (if e.Kind = Index.App then Some (connectionsOf ctx.Index e) else None)
           Apps = (if e.Kind = Index.System then appsIn.Length else 0)
           Types =
               match e.Kind with
@@ -103,7 +124,7 @@ module Query =
     let private rowOfOwner (o: OwnerInfo) : Row =
         { Kind = "owner"; Id = o.Name; Name = o.Name; Qualified = o.Name; Summary = ""; System = ""; App = ""; Owner = ""
           Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = o.Apps.Length; Types = o.Types
-          Systems = o.Systems }
+          Connections = None; Systems = o.Systems }
 
     /// The row of a pointer (a type or app row is the entity; an owner is derived).
     let rowOf (index: Index.Index) (r: Resolve.Ref) : Row option =
@@ -125,11 +146,16 @@ module Query =
           Techs: string list
           Apps: string list
           /// Tags (ADR029), compared ignoring case. A thing matches when it has any of them.
-          Tags: string list }
+          Tags: string list
+          /// Apps nothing depends on: `used-by` is 0 (apps only; users do not count, they are not apps).
+          Unused: bool
+          /// Apps that depend on nothing: `uses` is 0 (apps only).
+          NoUses: bool }
 
     module Filters =
         let empty : Filters =
-            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = [] }
+            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = []
+              Unused = false; NoUses = false }
 
         let isEmpty (f: Filters) = f = empty
 
@@ -142,13 +168,15 @@ module Query =
               if not f.Kinds.IsEmpty then "kind"
               if not f.Techs.IsEmpty then "tech"
               if not f.Apps.IsEmpty then "app"
-              if not f.Tags.IsEmpty then "tag" ]
+              if not f.Tags.IsEmpty then "tag"
+              if f.Unused then "unused"
+              if f.NoUses then "no-uses" ]
 
     /// The filters a noun has (the design's filter table).
     let filtersOf (noun: Resolve.Noun) : string list =
         match noun with
         | Resolve.Noun.System -> [ "owner" ]
-        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag" ]
+        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag"; "unused"; "no-uses" ]
         | Resolve.Noun.Owner -> [ "system" ]
         | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app"; "tag" ]
 
@@ -190,6 +218,8 @@ module Query =
                 anyOf f.Systems row.System && anyOf f.Owners row.Owner && anyOf f.Lifecycles row.Lifecycle
                 && anyOf f.Tiers row.Tier && anyOf f.Kinds row.AppKind && anyOf f.Techs row.Tech
                 && hasTag f.Tags (Map.find row.Id ctx.Index.ById)
+                && (not f.Unused || (match row.Connections with Some c -> c.UsedBy = 0 | None -> false))
+                && (not f.NoUses || (match row.Connections with Some c -> c.Uses = 0 | None -> false))
             | Resolve.Noun.Owner ->
                 f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems)
             | Resolve.Noun.Type ->

@@ -62,8 +62,26 @@ not have is an error on `ls`, and leaves that kind out of `find`.
 | `--tech` | | yes | | |
 | `--app` | | | | yes |
 | `--tag` | | yes | | yes |
+| `--unused` | | yes | | |
+| `--no-uses` | | yes | | |
 
 `--tag` is case-insensitive. On an app it is the app's own tags; on a type it is the type's own tags (a class's tags over all its attributes), not its app's. `find` also matches a tag as a search term.
+
+`--unused` and `--no-uses` are switches, not value filters. `--unused` keeps the apps nothing depends on (`used-by` is 0, see below), `--no-uses`
+the apps that depend on nothing (`uses` is 0); together they keep the isolated apps. They are rejected on `system`, `owner` and `type` `ls`, and leave those kinds out of `find`.
+
+**Connection counts.** Every app row of `ls` and `find` (and the apps listed by `system show` and `owner show`) carries three counts of its direct links, so a
+question such as "which apps does nothing depend on" is one call, not one `used-by` per app:
+
+| Count | Meaning |
+| --- | --- |
+| `uses` | What the app depends on: the number of entries in `haya app uses <name>`. These are the apps it calls, reads, writes, publishes to or consumes from, and the system nodes it names (an external service known only as a system counts: it is used). |
+| `used-by` | What depends on the app: the entries in `haya app used-by <name>` that are not users. A broker is used by both its publishers and its consumers (ADR030). |
+| `users` | The people, mobile apps and agents (`[User]`) that use it. Users are never apps, so they are not in `used-by`; `used-by` + `users` is the length of `app used-by`. |
+
+Compact: `app:identity_auth_api  app  AuthApi uses 1 used-by 2 users 0 — Signs customers in`. Text: `uses 1 · used-by 2 · users 0` in its own column. JSON: `uses`, `usedBy` and
+`users` as numbers on the row (added without a schema bump). A count is the same walk `uses` and `used-by` make, depth 1 over collaborations. Systems, owners and types have no counts.
+A collaborator-only broker with no `[App]` is an app node, so it has them.
 
 Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2`, `--edges contains,references,inherits,uses,collaborates`, and
 `--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).

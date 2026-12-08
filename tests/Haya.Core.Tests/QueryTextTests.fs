@@ -39,9 +39,9 @@ let ``Human ls aligns columns and shows names`` () =
     let p = page Resolve.Noun.App { Query.Filters.empty with Systems = [ "Billing" ] }
     let text = QueryText.Human.ls human p
     let expected =
-        "FraudCheck             Billing team   FraudCheck does things\n"
-        + "Gateway [deprecated]   Billing team   Gateway does things\n"
-        + "PaymentsApi            Billing team   PaymentsApi does things"
+        "FraudCheck             Billing team   uses 0 · used-by 2 · users 0   FraudCheck does things\n"
+        + "Gateway [deprecated]   Billing team   uses 0 · used-by 1 · users 0   Gateway does things\n"
+        + "PaymentsApi            Billing team   uses 1 · used-by 1 · users 0   PaymentsApi does things"
     Assert.Equal(expected, text)
 
 [<Fact>]
@@ -150,7 +150,7 @@ let ``Compact ls and find have ids, one line per hit`` () =
     let p = page Resolve.Noun.App { Query.Filters.empty with Systems = [ "Billing" ] }
     let ls = lines (QueryText.Compact.ls p)
     Assert.Equal(3, ls.Length)
-    Assert.StartsWith("app:billing_fraud_check  app  FraudCheck — FraudCheck does things", ls[0].Replace(appId ix.Value "Billing" "FraudCheck", "app:billing_fraud_check"))
+    Assert.StartsWith("app:billing_fraud_check  app  FraudCheck uses 0 used-by 2 users 0 — FraudCheck does things", ls[0].Replace(appId ix.Value "Billing" "FraudCheck", "app:billing_fraud_check"))
     Assert.Contains("Gateway [deprecated]", ls[1])
     let two = match Query.ls ix.Value Resolve.Noun.Type { Query.ListOptions.empty with Filters = { Query.Filters.empty with Systems = [ "Billing" ] }; Limit = Some 2 } with Ok p -> p | Error e -> failwith e
     let text = QueryText.Compact.ls two

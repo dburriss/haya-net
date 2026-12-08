@@ -48,6 +48,8 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `tech` | string | no | none | A technology name. Narrows apps only. Array as for `system`. |
 | `app` | string | no | none | `App` or `System/App`. Narrows types only. Array as for `system`. |
 | `tag` | string | no | none | A tag. Narrows apps and types to those with it (any of several, as an array). Case is ignored. |
+| `unused` | boolean | no | `false` | `true` keeps the apps nothing depends on (`used-by` 0). Narrows apps only. |
+| `noUses` | boolean | no | `false` | `true` keeps the apps that depend on nothing (`uses` 0). Narrows apps only. With `unused`, the isolated apps. |
 | `limit` | integer | no | `20`, or `100` without terms | Most rows per kind. Values below 1 count as 1. |
 
 **Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is
@@ -58,6 +60,12 @@ With no terms, no `entity` and no filter the answer is an error naming these for
 Different filters combine with AND. A filter that a kind does not have leaves that kind out of the answer (for example
 `appKind` lists apps only). With `entity=type`, a type search needs `app` or `system`, otherwise the answer is an error
 ("there are too many types to list at once").
+
+**Connection counts.** An app row says how many things it uses, how many use it and how many users it has, so "which apps does nothing
+depend on" is `find entity=app unused=true` and "which depend on nothing" is `find entity=app noUses=true`, one call each. `uses` counts what
+`relations` lists going out, `used-by` what it lists coming in without users, `users` the people, mobile apps and agents among those. A
+system node counts (an external service known only as a system is used); a broker is used by its publishers and consumers. See
+[the query reference](cli-query.md) and [ADR031](../adr/ADR031-connection-counts.md).
 
 The ranking is the search of the cache's mode: lexical (BM25) by default, or hybrid when the cache was built with
 `haya cache build --search hybrid`. See [ADR023](../adr/ADR023-agent-query-index.md).
@@ -70,7 +78,7 @@ t:Example.PaymentService  type  PaymentService  Example/HayaEcomm.cs:27
 ...
 ```
 
-A row is `id  kind  name`, then `[lifecycle]` for a non-production app, ` — summary` when there is one (cut to 80 characters; for a class with `Important` and no responsibility, its description), and
+A row is `id  kind  name`, then `[lifecycle]` for a non-production app, an app's connection counts ` uses N used-by N users N`, ` — summary` when there is one (cut to 80 characters; for a class with `Important` and no responsibility, its description), and
 the location (`file:line` for a type). A system or owner row ends with its app count. An owner's id is written `owner:<name>`.
 If more types matched than are shown, a line says so and how to list them (`... N more types: find with entity=type and app=...`).
 The last line is `N shown of M`, the rows shown against the total that matched. With no match the answer is `No matches.`

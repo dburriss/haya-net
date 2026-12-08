@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Connection counts on apps in `ls`, `find` and the MCP `find`: `uses`, `used-by` and `users` (the people, mobile apps and agents that use it), equal to
+  what `app uses` and `app used-by` list (users apart from `used-by`). New filters `--unused` (used-by 0) and `--no-uses` (uses 0) on the CLI (C# and
+  TypeScript), and `unused` and `noUses` on the MCP `find`, answer "which apps does nothing depend on" in one call. JSON rows get `uses`, `usedBy`
+  and `users`. The cache is unchanged. See ADR031.
+
 ### Changed
 - **Breaking:** `impact --through-events` no longer reads the data description (the publish verbs heuristic, `Index.isPublish`) and no
   longer requires the broker to be an `[App(Kind = AppKind.Queue)]`. Mark the links with `Interaction` instead; without it the

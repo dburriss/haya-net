@@ -167,7 +167,12 @@ module QueryText =
                 let cells =
                     match noun with
                     | Resolve.Noun.System -> [ name; plural r.Apps "app" "apps"; summary r.Summary ]
-                    | Resolve.Noun.App -> [ name; r.Owner; summary r.Summary ]
+                    | Resolve.Noun.App ->
+                        let links =
+                            match r.Connections with
+                            | Some c -> $"uses {c.Uses} · used-by {c.UsedBy} · users {c.Users}"
+                            | None -> ""
+                        [ name; r.Owner; links; summary r.Summary ]
                     | Resolve.Noun.Owner -> [ name; plural r.Apps "app" "apps"; String.concat ", " r.Systems ]
                     | Resolve.Noun.Type ->
                         [ name; [ r.System; r.App ] |> List.filter (fun s -> s <> "") |> String.concat "/"; location r.Source r.Line ]
@@ -368,7 +373,12 @@ module QueryText =
                 | "owner" -> $"  {nApps r.Apps}"
                 | "system" -> $"  {nApps r.Apps}"
                 | _ -> ""
-            $"{id}  {r.Kind}  {r.Name}{lifecycle}{summary}{more}" + (if loc = "" then "" else "  " + loc)
+            // counts sit before the summary so that a long summary never pushes them out of a clipped line
+            let links =
+                match r.Connections with
+                | Some c -> $" uses {c.Uses} used-by {c.UsedBy} users {c.Users}"
+                | None -> ""
+            $"{id}  {r.Kind}  {r.Name}{lifecycle}{links}{summary}{more}" + (if loc = "" then "" else "  " + loc)
 
         /// One line per row; a hint to page when more remain.
         let ls (page: Query.Page) : string =
@@ -565,6 +575,12 @@ module QueryText =
                   yield! optional "tech" r.Tech
                   yield! optional "source" r.Source
                   if r.Line > 0 then "line", J.int r.Line
+                  match r.Connections with
+                  | Some c ->
+                      "uses", J.int c.Uses
+                      "usedBy", J.int c.UsedBy
+                      "users", J.int c.Users
+                  | None -> ()
                   if r.Kind = "system" || r.Kind = "owner" then "apps", J.int r.Apps
                   if r.Kind <> "type" then "types", J.int r.Types
                   if not r.Systems.IsEmpty then "systems", J.strings r.Systems ]
