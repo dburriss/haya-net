@@ -82,6 +82,7 @@ module Ids =
     let Unused = "unused"
     [<Literal>]
     let NoUses = "no_uses"
+    let ListEdges = "list_edges"
     [<Literal>]
     let Limit = "limit"
     [<Literal>]
@@ -297,6 +298,9 @@ module Commands =
         |> Command.arg (
             Arg.create Ids.NoUses |> Arg.long "no-uses" |> Arg.flag
             |> Arg.help "Only apps that depend on no other app: uses is 0 (apps only)")
+        |> Command.arg (
+            Arg.create Ids.ListEdges |> Arg.long "edges" |> Arg.flag
+            |> Arg.help "Add the names each app uses, as `app uses` lists them (apps only)")
         |> Command.arg (repeatable Ids.FilterApp "app" "Only types in this app, App or System/App (types only)")
 
     let private lsVerb (noun: string) =

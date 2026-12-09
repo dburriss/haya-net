@@ -50,6 +50,7 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `tag` | string | no | none | A tag. Narrows apps and types to those with it (any of several, as an array). Case is ignored. |
 | `unused` | boolean | no | `false` | `true` keeps the apps nothing depends on (`used-by` 0). Narrows apps only. |
 | `noUses` | boolean | no | `false` | `true` keeps the apps that depend on nothing (`uses` 0). Narrows apps only. With `unused`, the isolated apps. |
+| `edges` | boolean | no | `false` | `true` adds, to each app row, the names it uses (`-> A, B`, or `-> (nothing)`), the same set `relations` lists going out at depth 1. For `entity=app` (or no `entity`, which lists apps); other kinds reject it. One call replaces a `relations` call per app. |
 | `limit` | integer | no | `20`, or `100` without terms | Most rows per kind. Values below 1 count as 1. |
 
 **Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is

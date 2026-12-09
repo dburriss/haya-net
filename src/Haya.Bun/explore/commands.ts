@@ -73,6 +73,7 @@ const filters = (y: Builder): Builder => {
   r = repeatable(r, "tag", "Only apps and types with this tag (not for systems and owners)");
   r = flag(r, "unused", "Only apps that no other app depends on: used-by is 0 (apps only)");
   r = flag(r, "no-uses", "Only apps that depend on no other app: uses is 0 (apps only)");
+  r = flag(r, "edges", "Add the names each app uses, as `app uses` lists them (apps only)");
   return repeatable(r, "app", "Only types in this app, App or System/App (types only)");
 };
 
@@ -220,6 +221,7 @@ const filtersOf = (f: Flags) =>
     ofArray(many(f, "tag")),
     isOn(f, "unused"),
     isOn(f, "no-uses"),
+    isOn(f, "edges"),
   );
 
 /** An explore command as the CLI runs it: what to answer and where the index comes from. */

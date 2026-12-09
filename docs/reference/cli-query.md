@@ -64,11 +64,18 @@ not have is an error on `ls`, and leaves that kind out of `find`.
 | `--tag` | | yes | | yes |
 | `--unused` | | yes | | |
 | `--no-uses` | | yes | | |
+| `--edges` | | yes | | |
 
 `--tag` is case-insensitive. On an app it is the app's own tags; on a type it is the type's own tags (a class's tags over all its attributes), not its app's. `find` also matches a tag as a search term.
 
 `--unused` and `--no-uses` are switches, not value filters. `--unused` keeps the apps nothing depends on (`used-by` is 0, see below), `--no-uses`
 the apps that depend on nothing (`uses` is 0); together they keep the isolated apps. They are rejected on `system`, `owner` and `type` `ls`, and leave those kinds out of `find`.
+
+`--edges` is a switch that adds output rather than narrowing: each app row of `ls` and `find` also lists the names it uses, the entries `haya app uses <name>`
+gives at depth 1 (apps, system nodes and brokers; not users, not class level nodes), distinct and in name order, so a question over every dependency is one
+call, not one `uses` per app. Compact ends the row with ` -> A, B` (` -> (nothing)` when it uses nothing), text puts `-> A, B` on a wrapped cell, JSON adds
+`usesNames` (a list, empty when it uses nothing) to the app row. It combines with every filter (`app ls --edges --system Billing`) and is rejected on `system`,
+`owner` and `type`. Names are bare names; the JSON row also has `system`. See [ADR032](../adr/ADR032-bulk-edge-listing.md).
 
 **Connection counts.** Every app row of `ls` and `find` (and the apps listed by `system show` and `owner show`) carries three counts of its direct links, so a
 question such as "which apps does nothing depend on" is one call, not one `used-by` per app:

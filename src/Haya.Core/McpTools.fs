@@ -42,6 +42,7 @@ module McpTools =
             "Search systems, apps, owners (teams) and types by name or topic, or list a kind or filter without terms. Ranked rows: id, kind, name, summary, location. "
             + "Each app row carries its direct links: uses N (apps it depends on), used-by N (apps that depend on it), users N (people, mobile apps, agents; not apps). "
             + "unused=true lists apps with used-by 0, noUses=true apps with uses 0, so counting and leaf questions need one call. "
+            + "edges=true (entity=app) adds the names each app uses, so a question over every dependency is one call, not one per app. "
             + "Filters narrow; entity searches one kind only (type needs app or system)."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{\"terms\":{\"type\":\"string\",\"description\":\"Words to search for; omit to list by entity or filter\"},"
@@ -248,7 +249,7 @@ module McpTools =
     let private plural (n: int) (one: string) (many: string) = if n = 1 then $"{n} {one}" else $"{n} {many}"
 
     /// The filter arguments by the name `Query.filtersOf` uses (`kind` is the app kind), and what each is called here.
-    let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag"; "unused", "unused"; "no-uses", "noUses" ]
+    let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag"; "unused", "unused"; "no-uses", "noUses"; "edges", "edges" ]
 
     let private filtersOf (args: Args) : Result<Query.Filters, string> =
         result {
@@ -262,11 +263,12 @@ module McpTools =
             let! tags = optStrings "tag" args
             let! unused = optBool "unused" args
             let! noUses = optBool "noUses" args
+            let! edges = optBool "edges" args
             return
                 { Query.Filters.empty with
                     Systems = systems; Owners = owners; Lifecycles = lifecycles; Tiers = tiers; Kinds = kinds
                     Techs = techs; Apps = apps; Tags = tags
-                    Unused = defaultArg unused false; NoUses = defaultArg noUses false }
+                    Unused = defaultArg unused false; NoUses = defaultArg noUses false; Edges = defaultArg edges false }
         }
 
     let private runFind (rank: string list -> string list option) (index: Index.Index) (args: Args) : Result<ToolResult, string> =
@@ -469,7 +471,7 @@ module McpTools =
 
     let private argNames (tool: string) =
         match tool with
-        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "limit" ]
+        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "limit" ]
         | "show" -> [ "name"; "entity"; "full" ]
         | "relations" -> [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ]
         | _ -> [ "name"; "entity"; "throughEvents" ]

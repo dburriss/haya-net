@@ -41,6 +41,8 @@ module Query =
           Types: int
           /// An app: its direct connections. None for a system, owner or type (they get no counts).
           Connections: Connections option
+          /// An app listed with `Filters.Edges` (ADR032): the names `app uses` lists at depth 1, in name order. None otherwise.
+          UsesNames: string list option
           /// An owner: the systems it has apps or ownership in.
           Systems: string list }
 
@@ -96,11 +98,13 @@ module Query =
 
     /// The counts of an app from the same walk `show`, `uses` and `used-by` make (`Index.neighbours` over `Collaborates`,
     /// class level nodes left out), so each equals the length of what that verb lists.
+    let private neighbourEntities (index: Index.Index) (e: Index.Entity) (way: Index.Way) : Index.Entity list =
+        match Index.neighbours index e.Id way [ Index.Collaborates ] 1 with
+        | Some t -> t.Branches |> List.map (_.Entity) |> List.filter (fun x -> x.Kind <> Index.Type)
+        | None -> []
+
     let private connectionsOf (index: Index.Index) (e: Index.Entity) : Connections =
-        let side way =
-            match Index.neighbours index e.Id way [ Index.Collaborates ] 1 with
-            | Some t -> t.Branches |> List.map (_.Entity) |> List.filter (fun x -> x.Kind <> Index.Type)
-            | None -> []
+        let side = neighbourEntities index e
         let isUser (x: Index.Entity) = x.Kind = Index.User
         let outs, ins = side Index.Out, side Index.In
         { Uses = outs |> List.filter (isUser >> not) |> List.length
@@ -114,6 +118,7 @@ module Query =
           Owner = e.Owner; Lifecycle = e.Lifecycle; Tier = e.Tier; AppKind = e.AppKind; Tech = e.Tech; Source = e.Source
           Line = e.Line; Systems = []
           Connections = (if e.Kind = Index.App then Some (connectionsOf ctx.Index e) else None)
+          UsesNames = None
           Apps = (if e.Kind = Index.System then appsIn.Length else 0)
           Types =
               match e.Kind with
@@ -124,7 +129,7 @@ module Query =
     let private rowOfOwner (o: OwnerInfo) : Row =
         { Kind = "owner"; Id = o.Name; Name = o.Name; Qualified = o.Name; Summary = ""; System = ""; App = ""; Owner = ""
           Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = o.Apps.Length; Types = o.Types
-          Connections = None; Systems = o.Systems }
+          Connections = None; UsesNames = None; Systems = o.Systems }
 
     /// The row of a pointer (a type or app row is the entity; an owner is derived).
     let rowOf (index: Index.Index) (r: Resolve.Ref) : Row option =
@@ -150,12 +155,14 @@ module Query =
           /// Apps nothing depends on: `used-by` is 0 (apps only; users do not count, they are not apps).
           Unused: bool
           /// Apps that depend on nothing: `uses` is 0 (apps only).
-          NoUses: bool }
+          NoUses: bool
+          /// Not a filter but an output option that shares the apps-only rule (ADR032): list the names each app uses.
+          Edges: bool }
 
     module Filters =
         let empty : Filters =
             { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = []
-              Unused = false; NoUses = false }
+              Unused = false; NoUses = false; Edges = false }
 
         let isEmpty (f: Filters) = f = empty
 
@@ -170,13 +177,14 @@ module Query =
               if not f.Apps.IsEmpty then "app"
               if not f.Tags.IsEmpty then "tag"
               if f.Unused then "unused"
-              if f.NoUses then "no-uses" ]
+              if f.NoUses then "no-uses"
+              if f.Edges then "edges" ]
 
     /// The filters a noun has (the design's filter table).
     let filtersOf (noun: Resolve.Noun) : string list =
         match noun with
         | Resolve.Noun.System -> [ "owner" ]
-        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag"; "unused"; "no-uses" ]
+        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag"; "unused"; "no-uses"; "edges" ]
         | Resolve.Noun.Owner -> [ "system" ]
         | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app"; "tag" ]
 
@@ -229,6 +237,24 @@ module Query =
                 anyOf f.Systems row.System && matchesApp f.Apps e
                 && anyOf f.Owners (from (_.Owner)) && anyOf f.Lifecycles (from (_.Lifecycle)) && anyOf f.Tiers (from (_.Tier))
                 && hasTag f.Tags e
+
+    /// With `Filters.Edges`, the apps' rows carry the names they use: the entries `app uses` lists at depth 1 (the same
+    /// `Index.neighbours` walk as the counts, users and class level nodes left out), distinct, in name order (ADR032).
+    let private withEdges (ctx: Ctx) (f: Filters) (rows: Row list) : Row list =
+        if not f.Edges then rows
+        else
+            rows
+            |> List.map (fun r ->
+                match Map.tryFind r.Id ctx.Index.ById with
+                | Some e when e.Kind = Index.App ->
+                    let names =
+                        neighbourEntities ctx.Index e Index.Out
+                        |> List.filter (fun x -> x.Kind <> Index.User)
+                        |> List.map (_.Name)
+                        |> List.distinct
+                        |> List.sortBy (fun n -> lower n, n)
+                    { r with UsesNames = Some names }
+                | _ -> r)
 
     let private rowsOf (ctx: Ctx) (noun: Resolve.Noun) : Row list =
         match noun with
@@ -321,6 +347,7 @@ module Query =
                     else rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
                 let skipped = ordered |> List.skip (min (max 0 options.Offset) ordered.Length)
                 let rows = match options.Limit with Some n -> skipped |> List.truncate (max 0 n) | None -> skipped
+                let rows = withEdges ctx options.Filters rows
                 Ok { Noun = noun; Total = ordered.Length; Offset = max 0 options.Offset; Rows = rows }
 
     // ------------------------------------------------------------------------------------------ roll-ups
@@ -582,7 +609,7 @@ module Query =
                 else
                     let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
                     let ranked = rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
-                    { Total = ranked.Length; Rows = List.truncate cap ranked }
+                    { Total = ranked.Length; Rows = List.truncate cap ranked |> withEdges ctx options.Filters }
             let types = group Resolve.Noun.Type options.TypeCap
             { Terms = terms
               Systems = group Resolve.Noun.System options.Limit

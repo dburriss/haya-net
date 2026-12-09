@@ -42,7 +42,8 @@ module QueryCommand =
           Apps = Matches.getMany Ids.FilterApp m
           Tags = Matches.getMany Ids.FilterTag m
           Unused = Matches.flag Ids.Unused m
-          NoUses = Matches.flag Ids.NoUses m }
+          NoUses = Matches.flag Ids.NoUses m
+          Edges = Matches.flag Ids.ListEdges m }
 
     /// Maps the matches of `<noun> <verb>` (or `find`, with `noun` None and verb "find") to a request.
     let mapRequest (noun: Resolve.Noun option) (verb: string) (m: Matches) : Result<Request, string> =

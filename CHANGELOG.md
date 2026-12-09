@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `app ls --edges` (CLI, C# and TypeScript) and `edges` on the MCP `find` add the names each app uses to its row: the set `app uses <name>` lists at
+  depth 1, so a question over every dependency is one call instead of one `uses` per app. Compact rows end with ` -> A, B`, JSON rows get `usesNames`.
+  Apps only; rejected on the other kinds. The cache is unchanged. See ADR032.
+
 ### Fixed
 - `crc`: the Collaborators table has one row per name. A collaborator or user declared on several classes was repeated, and a declaration
   without a description left its row blank. Rows are grouped by name (case-insensitive) and list each distinct component and description.

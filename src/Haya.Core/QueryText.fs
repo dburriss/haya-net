@@ -172,7 +172,8 @@ module QueryText =
                             match r.Connections with
                             | Some c -> $"uses {c.Uses} · used-by {c.UsedBy} · users {c.Users}"
                             | None -> ""
-                        [ name; r.Owner; links; summary r.Summary ]
+                        let uses = match r.UsesNames with Some ns -> [ "-> " + (if ns.IsEmpty then "(nothing)" else commas ns) ] | None -> []
+                        [ name; r.Owner; links; summary r.Summary ] @ uses
                     | Resolve.Noun.Owner -> [ name; plural r.Apps "app" "apps"; String.concat ", " r.Systems ]
                     | Resolve.Noun.Type ->
                         [ name; [ r.System; r.App ] |> List.filter (fun s -> s <> "") |> String.concat "/"; location r.Source r.Line ]
@@ -378,7 +379,12 @@ module QueryText =
                 match r.Connections with
                 | Some c -> $" uses {c.Uses} used-by {c.UsedBy} users {c.Users}"
                 | None -> ""
-            $"{id}  {r.Kind}  {r.Name}{lifecycle}{links}{summary}{more}" + (if loc = "" then "" else "  " + loc)
+            // edges (ADR032) end the line, after the summary: one row per app stays greppable and the names are the tail
+            let edges =
+                match r.UsesNames with
+                | Some ns -> " -> " + (if ns.IsEmpty then "(nothing)" else String.concat ", " ns)
+                | None -> ""
+            $"{id}  {r.Kind}  {r.Name}{lifecycle}{links}{summary}{more}" + (if loc = "" then "" else "  " + loc) + edges
 
         /// One line per row; a hint to page when more remain.
         let ls (page: Query.Page) : string =
@@ -580,6 +586,9 @@ module QueryText =
                       "uses", J.int c.Uses
                       "usedBy", J.int c.UsedBy
                       "users", J.int c.Users
+                  | None -> ()
+                  match r.UsesNames with
+                  | Some ns -> "usesNames", J.strings ns
                   | None -> ()
                   if r.Kind = "system" || r.Kind = "owner" then "apps", J.int r.Apps
                   if r.Kind <> "type" then "types", J.int r.Types
