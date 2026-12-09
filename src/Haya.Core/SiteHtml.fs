@@ -172,23 +172,37 @@ module SiteHtml =
         | Capabilities rows -> "Capabilities", [ "Overview", OverviewPath; "Capabilities", "" ], capabilities path rows
         | Explorer -> "Explorer", [], ""
 
-    /// The explorer page is the viewer's own html, so the way back to the site is put in its button bar, in front of the
-    /// docs link (which the viewer styles like the buttons). The viewer is unchanged, so `diagram -f html` is too.
-    let private withSiteLinks (explorer: string) : string =
-        let anchor = "<a id=\"docs\""
-        let at = explorer.IndexOf anchor
-        if at < 0 then explorer
+    /// The explorer page of the site: the viewer's own html with the site's nav above it (ADR033), so it navigates like every other
+    /// page. The viewer's CSP (`default-src 'none'`) blocks `assets/*` and `fetch`, so the nav's styles, its search script and the
+    /// search data (`searchData`, the `window.HAYA_SEARCH = ...;` script) are inlined. The viewer fills the height below the nav.
+    /// Nothing is changed in the viewer itself, so `diagram -f html` is unchanged. Html without a `<body>` followed by `<div id="app"`
+    /// is returned as it is.
+    let explorerPage (searchData: string) (explorer: string) : string =
+        let bodyAnchor = "<body>\n<div id=\"app\">"
+        let at = explorer.IndexOf bodyAnchor
+        let close = explorer.LastIndexOf "</body>"
+        let head = explorer.IndexOf "</head>"
+        if at < 0 || close < at || head < 0 || head > at then explorer
         else
-            let links =
-                [ "Overview", SiteModel.OverviewPath; "Owners", SiteModel.OwnersPath; "Systems", SiteModel.SystemsPath; "Capabilities", SiteModel.CapabilitiesPath ]
-                |> List.map (fun (text, target) -> "<a href=\"../" + target + "\">" + text + "</a>")
-                |> String.concat ""
-            explorer.Substring(0, at) + links + explorer.Substring at
+            let layout =
+                "<style>\n"
+                + SiteTheme.navCss
+                + "body { display: flex; flex-direction: column; }\n#app { flex: 1; height: auto; min-height: 0; }\n</style>\n"
+            let appStart = at + "<body>\n".Length
+            explorer.Substring(0, head)
+            + layout
+            + explorer.Substring(head, at - head)
+            + "<body data-root=\"" + prefixOf ExplorerPath + "\">\n"
+            + nav ExplorerPath
+            + "\n"
+            + explorer.Substring(appStart, close - appStart)
+            + "<script>\n" + searchData + "</script>\n<script>\n" + SiteTheme.navJs + "</script>\n"
+            + explorer.Substring close
 
-    /// The html of a page. `explorer` is the explorer's own html (`Explore.render`), used for the explorer page.
+    /// The html of a page. `explorer` is the html of the explorer page as it is to be written (`explorerPage`).
     let render (explorer: string) (page: Page) : string =
         match page with
-        | Explorer -> withSiteLinks explorer
+        | Explorer -> explorer
         | _ ->
             let title, trail, body = content page
             SiteFrame.page (pathOf page) (title + " - Haya") trail body

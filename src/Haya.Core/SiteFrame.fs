@@ -32,7 +32,8 @@ module SiteFrame =
         | parts when parts[0] = "apps" -> "systems"
         | parts -> parts[0]
 
-    let private nav (path: string) =
+    /// The nav bar at `path`: brand, the five sections (the current one marked) and the slot the search script fills.
+    let nav (path: string) =
         let section = sectionOf path
         let items =
             navItems

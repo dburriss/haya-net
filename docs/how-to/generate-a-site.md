@@ -24,7 +24,7 @@ Open `site/index.html` in a browser. It needs no server.
 - **Apps**: a CRC view (a table of responsibilities with the components that carry them, and a table of collaborators with their components, tech and description) with the app's tech, owner, repository, tier,
   lifecycle and tags, and a link into the explorer.
 - **Capabilities**: every responsibility of every app, once per distinct text, with the apps that provide it and the components that carry it; filter the table as you type, and the nav search finds capabilities too.
-- **Explorer**: the same page as `haya diagram -f html -d components`, with links back to the site.
+- **Explorer**: the same page as `haya diagram -f html -d components`, under the site's nav bar and search.
 
 The pages are built from the attributes, so what shows up is what you annotated. Metadata you left out is left blank. An owner is a
 name written on an app, so an owner that only appears on an external system has no page of its own.

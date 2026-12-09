@@ -20,8 +20,8 @@ module Site =
     /// Every page of the index. The explorer is always the last.
     let routes (index: Index.Index) : Route list = SiteModel.build index
 
-    /// A page as html or json. `explorer` is the explorer's own html (`Explore.sprintHtml` of the apps of the index); it is the
-    /// html of the explorer page and unused by every other page.
+    /// A page as html or json. `explorer` is the html of the explorer page as written (`SiteHtml.explorerPage` of
+    /// `Explore.sprintHtml` of the apps of the index); it is unused by every other page.
     let render (explorer: string) (format: Format) (page: Page) : string =
         match format with
         | Html -> SiteHtml.render explorer page
@@ -35,13 +35,15 @@ module Site =
     let files (explorer: string) (index: Index.Index) : (string * string) list =
         let rs = routes index
         let searchJson = rs |> SiteJson.search |> Serializer.toJson
+        let searchScript = "window.HAYA_SEARCH = " + (rs |> SiteJson.search |> Serializer.toScriptSafeJson) + ";\n"
+        let explorerPage = SiteHtml.explorerPage searchScript explorer
         [ for r in rs do
-            yield r.Path, render explorer Html r.Page
-            yield withJsonPath r.Path, render explorer Json r.Page
+            yield r.Path, render explorerPage Html r.Page
+            yield withJsonPath r.Path, render explorerPage Json r.Page
           yield "assets/style.css", SiteTheme.css
           yield "assets/app.js", SiteTheme.js
           yield "assets/search.json", searchJson
-          yield "assets/search.js", "window.HAYA_SEARCH = " + (rs |> SiteJson.search |> Serializer.toScriptSafeJson) + ";\n" ]
+          yield "assets/search.js", searchScript ]
 
     /// Every file of the site of a persisted index: the explorer (at components detail, as `diagram -f html -d components`
     /// draws it) is built from the index's apps and the viewer settings, then `files`. Both CLIs call this so their output

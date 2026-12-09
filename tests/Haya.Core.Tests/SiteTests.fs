@@ -70,12 +70,39 @@ let ``Only owners with apps have a page; the others are plain text`` () =
     | _ -> ()
 
 [<Fact>]
-let ``The explorer page links back to the site and keeps the viewer's own html`` () =
-    let viewer = "<header><a id=\"docs\" href=\"x\">Docs</a></header>"
-    let out = Site.render viewer Site.Html (page exampleRoutes.Value "explorer/index.html")
-    Assert.Contains("<a href=\"../index.html\">Overview</a><a href=\"../owners/index.html\">Owners</a><a href=\"../systems/index.html\">Systems</a><a href=\"../capabilities/index.html\">Capabilities</a><a id=\"docs\"", out)
-    // no docs link to anchor on: untouched
-    Assert.Equal("<html>EXPLORER</html>", html exampleRoutes.Value "explorer/index.html")
+let ``The explorer page has the site's nav above the viewer, with its search data inlined`` () =
+    let viewer = "<!doctype html>\n<html>\n<head>\n<title>T</title>\n</head>\n<body>\n<div id=\"app\">VIEWER</div>\n<script>var x;</script>\n</body>\n</html>\n"
+    let out = Site.files viewer (indexOf [ appOf "Orders" "Shop" "Team" "" ]) |> List.find (fun (p, _) -> p = "explorer/index.html") |> snd
+    Assert.Contains("<span class=\"brand\">Haya</span>", out)
+    Assert.Contains("<a class=\"item\" href=\"../index.html\">Overview</a>", out)
+    Assert.Contains("<a class=\"item\" href=\"../owners/index.html\">Owners</a>", out)
+    Assert.Contains("<a class=\"item\" href=\"../systems/index.html\">Systems</a>", out)
+    Assert.Contains("<a class=\"item\" href=\"../capabilities/index.html\">Capabilities</a>", out)
+    Assert.Contains("<a class=\"item\" href=\"../explorer/index.html\" aria-current=\"page\">Explorer</a>", out)
+    Assert.Contains("id=\"site-search\"", out)
+    Assert.Contains("<body data-root=\"../\">", out)
+    // the search data and script are inline (the viewer's CSP blocks assets and fetch), before the viewer's own script
+    Assert.Contains("window.HAYA_SEARCH = ", out)
+    Assert.Contains("\"Orders\"", out)
+    Assert.DoesNotContain("src=\"", out)
+    Assert.Contains(SiteTheme.navCss, out)
+    Assert.True(out.IndexOf "window.HAYA_SEARCH" < out.IndexOf "getElementById(\"site-search\")")
+    // the nav is above the viewer, which is still there with its own script
+    Assert.True(out.IndexOf "id=\"site-search\"" < out.IndexOf "<div id=\"app\">VIEWER</div>")
+    Assert.Contains("<script>var x;</script>", out)
+
+[<Fact>]
+let ``The explorer html without a body and app to anchor on is returned unchanged`` () =
+    Assert.Equal("<html>EXPLORER</html>", SiteHtml.explorerPage "window.HAYA_SEARCH = {};\n" "<html>EXPLORER</html>")
+    let files = Site.files explorer (indexOf [])
+    Assert.Equal("<html>EXPLORER</html>", files |> List.find (fun (p, _) -> p = "explorer/index.html") |> snd)
+
+[<Fact>]
+let ``Normal pages still carry the nav styles that the explorer inlines`` () =
+    Assert.Contains(SiteTheme.navCss, SiteTheme.css)
+    let files = Site.files explorer (indexOf [ appOf "Orders" "Shop" "Team" "" ])
+    Assert.Contains(SiteTheme.navCss, files |> List.find (fun (p, _) -> p = "assets/style.css") |> snd)
+    Assert.Contains("<nav class=\"nav\">", files |> List.find (fun (p, _) -> p = "index.html") |> snd)
 
 [<Fact>]
 let ``The monorepo has three apps in one system`` () =

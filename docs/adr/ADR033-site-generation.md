@@ -22,7 +22,7 @@ that data should also be servable later (`haya site serve`) as html for people a
   collaborators with their components, plus tech, owner, repository, tier, lifecycle, tags, uses and used-by), a capabilities page (every responsibility of every app, once per text, searchable, with the apps that provide it), and the existing explorer page.
   Empty metadata is left blank.
 - **Navigation and search:** a nav bar and breadcrumbs on every page; a search box over `assets/search.json`, and sort and filter on tables. Pages
-  work without JavaScript; it only adds search, sort and filter. Links are relative, so the site works from `file://`.
+  work without JavaScript; it only adds search, sort and filter. Links are relative, so the site works from `file://`. The explorer page gets the same nav and search as the other pages, inlined (styles, script and search data) because the viewer's content security policy blocks `assets/*` and `fetch`; the viewer itself is unchanged.
 - **Plain styling for now.** A look shared with the explorer is a later change.
 - **Rendering stays in Core, Fable-safe.** There is no markdown renderer in Core, so the CRC is rendered as html from the index data rather than
   from `Crc.fs` markdown.

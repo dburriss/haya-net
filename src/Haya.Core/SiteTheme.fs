@@ -5,6 +5,33 @@ namespace Haya.Core
 /// Every page is navigable without it.
 module SiteTheme =
 
+    /// The nav bar's own styles: scoped under `.nav` (its variables too), so the explorer page, which has its own global styles
+    /// and no `assets/style.css` (its CSP blocks it), can inline just this. The other pages get it as part of `css`.
+    let navCss =
+        """.nav {
+  --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --accent: #0969da; --card: #f6f8fa; --head: #f0f3f6;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); flex: none;
+}
+@media (prefers-color-scheme: dark) {
+  .nav { --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --accent: #58a6ff; --card: #161b22; --head: #1c2128; }
+}
+/* the explorer has its own theme switch, which sets data-theme on the page */
+:root[data-theme="dark"] .nav { --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --accent: #58a6ff; --card: #161b22; --head: #1c2128; }
+:root[data-theme="light"] .nav { --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --accent: #0969da; --card: #f6f8fa; --head: #f0f3f6; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
+.nav .brand { font-weight: 700; color: var(--fg); }
+.nav a { text-decoration: none; }
+.nav a.item:hover { text-decoration: underline; }
+.nav a.item { color: var(--fg); padding: 2px 0; border-bottom: 2px solid transparent; }
+.nav a.item[aria-current="page"] { border-bottom-color: var(--accent); font-weight: 600; }
+.nav .search { position: relative; margin-left: auto; }
+.nav .search input { width: 240px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.nav .results { position: absolute; right: 0; top: 34px; width: 360px; max-width: 90vw; margin: 0; padding: 4px 0; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.2); z-index: 10; }
+.nav .results li a { display: block; padding: 5px 12px; color: var(--fg); }
+.nav .results li a:hover, .nav .results li a:focus { background: var(--head); text-decoration: none; }
+.nav .results .kind { color: var(--muted); font-size: 12px; margin-left: 6px; }
+"""
+
     let css =
         """:root {
   --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --accent: #0969da; --card: #f6f8fa; --head: #f0f3f6;
@@ -16,17 +43,9 @@ module SiteTheme =
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
-.nav .brand { font-weight: 700; color: var(--fg); }
-.nav a.item { color: var(--fg); padding: 2px 0; border-bottom: 2px solid transparent; }
-.nav a.item[aria-current="page"] { border-bottom-color: var(--accent); font-weight: 600; }
-.search { position: relative; margin-left: auto; }
-.search input { width: 240px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
-.results { position: absolute; right: 0; top: 34px; width: 360px; max-width: 90vw; margin: 0; padding: 4px 0; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.2); z-index: 10; }
-.results li a { display: block; padding: 5px 12px; color: var(--fg); }
-.results li a:hover, .results li a:focus { background: var(--head); text-decoration: none; }
-.results .kind { color: var(--muted); font-size: 12px; margin-left: 6px; }
-main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+"""
+        + navCss
+        + """main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
 .crumbs { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .crumbs a + a::before, .crumbs span::before { content: "/"; margin: 0 6px; color: var(--muted); }
 h1 { margin: 4px 0 8px; font-size: 26px; }
@@ -52,7 +71,7 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
 """
 
-    let js =
+    let private jsHead =
         """(function () {
   "use strict";
   var root = document.body.getAttribute("data-root") || "";
@@ -63,8 +82,10 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
     if (text !== undefined) e.textContent = text;
     return e;
   }
+"""
 
-  // ---- search: a box in the nav over assets/search.json (or window.HAYA_SEARCH, which also works from file://)
+    let private jsSearch =
+        """  // ---- search: a box in the nav over assets/search.json (or window.HAYA_SEARCH, which also works from file://)
   var slot = document.getElementById("site-search");
   if (slot) {
     var input = el("input");
@@ -111,8 +132,10 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
       if (e.key === "Enter") { var a = list.querySelector("a"); if (a) location.href = a.href; }
     });
   }
+"""
 
-  // ---- tables: click a header to sort, a filter box above each table with more than one row, or always when it has data-filter="always"
+    let private jsTables =
+        """  // ---- tables: click a header to sort, a filter box above each table with more than one row, or always when it has data-filter="always"
   document.querySelectorAll("table.sortable").forEach(function (table) {
     var body = table.tBodies[0];
     if (!body) return;
@@ -144,3 +167,9 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
   });
 })();
 """
+
+    let js = jsHead + "\n" + jsSearch + "\n" + jsTables
+
+    /// The nav's search alone, for the explorer page (which cannot load `assets/app.js`): reads `data-root` from the body and
+    /// the search index from `window.HAYA_SEARCH`, so the page inlines that before this.
+    let navJs = jsHead + "\n" + jsSearch + "})();\n"
