@@ -14,6 +14,7 @@ module Crc =
         [r.Description; componentCell r.ComponentName r.ComponentSource]
 
     let internal collaboratorRow (c: CollaboratorDescriptor) =
+        // the declaration of a user on one class may leave the description to another (ADR027), so the table shows the merged one
         // an agent or a mobile app says what it is before its description (a person is the default, and says nothing)
         let kind = if not c.User then "" else (match c.Kind with AppKind.Agent -> "[AI agent]" | AppKind.MobileApp -> "[Mobile app]" | _ -> "")
         let description = if kind = "" then c.Description elif c.Description = "" then kind else kind + " " + c.Description
@@ -24,10 +25,32 @@ module Crc =
         |> Markdown.addHeading level "Responsibilities"
         |> Markdown.addTable ["Responsibility"; "Component"] (app.Responsibilities |> List.map responsibilityRow)
 
+    /// A user's row carries the description, kind and relationship of the user as merged from all its declarations.
+    let private userMerged (app: App) (c: CollaboratorDescriptor) =
+        if not c.User || c.Name = "" then c
+        else
+            let declared = Users.declarations app.Collaborators |> List.tryFind (fun (_, ds) -> ds |> List.exists (fun d -> d.Name.ToLowerInvariant() = c.Name.ToLowerInvariant()))
+            match declared with
+            | Some (_, ds) -> let m = Users.merge ds in { c with Description = m.Description; Kind = m.Kind }
+            | None -> c
+
+    /// One row per collaborator name (case-insensitive, in the order first seen): a name declared several times lists each
+    /// distinct component and each distinct description in its one row, so a name is never repeated in the table.
+    let internal collaboratorRows (app: App) =
+        let joinWith (sep: string) (xs: string list) = xs |> List.filter (fun x -> x <> "") |> List.distinct |> String.concat sep
+        app.Collaborators
+        |> List.map (userMerged app)
+        |> List.groupBy (fun c -> c.Name.ToLowerInvariant())
+        |> List.map (fun (_, cs) ->
+            let rows = cs |> List.map collaboratorRow
+            [ (List.head cs).Name
+              rows |> List.map (fun r -> r.[1]) |> joinWith ", "
+              rows |> List.map (fun r -> r.[2]) |> joinWith "<br>" ])
+
     let internal buildCollaboratorsForMd (level: int) (app: App) doc =
         doc
         |> Markdown.addHeading level "Collaborators"
-        |> Markdown.addTable ["Collaborator"; "Component"; "Description" ] (app.Collaborators |> List.map collaboratorRow)
+        |> Markdown.addTable ["Collaborator"; "Component"; "Description" ] (collaboratorRows app)
 
     /// The "Noteworthy components" table (ADR028). Nothing when the app has no `[Important]` class, so documents without
     /// one are unchanged.

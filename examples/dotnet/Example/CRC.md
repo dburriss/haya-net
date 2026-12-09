@@ -14,12 +14,11 @@ This document describes the components, responsibilities, and collaborators for 
 
 |Collaborator|Component|Description|
 |---|---|---|
-|Customer||Pays for the items in their cart|
+|Customer|[CustomerPayment](HayaEcomm.cs)|Pays for the items in their cart|
 |Checkout|[PaymentsController](HayaEcomm.cs)|Handles cart checkout for a customer|
 |Support Agent|[PaymentsController](HayaEcomm.cs)|[AI agent] LLM agent that helps the support team|
 |Visa Payment Provider|[VisaPaymentService](HayaEcomm.cs)|Handles payment processing of Visa cards|
 |Shipping Service|[ShippingService](HayaEcomm.cs)|Handles shipping of orders|
-|Customer|[CustomerPayment](HayaEcomm.cs)||
 |Shopper App|[CustomerPayment](HayaEcomm.cs)|[Mobile app] iOS and Android app of the shop|
 |ReceiptWorker|[PaymentEvents](HayaEcomm.cs)||
 |Payment Events|[PaymentEventPublisher](HayaEcomm.cs)||
