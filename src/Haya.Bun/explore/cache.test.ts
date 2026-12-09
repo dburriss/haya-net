@@ -79,6 +79,10 @@ describe("notes", () => {
     const recent = new Date("2026-03-01T00:00:00Z");
     utimesSync(file, recent, recent);
     expect(Cache.staleNote({ CreatedAt: "2026-02-01T00:00:00Z", Inputs: [file] })).toBe("cache is older than haya.json; --refresh to rebuild");
+    const change = Cache.newestChange({ CreatedAt: "2026-02-01T00:00:00Z", Inputs: [file] });
+    expect(change?.shown).toBe("haya.json");
+    expect(change?.time).toBe(recent.getTime());
+    expect(Cache.newestChange({ CreatedAt: "2026-04-01T00:00:00Z", Inputs: [file] })).toBeUndefined();
   });
 });
 

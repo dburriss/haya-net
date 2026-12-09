@@ -240,16 +240,22 @@ export const parseTime = (text: string): number | undefined => {
 };
 
 /**
- * The newest source file of the index's inputs when it is newer than the index itself: `cache is older than
- * src/shop.ts; --refresh to rebuild`. None when the index is current, or an input is gone or has no usable time.
+ * The newest source file of the index's inputs (path as shown, and its mtime in ms) when it is newer than the index itself.
+ * None when the index is current, or an input is gone or has no usable time. The counterpart of `IndexStore.newestChange`.
  */
-export const staleNote = (persisted: { CreatedAt: string; Inputs: Iterable<string> }): string | undefined => {
+export const newestChange = (persisted: { CreatedAt: string; Inputs: Iterable<string> }): { shown: string; time: number } | undefined => {
   const built = parseTime(persisted.CreatedAt);
   if (built === undefined) return undefined;
   const files = Array.from(persisted.Inputs).flatMap(sourceFilesOf).map(([path, shown]) => ({ shown, time: statSync(path).mtimeMs }));
   files.sort((a, b) => b.time - a.time);
   const newest = files[0];
-  return newest && newest.time > built ? `cache is older than ${newest.shown}; --refresh to rebuild` : undefined;
+  return newest && newest.time > built ? newest : undefined;
+};
+
+/** The newest source file when it is newer than the index: `cache is older than src/shop.ts; --refresh to rebuild`. */
+export const staleNote = (persisted: { CreatedAt: string; Inputs: Iterable<string> }): string | undefined => {
+  const newest = newestChange(persisted);
+  return newest ? `cache is older than ${newest.shown}; --refresh to rebuild` : undefined;
 };
 
 /** A cache with no entities answers every query with nothing, which looks like an answer: say what it means. */

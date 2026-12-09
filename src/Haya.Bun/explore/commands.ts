@@ -17,6 +17,7 @@ import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Cache from "./cache.ts";
+import { listen } from "./serve.ts";
 
 // ------------------------------------------------------------------------------------------ definitions
 
@@ -413,12 +414,13 @@ export const cacheClear = (f: Flags, cwd: string): Answer => {
       : failure(r.reason);
 };
 
-/** `haya site generate`: the cache as the explore commands load it, then every file of the site under the output folder. */
-export const siteGenerate = (f: Flags, cwd: string): Answer => {
+/** What `site generate` and `site serve` start from: the config, the cache as the explore commands load it, and how to rebuild it. */
+const openSiteSource = (f: { cache?: string; inputs: string[]; refresh: boolean }, cwd: string) => {
   const cfg = configOf(cwd, say);
   if (!cfg.ok) return failure(cfg.error);
-  const dir = str(f, "cache") ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
-  const store = Cache.loadOrBuild(dir, isOn(f, "refresh"), cwd, many(f, "input"), Array.from(Config.list(cfg.value, "cache.inputs")), say);
+  const dir = f.cache ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
+  const configured = Array.from(Config.list(cfg.value, "cache.inputs"));
+  const store = Cache.loadOrBuild(dir, f.refresh, cwd, f.inputs, configured, say);
   if (!store.ok) return failure(store.error);
   const s = store.value;
   if (!s.built) {
@@ -427,12 +429,67 @@ export const siteGenerate = (f: Flags, cwd: string): Answer => {
   }
   const empty = Cache.emptyNote(Cache.age(s.persisted.CreatedAt), Cache.entityCount(s));
   if (empty) say(empty);
-  const made = filesOfPersisted(Config.viewer(cfg.value), s.persisted, s.index);
+  return {
+    config: cfg.value,
+    store: s,
+    rebuild: () => Cache.loadOrBuild(dir, true, cwd, f.inputs, configured, say),
+  };
+};
+
+/** `haya site generate`: the cache as the explore commands load it, then every file of the site under the output folder. */
+export const siteGenerate = (f: Flags, cwd: string): Answer => {
+  const src = openSiteSource({ cache: str(f, "cache"), inputs: many(f, "input"), refresh: isOn(f, "refresh") }, cwd);
+  if ("code" in src) return src;
+  const made = filesOfPersisted(Config.viewer(src.config), src.store.persisted, src.store.index);
   if (made.tag === 1) return failure(made.fields[0]);
   const files = Array.from(made.fields[0]);
-  const folder = str(f, "output-path") ?? Config.outputPath(cfg.value, "site", "./site");
+  const folder = str(f, "output-path") ?? Config.outputPath(src.config, "site", "./site");
   for (const [path, content] of files) IO_write(IO_combine(folder, path), content);
   return { code: 0, out: `Wrote ${files.length} files to ${folder}`, err: "" };
+};
+
+export interface ServeArgs {
+  cwd: string;
+  cache?: string;
+  inputs: string[];
+  refresh: boolean;
+  host: string;
+  /** 0 picks a free port (the command line rejects it). */
+  port: number;
+  cors: boolean;
+  /** Called with the URL once listening. */
+  onListening?: (url: string) => void;
+}
+
+export interface ServeHandle {
+  /** 0 while serving; 1 when it could not start (`err` says why). */
+  code: number;
+  err: string;
+  url: string;
+  port: number;
+  stop(): void;
+}
+
+/**
+ * Opens the cache and starts serving the site (`haya site serve`). Notes go to stderr. Does not block: the returned handle
+ * is stopped with `stop()`. A failure to start has `code` 1, a message in `err` and a no-op `stop`.
+ */
+export const serveSite = (a: ServeArgs): ServeHandle => {
+  const failed = (message: string): ServeHandle => ({ code: 1, err: `Error: ${message}`, url: "", port: 0, stop: () => {} });
+  try {
+    const src = openSiteSource({ cache: a.cache, inputs: a.inputs, refresh: a.refresh }, a.cwd);
+    if ("code" in src) return { code: 1, err: src.err, url: "", port: 0, stop: () => {} };
+    let serving;
+    try {
+      serving = listen({ viewer: Config.viewer(src.config), store: src.store, rebuild: src.rebuild, host: a.host, port: a.port, cors: a.cors, say });
+    } catch (e) {
+      return failed(e instanceof Error ? e.message : String(e));
+    }
+    a.onListening?.(serving.url);
+    return { code: 0, err: "", url: serving.url, port: serving.port, stop: serving.stop };
+  } catch (e) {
+    return failed(e instanceof Error ? e.message : String(e));
+  }
 };
 
 /** Runs whatever `registerExplore` was asked for and sets the exit code. */
@@ -452,8 +509,25 @@ export const dispatch = (noun: string | undefined, verb: string, f: Flags): void
 export const dispatchSite = (sub: "generate" | "serve", f: Flags): void => {
   if (sub === "serve") {
     const port = parsePort(f["port"]);
-    // placeholder: the server replaces the line below (step 4)
-    print(failure(port.ok ? "site serve is not implemented yet" : port.error));
+    if (!port.ok) return print(failure(port.error));
+    const handle = serveSite({
+      cwd: process.cwd(),
+      cache: str(f, "cache"),
+      inputs: many(f, "input"),
+      refresh: isOn(f, "refresh"),
+      host: str(f, "host") ?? "127.0.0.1",
+      port: port.value,
+      cors: isOn(f, "cors"),
+      onListening: (url) => process.stdout.write(`Serving site at ${url} (Ctrl-C to stop)\n`),
+    });
+    if (handle.code !== 0) return print({ code: handle.code, out: "", err: handle.err });
+    // a clean stop on Ctrl-C or SIGTERM; the listening server keeps the process alive until then
+    const stop = () => {
+      handle.stop();
+      process.exit(0);
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
     return;
   }
   try {
