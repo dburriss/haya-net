@@ -57,6 +57,7 @@
         <Compile Include="SiteFrame.fs" />
         <Compile Include="SiteHtml.fs" />
         <Compile Include="Site.fs" />
+        <Compile Include="Serve.fs" />
         <Compile Include="Diagram.fs" />
         <Compile Include="Markdown.fs" />
         <Compile Include="Crc.fs" />
