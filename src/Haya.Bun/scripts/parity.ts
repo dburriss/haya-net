@@ -399,9 +399,80 @@ for (const e of exploreExamples) {
   compareSite(e.prefix, net, bun, (t) => withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t)))), withoutNamespaces);
 }
 
+// `site serve`: both servers answer the same requests over HTTP from the same describe-file fixture (two starts per tool: one
+// without and one with --cors). Status, Content-Type, Vary, Allow and the body must match byte for byte. Known accepted
+// differences (Date, Server, Content-Length casing on HEAD, no Content-Length on 204, dot-segment paths) are not compared.
+let serveTotal = 0;
+{
+  const netDll = join(tool, "bin/Debug/net10.0/Haya.Tool.dll");
+  const freePort = () => { const s = Bun.serve({ port: 0, fetch: () => new Response("") }); const p = s.port as number; s.stop(true); return p; };
+  const start = async (label: string, cmd: string[], cwd: string, port: number) => {
+    const proc = Bun.spawn(cmd, { cwd, stdout: "ignore", stderr: "ignore", env: { ...process.env } });
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      if (proc.exitCode !== null) throw new Error(`${label} server exited early (${proc.exitCode})`);
+      try { await fetch(`http://127.0.0.1:${port}/`); return proc; } catch { await Bun.sleep(300); }
+    }
+    proc.kill();
+    throw new Error(`${label} server did not start`);
+  };
+  const stopAll = async (procs: { kill: () => void; exited: Promise<number> }[]) => {
+    for (const p of procs) p.kill();
+    await Promise.all(procs.map((p) => p.exited));
+  };
+  const seen = (r: Response, names: string[]) => names.map((n) => `${n}: ${r.headers.get(n) ?? "-"}`).join("; ");
+  const checks: { label: string; path: string; init?: RequestInit }[] = [
+    { label: "/", path: "/" },
+    { label: "/ Accept json", path: "/", init: { headers: { Accept: "application/json" } } },
+    { label: "/index.json", path: "/index.json" },
+    { label: "/?format=json", path: "/?format=json" },
+    { label: "app page", path: "/apps/ordering/api" },
+    { label: "app page .json", path: "/apps/ordering/api.json" },
+    { label: "system page", path: "/systems/ordering" },
+    { label: "system page .json", path: "/systems/ordering.json" },
+    { label: "owner page", path: "/owners/ordering-team" },
+    { label: "owner page .json", path: "/owners/ordering-team.json" },
+    { label: "404", path: "/nope" },
+    { label: "406 Accept image/png", path: "/", init: { headers: { Accept: "image/png" } } },
+    { label: "405 POST", path: "/", init: { method: "POST", body: "x=1" } },
+    { label: "/assets/style.css", path: "/assets/style.css" },
+    { label: "/assets/search.json", path: "/assets/search.json" },
+    { label: "OPTIONS", path: "/", init: { method: "OPTIONS" } },
+  ];
+  const group = async (cors: boolean) => {
+    const tag = cors ? "cors" : "plain";
+    const netPort = freePort(), bunPort = freePort();
+    const netArgs = ["site", "serve", "--host", "127.0.0.1", "--port", String(netPort), "--cache", join(out, `serve-cache-net-${tag}`), ...fixtures.flatMap((i) => ["--input", i]), ...(cors ? ["--cors"] : [])];
+    const bunArgs = ["site", "serve", "--host", "127.0.0.1", "--port", String(bunPort), "--cache", join(out, `serve-cache-bun-${tag}`), ...fixtures.flatMap((i) => ["--input", i]), ...(cors ? ["--cors"] : [])];
+    const procs: Awaited<ReturnType<typeof start>>[] = [];
+    try {
+      procs.push(await start(".NET", ["dotnet", netDll, ...netArgs], out, netPort));
+      procs.push(await start("Bun", ["bun", "run", hayaTs, ...bunArgs], out, bunPort));
+      // the cors group only checks one 200 and the preflight, the plain group everything (the CORS headers are compared in both)
+      for (const c of cors ? [checks[0], checks[checks.length - 1]] : checks) {
+        const label = `serve ${tag}: ${c.label}`;
+        serveTotal++;
+        const [n, b] = await Promise.all([fetch(`http://127.0.0.1:${netPort}${c.path}`, c.init), fetch(`http://127.0.0.1:${bunPort}${c.path}`, c.init)]);
+        const names = ["content-type", "vary", "allow", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-max-age"];
+        const [nb, bb] = await Promise.all([n.text(), b.text()]);
+        if (n.status === b.status && seen(n, names) === seen(b, names) && nb === bb) console.log(`PASS  ${label} (${n.status})`);
+        else { failed++; console.log(`FAIL  ${label}: .NET ${n.status} [${seen(n, names)}] ${nb.length} bytes; Bun ${b.status} [${seen(b, names)}] ${bb.length} bytes`); }
+      }
+    } catch (e) {
+      serveTotal++;
+      failed++;
+      console.log(`FAIL  serve ${tag}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      await stopAll(procs);
+    }
+  };
+  await group(false);
+  await group(true);
+}
+
 rmSync(out, { recursive: true, force: true });
 if (failed > 0) {
-  console.error(`${failed} of ${total + configTotal + exploreTotal + siteTotal} outputs differ`);
+  console.error(`${failed} of ${total + configTotal + exploreTotal + siteTotal + serveTotal} outputs differ`);
   process.exit(1);
 }
-console.log(`All ${total + configTotal + exploreTotal + siteTotal} outputs identical`);
+console.log(`All ${total + configTotal + exploreTotal + siteTotal + serveTotal} outputs identical`);

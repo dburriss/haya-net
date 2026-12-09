@@ -31,6 +31,7 @@
         <Compile Include="QueryTextTests.fs" />
         <Compile Include="SiteTests.fs" />
         <Compile Include="ServeTests.fs" />
+        <Compile Include="SiteServeTests.fs" />
         <Compile Include="ConnectionTests.fs" />
     <Compile Include="EdgesTests.fs" />
         <Compile Include="ConfigTests.fs" />
