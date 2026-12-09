@@ -323,6 +323,7 @@ let ``The capabilities json and search item`` () =
     Assert.Contains("\"kind\": \"capabilities\"", json)
     Assert.Contains("\"version\": \"0.1\"", json)
     Assert.Contains("\"name\": \"charges CARDS\"", json)
+    Assert.Contains("\"id\": \"charges-cards\"", json)
     Assert.Contains("\"url\": \"apps/shop/billing/index.html\"", json)
     Assert.Contains("\"system\": \"Shop\"", json)
     let overview = Site.render explorer Site.Json (page capRoutes.Value "index.html")
@@ -330,7 +331,7 @@ let ``The capabilities json and search item`` () =
     let search = Site.files explorer (indexOf [ App.ofDescriptors [ appMeta "Orders"; resp "Takes orders" "S" "" ] |> App.withComponents [] ]) |> List.find (fun (p, _) -> p = "assets/search.json") |> snd
     Assert.Contains("\"kind\": \"capability\"", search)
     Assert.Contains("\"name\": \"Takes orders\"", search)
-    Assert.Contains("\"url\": \"capabilities/index.html\"", search)
+    Assert.Contains("\"url\": \"capabilities/index.html#takes-orders\"", search)
 
 [<Fact>]
 let ``No responsibilities gives an empty but valid capabilities page`` () =
@@ -383,3 +384,29 @@ let ``Unacceptable and unknown`` () =
     Assert.Equal(Site.NotAcceptable, negotiate "/" "text/html;q=0")
     Assert.Equal(Site.NotFound, negotiate "/nope/" "text/html")
     Assert.Equal(Site.NotFound, negotiate "/owners/nobody/index.json" "")
+
+[<Fact>]
+let ``Capability rows have deterministic unique ids, a suffix for texts that slug alike`` () =
+    let app = App.ofDescriptors [ appMeta "A"; resp "A b" "X" ""; resp "A-b" "X" ""; resp "!!!" "X" ""; resp "???" "X" "" ] |> App.withComponents []
+    let rs = Site.routes (indexOf [ app ])
+    let h = html rs "capabilities/index.html"
+    Assert.Contains("<tr id=\"a-b\">", h)
+    Assert.Contains("<tr id=\"a-b-2\">", h)
+    Assert.Contains("<tr id=\"capability\">", h)
+    Assert.Contains("<tr id=\"capability-2\">", h)
+    Assert.Equal<string>(h, html (Site.routes (indexOf [ app ])) "capabilities/index.html")
+    let json = Site.render explorer Site.Json (page rs "capabilities/index.html")
+    Assert.Contains("\"id\": \"a-b-2\"", json)
+    // the other tables' rows have no id
+    Assert.DoesNotContain("<tr id=", html capRoutes.Value "systems/index.html")
+
+[<Fact>]
+let ``Capability rows in the page match the ids of the search urls`` () =
+    let h = capHtml.Value
+    Assert.Contains("<tr id=\"charges-cards\">", h)
+    Assert.Contains("<tr id=\"takes-orders\">", h)
+
+[<Fact>]
+let ``The css highlights the targeted row and the script reveals it`` () =
+    Assert.Contains("tr:target", SiteTheme.css)
+    Assert.Contains("hashchange", SiteTheme.js)

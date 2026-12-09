@@ -55,6 +55,7 @@ p.lead { color: var(--muted); margin: 0 0 12px; }
 table { border-collapse: collapse; width: 100%; margin: 8px 0; }
 th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--head); font-weight: 600; white-space: nowrap; }
+tr:target td { background: var(--head); }
 table.sortable th { cursor: pointer; }
 table.sortable th[data-dir="asc"]::after { content: " \25B2"; font-size: 10px; }
 table.sortable th[data-dir="desc"]::after { content: " \25BC"; font-size: 10px; }
@@ -162,6 +163,17 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
         var q = f.value.toLowerCase();
         rows().forEach(function (r) { r.hidden = q !== "" && r.textContent.toLowerCase().indexOf(q) < 0; });
       });
+      // a link to a row (a search hit) must show that row: clear the filter, unhide it and scroll to it
+      var reveal = function () {
+        var id = decodeURIComponent(location.hash.slice(1));
+        var r = id && rows().filter(function (x) { return x.id === id; })[0];
+        if (!r) return;
+        f.value = "";
+        rows().forEach(function (x) { x.hidden = false; });
+        r.scrollIntoView();
+      };
+      window.addEventListener("hashchange", reveal);
+      reveal();
       table.parentNode.insertBefore(f, table);
     }
   });

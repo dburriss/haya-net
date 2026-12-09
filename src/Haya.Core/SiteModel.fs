@@ -55,8 +55,9 @@ module SiteModel =
     /// An app that provides a capability. `Path` is "" when the app has no page.
     type CapabilityApp = { Name: string; Path: string; System: string }
 
-    /// A responsibility of any app, once per distinct text: the apps that provide it and the components that carry it.
-    type CapabilityRow = { Text: string; Apps: CapabilityApp list; Components: ComponentRef list }
+    /// A responsibility of any app, once per distinct text: its row id (a slug of the text, unique on the page, used as the
+    /// url fragment of a search hit), the apps that provide it and the components that carry it.
+    type CapabilityRow = { Id: string; Text: string; Apps: CapabilityApp list; Components: ComponentRef list }
 
     type OwnerRow = { Name: string; Path: string; Apps: int; Types: int; Systems: Ref list }
 
@@ -279,15 +280,21 @@ module SiteModel =
     /// name order is shown), with the apps (by name, system, id) that provide it and the components (by name, source) that carry
     /// it, rows by text. `rows` is each app with its `responsibilitiesOf` rows.
     let private capabilitiesOf (paths: Paths) (rows: (Index.Entity * ResponsibilityRow list) list) : CapabilityRow list =
-        rows
-        |> List.sortBy (fun (a, _) -> a.Name, a.System, a.Id)
-        |> List.collect (fun (a, rs) -> rs |> List.map (fun r -> r.Description.Trim().ToLowerInvariant(), r.Description.Trim(), a, r))
-        |> List.filter (fun (key, _, _, _) -> key <> "")
-        |> List.groupBy (fun (key, _, _, _) -> key)
-        |> List.sortBy fst
-        |> List.map (fun (_, xs) ->
+        let grouped =
+            rows
+            |> List.sortBy (fun (a, _) -> a.Name, a.System, a.Id)
+            |> List.collect (fun (a, rs) -> rs |> List.map (fun r -> r.Description.Trim().ToLowerInvariant(), r.Description.Trim(), a, r))
+            |> List.filter (fun (key, _, _, _) -> key <> "")
+            |> List.groupBy (fun (key, _, _, _) -> key)
+            |> List.sortBy fst
+        // a text with no letters or digits has no slug of its own: "capability"
+        let hasSlug (key: string) = key |> Seq.exists (fun c -> (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+        let ids = slugs (grouped |> List.map (fun (key, _) -> key, (if hasSlug key then key else "capability")))
+        grouped
+        |> List.map (fun (key, xs) ->
             let _, text, _, _ = List.head xs
-            { Text = text
+            { Id = ids.[key]
+              Text = text
               Apps =
                 xs
                 |> List.map (fun (_, _, a, _) -> a)

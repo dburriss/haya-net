@@ -13,10 +13,14 @@ module SiteHtml =
 
     let private cell (html: string) = "<td>" + html + "</td>"
 
-    let private tableWith (attrs: string) (headers: string list) (rows: string list list) : string =
+    /// A table whose rows each have an id ("" for none), for a url fragment to point at.
+    let private tableWithIds (attrs: string) (headers: string list) (rows: (string * string list) list) : string =
         let head = headers |> List.map (fun h -> "<th>" + esc h + "</th>") |> String.concat ""
-        let body = rows |> List.map (fun cells -> "<tr>" + (cells |> List.map cell |> String.concat "") + "</tr>") |> String.concat "\n"
+        let tr (id: string) = if id = "" then "<tr>" else "<tr id=\"" + esc id + "\">"
+        let body = rows |> List.map (fun (id, cells) -> tr id + (cells |> List.map cell |> String.concat "") + "</tr>") |> String.concat "\n"
         "<table class=\"sortable\"" + attrs + "><thead><tr>" + head + "</tr></thead>\n<tbody>\n" + body + "\n</tbody></table>"
+
+    let private tableWith attrs headers (rows: string list list) = tableWithIds attrs headers (rows |> List.map (fun cells -> "", cells))
 
     let private table headers rows = tableWith "" headers rows
 
@@ -150,10 +154,10 @@ module SiteHtml =
         h1 "Capabilities"
         + (if rows.IsEmpty then ""
            else
-               tableWith
+               tableWithIds
                    " data-filter=\"always\""
                    [ "Capability"; "Applications"; "Components" ]
-                   [ for c in rows -> [ esc c.Text; apps c; componentCells c.Components ] ])
+                   [ for c in rows -> c.Id, [ esc c.Text; apps c; componentCells c.Components ] ])
 
     /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.
     let private content (page: Page) : string * (string * string) list * string =

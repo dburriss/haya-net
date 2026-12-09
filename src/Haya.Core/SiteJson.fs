@@ -64,7 +64,7 @@ module SiteJson =
     let private capabilityAppJson (a: CapabilityApp) = record [ yield "name", str a.Name; yield! opt "url" a.Path; yield! opt "system" a.System ]
 
     let private capabilityJson (c: CapabilityRow) =
-        record [ yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
+        record [ yield "id", str c.Id; yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
 
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
@@ -142,6 +142,6 @@ module SiteJson =
             routes
             |> List.collect (fun r ->
                 match r.Page with
-                | Capabilities rows -> rows |> List.map (fun c -> item "capability" c.Text "" [] "" CapabilitiesPath)
+                | Capabilities rows -> rows |> List.map (fun c -> item "capability" c.Text "" [] "" (CapabilitiesPath + "#" + c.Id))
                 | _ -> [])
         record [ "version", str Version; "items", items @ capabilities |> List.toArray |> JsonValue.Array ]

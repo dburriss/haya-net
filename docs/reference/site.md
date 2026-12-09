@@ -38,6 +38,7 @@ Tables get a filter box when they have more than one row; the Capabilities table
 
 `assets/search.json` lists every owner, system, app and capability (`kind`, `name`, `description`, `tags`, `tech`, `url`). `assets/search.js` holds
 the same data as `window.HAYA_SEARCH`, because browsers block `fetch` of a local file; `app.js` falls back to `fetch` of the json.
+A capability hit opens the Capabilities page at its row (`capabilities/index.html#<id>`): the browser scrolls to it and highlights it (`:target`), and the script clears the filter and unhides the row if needed. A row's `id` is a slug of its text, with `-2`, `-3` for texts that slug alike (`capability` when the text has no letters or digits).
 
 ## JSON
 
@@ -46,7 +47,7 @@ the page's fields: for example an `owner` has `name`, `types`, `systems` and `ap
 `description`, `system`, `owner`, `tech`, `kind`, `tier`, `lifecycle`, `repository` and `tags`; each `...Url` is a path to a page.
 An `app` document also has `responsibilities` (`{ description, components }`) and `collaborators` (`{ name, url, tech, description, components }`),
 where each component is `{ name, source }`; a collaborator's `url`, `tech` and `description` are those of the app, system or user it names, when
-the index knows it. A `capabilities` document has `capabilities`: `{ name, apps, components }`, where each app is `{ name, url, system }` (`url` only when the app has a page) and `components` are `{ name, source }`. The `overview` has a `capabilities` count. A capability's search item has `kind` `capability` and the url of the Capabilities page. Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
+the index knows it. A `capabilities` document has `capabilities`: `{ id, name, apps, components }`, where each app is `{ name, url, system }` (`url` only when the app has a page) and `components` are `{ name, source }`. The `overview` has a `capabilities` count. A capability's search item has `kind` `capability` and the url of the Capabilities page with the capability's `id` as the fragment. Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
 
 ## Content negotiation
 
