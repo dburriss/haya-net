@@ -205,9 +205,9 @@ module IndexStore =
             List.ofSeq found
         else [ input, IO.Path.GetFileName input ]
 
-    /// The newest source file of the index's inputs when it is newer than the index itself: `cache is older than
-    /// Example/Shop.cs; --refresh to rebuild`. None when the index is current, or an input is gone or has no usable time.
-    let staleNote (store: Store) : string option =
+    /// The newest source file of the index's inputs and its time, when it is newer than the index itself. None when the index is
+    /// current, or an input is gone or has no usable time.
+    let newestChange (store: Store) : (string * DateTimeOffset) option =
         match DateTimeOffset.TryParse store.Persisted.CreatedAt with
         | true, built ->
             store.Persisted.Inputs
@@ -216,8 +216,11 @@ module IndexStore =
             |> List.sortByDescending snd
             |> List.tryHead
             |> Option.filter (fun (_, t) -> t > built)
-            |> Option.map (fun (shown, _) -> $"cache is older than {shown}; --refresh to rebuild")
         | _ -> None
+
+    /// The newest source file when it is newer than the index: `cache is older than Example/Shop.cs; --refresh to rebuild`.
+    let staleNote (store: Store) : string option =
+        newestChange store |> Option.map (fun (shown, _) -> $"cache is older than {shown}; --refresh to rebuild")
 
     /// A cache with no entities answers every query with nothing, which looks like an answer: say what it means.
     let emptyNote (age: string) (store: Store) : string option =
