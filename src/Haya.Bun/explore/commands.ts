@@ -133,12 +133,35 @@ const siteGenerateBuilder = (v: Builder): Builder => {
   return flag(b, "refresh", "Rebuild the cache from its inputs before generating");
 };
 
-/** The `site` command group (`serve` joins `generate` later). */
-export const siteCommand = (run: (argv: Flags) => void) => ({
+const siteServeBuilder = (v: Builder): Builder => {
+  flagNames.add("port");
+  let b = v.option("port", { type: "number", describe: "Port to listen on, 1 to 65535 (default: 8080)" });
+  b = text(b, "host", "Address to listen on (default: 127.0.0.1, so localhost only unless given)");
+  b = flag(b, "cors", "Send Access-Control-Allow-Origin: * and answer preflight requests (default: off)");
+  b = cacheDirOption(b);
+  b = text(
+    b,
+    "input",
+    "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single tsconfig.json in the current directory)",
+  );
+  return flag(b, "refresh", "Rebuild the cache from its inputs before serving");
+};
+
+/** `--port`: 1 to 65535 (default 8080); 0, which would pick a free port, is not allowed on the command line. */
+export const parsePort = (v: unknown): { ok: true; value: number } | { ok: false; error: string } => {
+  if (v === undefined) return { ok: true, value: 8080 };
+  const n = typeof v === "number" ? v : Number(String(v));
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? { ok: true, value: n } : { ok: false, error: `Invalid port '${String(v)}'. Use a number from 1 to 65535` };
+};
+
+/** The `site` command group: `generate` and `serve`; `run` gets the subcommand name and what yargs parsed. */
+export const siteCommand = (run: (sub: "generate" | "serve", argv: Flags) => void) => ({
   command: "site",
   describe: "Browse owners, systems and apps as a site",
   builder: (y: Builder): Builder =>
-    y.command("generate", "Write a static html and json site (owners, systems, apps and the explorer) from the cache", siteGenerateBuilder, (argv) => run(argv as Flags)).demandCommand(1),
+    y.command("generate", "Write a static html and json site (owners, systems, apps and the explorer) from the cache", siteGenerateBuilder, (argv) => run("generate", argv as Flags))
+      .command("serve", "Serve the site from memory over http, rebuilding when the cache goes stale", siteServeBuilder, (argv) => run("serve", argv as Flags))
+      .demandCommand(1),
   handler: () => {},
 });
 
@@ -148,7 +171,7 @@ export const allFlagNames = (probe: () => Builder): Set<string> => {
   for (const n of nouns) {
     for (const b of [lsBuilder, showBuilder(n.name), relationBuilder(n.name, n.rolledUp), impactBuilder(n.name)]) b(probe());
   }
-  for (const b of [findBuilder, cacheBuildBuilder, cacheDirOption, siteGenerateBuilder]) b(probe());
+  for (const b of [findBuilder, cacheBuildBuilder, cacheDirOption, siteGenerateBuilder, siteServeBuilder]) b(probe());
   return new Set(flagNames);
 };
 
@@ -425,8 +448,14 @@ export const dispatch = (noun: string | undefined, verb: string, f: Flags): void
   }
 };
 
-/** Runs `site generate` and sets the exit code. */
-export const dispatchSite = (f: Flags): void => {
+/** Runs `site generate` or `site serve` and sets the exit code. */
+export const dispatchSite = (sub: "generate" | "serve", f: Flags): void => {
+  if (sub === "serve") {
+    const port = parsePort(f["port"]);
+    // placeholder: the server replaces the line below (step 4)
+    print(failure(port.ok ? "site serve is not implemented yet" : port.error));
+    return;
+  }
   try {
     print(siteGenerate(f, process.cwd()));
   } catch (e) {

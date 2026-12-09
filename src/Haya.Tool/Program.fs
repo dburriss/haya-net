@@ -50,7 +50,16 @@ module Program =
                 Printed(
                     SiteCommand.generate Environment.CurrentDirectory (Matches.tryString Ids.Output g)
                         (Matches.tryString Ids.CacheDir g) (Matches.getMany Ids.InputFlag g) (Matches.flag Ids.Refresh g))
-            | _ -> UsageError(Commands.site, "site needs generate")
+            | Some("serve", s) ->
+                match Matches.tryGetWith Parse.port Ids.Port s with
+                | Error msg -> UsageError(Commands.siteServe, msg)
+                | Ok port ->
+                    Printed(
+                        SiteCommand.serve Environment.CurrentDirectory (Matches.tryString Ids.CacheDir s)
+                            (Matches.getMany Ids.InputFlag s) (Matches.flag Ids.Refresh s)
+                            (Matches.tryString Ids.Host s |> Option.defaultValue SiteCommand.defaultHost)
+                            (port |> Option.defaultValue SiteCommand.defaultPort) (Matches.flag Ids.Cors s))
+            | _ -> UsageError(Commands.site, "site needs generate or serve")
         | Some("mcp", sub) ->
             Printed(
                 McpCommand.run Environment.CurrentDirectory

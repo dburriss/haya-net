@@ -9,6 +9,8 @@ open System
 module SiteCommand =
 
     let defaultOutput = "./site"
+    let defaultHost = "127.0.0.1"
+    let defaultPort = 8080
 
     let generate (currentDirectory: string) (output: string option) (cacheDir: string option) (inputs: string list) (refresh: bool) : int =
         let say (line: string) = eprintfn "%s" line
@@ -38,3 +40,9 @@ module SiteCommand =
                         IO.write (IO.combine folder path) content |> ignore
                     printfn "Wrote %d files to %s" files.Length folder
                     0
+
+    /// `haya site serve`: placeholder until the server lands (the next step replaces this body).
+    let serve (currentDirectory: string) (cacheDir: string option) (inputs: string list) (refresh: bool) (host: string) (port: int) (cors: bool) : int =
+        ignore (currentDirectory, cacheDir, inputs, refresh, host, port, cors)
+        eprintfn "Error: site serve is not implemented yet"
+        1

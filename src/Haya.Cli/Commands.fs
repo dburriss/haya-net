@@ -58,6 +58,13 @@ module Ids =
     let InputFlag = "input"
     [<Literal>]
     let Refresh = "refresh"
+    // site serve
+    [<Literal>]
+    let Port = "port"
+    [<Literal>]
+    let Host = "host"
+    [<Literal>]
+    let Cors = "cors"
     [<Literal>]
     let NoColor = "no_color"
     [<Literal>]
@@ -114,6 +121,12 @@ module Parse =
     let shell : string -> Result<Shell, string> = Value.oneOf shells
     let diagramFormat : string -> Result<DiagramFormat, string> =
         Value.oneOf [ "mermaid", DiagramFormat.Mermaid; "html", DiagramFormat.Html ]
+
+    /// `--port`: a tcp port, 1 to 65535 (0, which would pick a free one, is not allowed on the command line).
+    let port (value: string) : Result<int, string> =
+        match System.Int32.TryParse value with
+        | true, n when n >= 1 && n <= 65535 -> Ok n
+        | _ -> Error ("Invalid port '" + value + "'. Use a number from 1 to 65535")
 
     /// `--edges`: the link kinds to follow, comma separated or repeated.
     let edges (values: string list) : Result<Index.LinkKind list, string> =
@@ -416,12 +429,31 @@ module Commands =
             Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
             |> Arg.help "Rebuild the cache from its inputs before generating")
 
-    /// The `site` group; `serve` joins `generate` here later.
+    let siteServe =
+        Command.create "serve"
+        |> Command.about "Serve the site from memory over http, rebuilding when the cache goes stale"
+        |> Command.arg cacheDirArg
+        |> Command.arg indexInputFlag
+        |> Command.arg (
+            Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
+            |> Arg.help "Rebuild the cache from its inputs before serving")
+        |> Command.arg (
+            Arg.create Ids.Port |> Arg.long "port" |> Arg.valueName "port"
+            |> Arg.help "Port to listen on, 1 to 65535 (default: 8080)")
+        |> Command.arg (
+            Arg.create Ids.Host |> Arg.long "host" |> Arg.valueName "host"
+            |> Arg.help "Address to listen on (default: 127.0.0.1, so localhost only unless given)")
+        |> Command.arg (
+            Arg.create Ids.Cors |> Arg.long "cors" |> Arg.flag
+            |> Arg.help "Send Access-Control-Allow-Origin: * and answer preflight requests (default: off)")
+
+    /// The `site` group.
     let site =
         Command.create "site"
         |> Command.about "Browse owners, systems and apps as a site"
         |> Command.subcommandRequired
         |> Command.subcommand siteGenerate
+        |> Command.subcommand siteServe
 
     let private explore (c: Command) = c |> Command.helpHeading "Explore"
     let private generate (c: Command) = c |> Command.helpHeading "Generate"

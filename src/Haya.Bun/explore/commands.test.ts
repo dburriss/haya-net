@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import yargs from "yargs";
-import { allFlagNames, execute, mapRequest, parseEdges, type ExploreRequest } from "./commands.ts";
+import { allFlagNames, execute, mapRequest, parseEdges, parsePort, siteCommand, type ExploreRequest } from "./commands.ts";
 
 const repo = resolve(import.meta.dir, "../../..");
 const root = mkdtempSync(join(tmpdir(), "haya-explore-test-"));
@@ -140,6 +140,39 @@ describe("execute", () => {
     const r = execute(() => {}, true, cwd, requestOf("app", "ls", { cache: join(cwd, "bad-cache"), input: [join(cwd, "missing.json")] }));
     expect(r.code).toBe(1);
     expect(r.err).toStartWith("Error: Input not found");
+  });
+});
+
+describe("site serve flags", () => {
+  const parseServe = (args: string[]) => {
+    let seen: { sub: string; argv: Record<string, unknown> } | undefined;
+    yargs(["site", "serve", ...args]).command(siteCommand((sub, argv) => (seen = { sub, argv }))).exitProcess(false).parse();
+    return seen!;
+  };
+  test("all flags parse", () => {
+    const { sub, argv } = parseServe(["--port", "9000", "--host", "0.0.0.0", "--cors", "--cache", "d", "--input", "x", "--refresh"]);
+    expect(sub).toBe("serve");
+    expect(argv["port"]).toBe(9000);
+    expect(argv["host"]).toBe("0.0.0.0");
+    expect(argv["cors"]).toBe(true);
+    expect(argv["cache"]).toBe("d");
+    expect(argv["input"]).toBe("x");
+    expect(argv["refresh"]).toBe(true);
+    expect(parsePort(argv["port"])).toEqual({ ok: true, value: 9000 });
+  });
+  test("defaults", () => {
+    const { argv } = parseServe([]);
+    expect(argv["port"]).toBeUndefined();
+    expect(argv["host"]).toBeUndefined();
+    expect(!argv["cors"]).toBe(true);
+    expect(!argv["refresh"]).toBe(true);
+    expect(parsePort(argv["port"])).toEqual({ ok: true, value: 8080 });
+  });
+  test("a port outside 1 to 65535 or not a number is rejected", () => {
+    for (const bad of ["0", "70000", "abc", "-1", "1.5"]) {
+      const { argv } = parseServe(["--port", bad]);
+      expect(parsePort(argv["port"]).ok).toBe(false);
+    }
   });
 });
 

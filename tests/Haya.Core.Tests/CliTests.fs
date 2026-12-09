@@ -178,6 +178,31 @@ let ``site generate takes the output folder and the cache flags`` () =
     Assert.False(Matches.flag Ids.Refresh bare)
 
 [<Fact>]
+let ``site serve takes the port, host, cors and the cache flags`` () =
+    let serve (args: string list) = Matches.subcommand (sub "site" ("site" :: "serve" :: args)) |> Option.get
+    let (name, m) = serve [ "--port"; "9000"; "--host"; "0.0.0.0"; "--cors"; "--cache"; "d"; "--input"; "x"; "--refresh" ]
+    Assert.Equal("serve", name)
+    Assert.Equal(Ok(Some 9000), Matches.tryGetWith Parse.port Ids.Port m)
+    Assert.Equal(Some "0.0.0.0", Matches.tryString Ids.Host m)
+    Assert.True(Matches.flag Ids.Cors m)
+    Assert.Equal(Some "d", Matches.tryString Ids.CacheDir m)
+    Assert.Equal<string list>([ "x" ], Matches.getMany Ids.InputFlag m)
+    Assert.True(Matches.flag Ids.Refresh m)
+    let (_, bare) = serve []
+    Assert.Equal(Ok None, Matches.tryGetWith Parse.port Ids.Port bare)
+    Assert.Equal(None, Matches.tryString Ids.Host bare)
+    Assert.False(Matches.flag Ids.Cors bare)
+    Assert.False(Matches.flag Ids.Refresh bare)
+
+[<Fact>]
+let ``site serve rejects a port outside 1 to 65535 or not a number`` () =
+    for bad in [ "0"; "70000"; "abc"; "-1" ] do
+        let (_, m) = Matches.subcommand (sub "site" [ "site"; "serve"; "--port"; bad ]) |> Option.get
+        match Matches.tryGetWith Parse.port Ids.Port m with
+        | Error _ -> ()
+        | other -> failwithf "Expected --port %s to be rejected, got %A" bad other
+
+[<Fact>]
 let ``cache build takes optional inputs, --cache and --search`` () =
     let build (args: string list) = Matches.subcommand (sub "cache" ("cache" :: args)) |> Option.get
     let (name, m) = build [ "build"; "a.sln"; "b.json"; "--cache"; "idx"; "--search"; "hybrid" ]
