@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `haya site serve` (C# and TypeScript) serves the site over http from memory: html for browsers and json for tools from the same url, chosen by the `Accept` header, a `.json` suffix or `?format=json`
+  (406 when neither is acceptable; `GET` and `HEAD` only). Flags: `--port` (default 8080), `--host` (default 127.0.0.1), `--cache`, `--input`, `--refresh`, and `--cors`, which is off by default and adds
+  `Access-Control-Allow-Origin: *` and answers preflight requests. The site rebuilds itself on the next request after the sources change. See ADR034 and the site reference.
 - `haya site generate` (C# and TypeScript) writes a static site: owners, systems, apps and capabilities pages (every responsibility with the apps that provide it) with navigation and search, the explorer, and the
   same data as json beside each page. Owners with no apps get no page. The folder comes from `-o`, `site.output` or `output.path`.
   See ADR033 and the site reference.

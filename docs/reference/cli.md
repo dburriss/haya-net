@@ -92,6 +92,29 @@ commands it takes no positional inputs, and it builds the cache on the first run
 
 Notes (building, staleness) go to stderr; stdout gets one line with the file count and folder.
 
+## `site serve`
+
+Serves the same site over http from memory (nothing is written to disk), as html for browsers and json for tools. Like `site generate`
+it takes no positional inputs and builds the cache on the first run when there is none. Content negotiation and responses are in the
+[site reference](site.md#content-negotiation); decision: [ADR034](../adr/ADR034-site-serve.md).
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `--port <port>` | Port to listen on, 1 to 65535 | `8080` |
+| `--host <host>` | Address to listen on | `127.0.0.1` (localhost only) |
+| `--cors` | Send `Access-Control-Allow-Origin: *` and answer preflight requests | off |
+| `--cache <dir>` | Cache directory | `.haya/cache`, or `cache.path` in config |
+| `--input <path>` | Solution (`Haya.Tool`), `tsconfig.json` (`Haya.Bun`) or describe file to build the cache from when there is none. Repeatable | `cache.inputs` in config, then the single `*.sln` (or `tsconfig.json`) in the current directory |
+| `--refresh` | Rebuild the cache from its inputs before serving | off |
+
+Stdout gets one line, `Serving site at http://127.0.0.1:8080/ (Ctrl-C to stop)`, once the server is listening. Notes (building,
+staleness) and rebuild logs go to stderr. While running, the site rebuilds itself when the sources change.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Stopped cleanly (Ctrl-C) |
+| `1` | Usage error, unreadable input, or the port is in use |
+
 ## `mcp` (`Haya.Tool` only)
 
 Serves the query tools (`find`, `show`, `relations`, `impact`) to coding agents over stdio, using the Model Context Protocol. It

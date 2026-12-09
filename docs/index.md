@@ -31,7 +31,7 @@ Pick the page that matches what you are doing right now.
 - [CLI](reference/cli.md): commands, flags and defaults for `haya` (C#) and the TypeScript CLI.
 - [Query commands](reference/cli-query.md): `system`, `app`, `owner`, `type`, `find`, `cache` and `completions`.
 - [MCP tools](reference/mcp-tools.md): `find`, `show`, `relations` and `impact` for coding agents, served by `haya mcp` (C# only).
-- [Site](reference/site.md): the layout and json of `haya site generate`.
+- [Site](reference/site.md): the layout and json of `haya site generate`, and the responses of `haya site serve`.
 - [Configuration](reference/configuration.md): settings, files, environment variables and `haya config`.
 - [Attributes and annotations](reference/attributes.md): `App`, `Responsibility`, `Important`, `Collaborator`, `User` and their enums.
 - [Describe file format](reference/describe-format.md)

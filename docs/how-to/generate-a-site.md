@@ -43,6 +43,53 @@ See [Configure Haya](configure-haya.md).
 The folder is plain files, so copy it to any static host or an artifact of your CI job ([Run Haya in CI](run-in-ci.md)). Links are
 relative, so it works under any path. Regenerate it when the code changes; there is no incremental mode.
 
+## Serve it locally
+
+To browse the site without writing files, and to get the same pages as json from a script:
+
+```bash
+haya site serve
+```
+
+It prints `Serving site at http://127.0.0.1:8080/ (Ctrl-C to stop)`; open that URL. The first run builds the cache like `generate`; pass
+`--refresh` to rebuild it before serving.
+
+The same URL answers html or json depending on the `Accept` header:
+
+```bash
+curl -H 'Accept: application/json' http://127.0.0.1:8080/owners/
+curl http://127.0.0.1:8080/owners/index.json     # a .json suffix
+curl 'http://127.0.0.1:8080/owners/?format=json' # or ?format=json
+```
+
+The suffix and `?format=` beat the header. The rules are in the [site reference](../reference/site.md#content-negotiation).
+
+Change where it listens with `--port` and `--host`:
+
+```bash
+haya site serve --port 9000
+haya site serve --host 0.0.0.0
+```
+
+The default host is `127.0.0.1`, so only your machine can reach it. `--host 0.0.0.0` listens on every network interface and exposes the
+site (your owners, systems and apps) to anyone who can reach your machine.
+
+You do not need to restart it after editing the code. On the next request after a source file changes, the cache is rebuilt and the new site
+is served (the check runs at most once every 2 seconds, and that request waits for the rebuild). If a rebuild fails, the previous site keeps being
+served and the error goes to stderr; it is retried once a source file changes again.
+
+### Reading it from a web page
+
+Browsers stop a page on another origin from reading the server's responses. If you have a local web app that needs to fetch the json,
+start the server with `--cors`:
+
+```bash
+haya site serve --cors
+```
+
+This adds `Access-Control-Allow-Origin: *` and answers preflight requests. Only use it when you need it: while the server runs, any web page
+you visit in your browser can read the site. Without `--cors` no CORS headers are sent.
+
 ## Read the data instead
 
 Next to every `index.html` is an `index.json` with the same page as data, for scripts and tools. See the

@@ -12,7 +12,7 @@ that data should also be servable later (`haya site serve`) as html for people a
 
 ### Decision
 - **A command group `site`** (not a format of `diagram`, per [ADR001](ADR001-separate-commands-per-format.md): it is not a diagram). `site generate`
-  writes a static site; `site serve` is a follow-up. Both stacks get it, with identical output (`bun run parity`).
+  writes a static site; `site serve` followed in [ADR034](ADR034-site-serve.md). Both stacks get it, with identical output (`bun run parity`).
 - **Owners, not teams.** The site says owner everywhere (urls, labels), as `Query.OwnerInfo` and the `--owner` filter do. An owner has no
   metadata of its own: it is the distinct `Owner` values of the apps.
 - **The site is data first.** `Haya.Core` builds a route table `route -> Page` from the index (`Query.owners`, `Query.ls`, `Query.show`), with no

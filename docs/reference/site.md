@@ -51,7 +51,29 @@ the index knows it. A `capabilities` document has `capabilities`: `{ id, name, a
 
 ## Content negotiation
 
-`Site.negotiate` (`Haya.Core`) maps a request path and `Accept` header to a page and a format, for the `site serve` command to come:
+`Site.negotiate` (`Haya.Core`) maps a request path and `Accept` header to a page and a format; [`haya site serve`](cli.md#site-serve) uses it:
 `application/json` gives json; `text/html`, `*/*`, `text/*` or no header give html; q-values are honoured. A `.json` suffix
 (`/owners/x.json`, `/owners/x/index.json`) or `?format=json|html` beats the header. An unknown path is not found, and a header that
-allows neither format is not acceptable (406). Nothing serves it yet.
+allows neither format is not acceptable (406).
+
+### Served responses
+
+`Serve.respond` (`Haya.Core`) builds every response, so the .NET tool and the Bun CLI answer the same. Decision: [ADR034](../adr/ADR034-site-serve.md).
+
+- **Methods.** `GET`, and `HEAD` (the `GET` status and headers with no body). Any other method is 405 with `Allow: GET, HEAD`. With `--cors`, `OPTIONS` is a preflight (below) and `Allow` is `GET, HEAD, OPTIONS`.
+- **Status codes.** 200 for a known page or asset; 404 for an unknown path; 406 when `Accept` allows neither html nor json; 405 as above. 404 and 406 have a short `text/plain; charset=utf-8` body.
+- **Page headers.** `Content-Type` is `text/html; charset=utf-8` or `application/json; charset=utf-8`, and `Vary: Accept`. The 404 and 406 of a page path also carry `Vary: Accept`.
+- **Assets.** `assets/style.css` is `text/css`, `assets/app.js` and `assets/search.js` are `text/javascript`, `assets/search.json` is `application/json`, all `; charset=utf-8`. Assets ignore `Accept` and send no `Vary`.
+- **Only known routes.** Pages and the four assets are served from memory, nothing is read from disk by path, so there is no path traversal.
+- **CORS (`--cors`).** Every response carries `Access-Control-Allow-Origin: *`. `OPTIONS` answers 204 with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, HEAD, OPTIONS`, `Access-Control-Allow-Headers: Accept` and `Access-Control-Max-Age: 600`. Without the flag there are no `Access-Control-*` headers.
+- **Content-Length.** Core does not set it; each server sets it from the body it writes (for `HEAD`, from the body `GET` would send).
+- **Staleness.** A request may start a check of the source files, at most once every 2 seconds. When the sources are newer than the cache, one rebuild runs (concurrent requests share it) and the request is answered from the new site. A failed rebuild keeps the previous site, logs to stderr, and is not retried until the newest source file changes again.
+
+### Differences between the stacks
+
+The bodies, status codes and the headers above are the same (`bun run parity` compares them). These are not:
+
+- Bun normalises dot-segment paths before routing, so `/a/%2e%2e/index.json` is answered as `/index.json` on Bun and is 404 on .NET. Both serve only known routes, so neither can reach anything else.
+- Bun adds a `Date` header; .NET (`HttpListener`) adds a `Server` header.
+- A `POST` without a body is answered 411 by .NET's `HttpListener` before Haya sees it; Bun answers 405.
+- While rebuilding, the Bun server is blocked (the analysis is synchronous) and the .NET server keeps answering other requests from the previous site.

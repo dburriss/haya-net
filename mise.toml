@@ -13,6 +13,11 @@ description = "Generate the static site for examples/dotnet into examples/dotnet
 dir = "examples/dotnet"
 run = "dotnet run --project ../../src/Haya.Tool -- site generate --refresh -o site"
 
+[tasks."site:serve"]
+description = "Serve the example site for examples/dotnet over http on localhost:8080 (rebuilds the cache first)"
+dir = "examples/dotnet"
+run = "dotnet run --project ../../src/Haya.Tool -- site serve --refresh"
+
 [tasks."site:open"]
 description = "Generate the example site and open it in the default browser"
 depends = ["site:generate"]
