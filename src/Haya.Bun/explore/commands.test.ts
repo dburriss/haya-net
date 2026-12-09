@@ -62,14 +62,15 @@ describe("mapRequest", () => {
     expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[0].tag).toBe(1);
     expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[2].Depth).toBe(1);
   });
-  test("a depth beyond 2 says what to use instead", () => {
-    const r = mapRequest("app", "uses", { name: "A", depth: "5" });
+  test("a depth that is not a number or all says what to use instead", () => {
+    const r = mapRequest("app", "uses", { name: "A", depth: "deep" });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.error).toContain("Invalid depth '5'. Valid: 1, 2.");
+      expect(r.error).toContain("Invalid depth 'deep'. Valid: 1, 2, all.");
       expect(r.error).toContain("use impact");
-      expect(r.error).toContain("run uses again");
     }
+    expect((requestOf("app", "uses", { name: "A", depth: "all" }).ask.Verb as any).fields[2].Depth).toBe(2147483647);
+    expect((requestOf("app", "uses", { name: "A", depth: "4" }).ask.Verb as any).fields[2].Depth).toBe(4);
   });
   test("an unknown edge kind lists the kinds", () => {
     expect(parseEdges(["nope"])).toEqual({ ok: false, error: "Unknown edge kind 'nope'. Use: contains, references, inherits, uses, collaborates" });

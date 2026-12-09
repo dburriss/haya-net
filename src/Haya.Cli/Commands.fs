@@ -334,7 +334,7 @@ module Commands =
         |> Command.arg (nameArg noun complete)
         |> Command.arg (
             Arg.create Ids.Depth |> Arg.long "depth" |> Arg.valueName "n"
-            |> Arg.help "How many steps to follow, 1 or 2 (default: 1). For everything that depends on it however far, use impact")
+            |> Arg.help "How many steps to follow: 1 (default), 2, more, or all for the whole chain. For the apps and teams a failure reaches, use impact")
         |> Command.arg (
             Arg.create Ids.Edges |> Arg.long "edges" |> Arg.append |> Arg.delimiter ',' |> Arg.valueName "kinds"
             |> Arg.help "Link kinds to follow: contains, references, inherits, uses, collaborates (comma separated; default: an app's collaborations, a type's component dependencies)")

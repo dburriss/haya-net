@@ -64,12 +64,12 @@ module McpTools =
     let private relations : Tool =
         { Name = "relations"
           Description =
-            "What something uses and what uses it. Apps and types: their links, depth 2 adds the next hop; systems and owners: "
+            "What something uses and what uses it. Apps and types: their links, depth 2 adds the next hop, depth all follows to the end; systems and owners: "
             + "their apps' links rolled up, expand lists the app edges. States how complete the answer is."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp allEntities
             + ",\"direction\":{\"type\":\"string\",\"enum\":[\"uses\",\"used-by\",\"both\"],\"description\":\"Default both\"},"
-            + "\"depth\":{\"type\":\"integer\",\"enum\":[1,2],\"description\":\"Steps to follow, 1 or 2. For all dependents however far use the impact tool\"},"
+            + "\"depth\":{\"type\":[\"integer\",\"string\"],\"minimum\":1,\"description\":\"Steps to follow: 1 (default), 2, more, or \\\"all\\\" for the whole chain. For the apps and teams a failure reaches use the impact tool\"},"
             + "\"edges\":{\"type\":\"string\",\"description\":\"Link kinds to follow, comma separated: contains, references, inherits, uses, collaborates\"},"
             + "\"expand\":{\"type\":\"boolean\"}},\"required\":[\"name\"],\"additionalProperties\":false}" }
 
@@ -369,6 +369,8 @@ module McpTools =
 
     let private childCount (r: Query.Relation) = r.Branches |> List.sumBy (fun b -> b.Children.Length)
 
+    let rec private descendants (bs: Index.Branch list) : int = bs |> List.sumBy (fun b -> b.Children.Length + descendants b.Children)
+
     /// `Complete at depth N: k direct, none more`: the direct neighbours and what lies beyond them. A rolled up system or
     /// owner has one level. Not said when the tree was cut at the line cap (its own line says so).
     let private completeness (index: Index.Index) (way: Index.Way) (r: Resolve.Ref) (options: Query.RelationOptions) (rel: Query.Relation) =
@@ -376,9 +378,13 @@ module McpTools =
         if rolled then $"Complete at depth 1: {rel.Rollups.Length} direct, none more"
         else
             let direct = rel.Branches.Length
-            if rel.Depth >= 2 then
-                let beyond = childCount rel
-                $"Complete at depth 2: {direct} direct, " + (if beyond = 0 then "none more" else $"{beyond} at depth 2")
+            if rel.Depth = Index.AllDepth then
+                let beyond = descendants rel.Branches
+                $"Complete at depth all: {direct} direct, " + (if beyond = 0 then "none more" else $"{beyond} further")
+            elif rel.Depth >= 2 then
+                let beyond = descendants rel.Branches
+                let where = if rel.Depth = 2 then "at depth 2" else $"at depths 2 to {rel.Depth}"
+                $"Complete at depth {rel.Depth}: {direct} direct, " + (if beyond = 0 then "none more" else $"{beyond} {where}")
             else
                 let deeper =
                     Query.relation index way r { options with Depth = 2 }
@@ -391,7 +397,6 @@ module McpTools =
             let! name = reqString "name" args
             let! entity = optEntity allNouns args
             let! direction = optString "direction" args
-            let! depth = optInt "depth" args
             let! edgeNames = optStrings "edges" args
             let! expand = optBool "expand" args
             let! ways =
@@ -401,10 +406,15 @@ module McpTools =
                 | Some "used-by" -> Ok [ Index.In ]
                 | Some other -> Error $"Invalid direction '{other}'. Valid: uses, used-by, both."
             let! depthValue =
-                match depth with
+                match tryArg "depth" args with
                 | None -> Ok 1
-                | Some d when d = 1 || d = 2 -> Ok d
-                | Some d -> Error (Query.depthError (string d))
+                | Some (JsonValue.String s) when lower s = "all" -> Ok Index.AllDepth
+                | Some v ->
+                    match optInt "depth" args with
+                    | Ok (Some d) when d >= 1 -> Ok d
+                    | Ok (Some d) -> Error (Query.depthError (string d))
+                    | Ok None -> Ok 1
+                    | Error _ -> Error (Query.depthError (describeValue v))
             let validKinds = "contains, references, inherits, uses, collaborates"
             let! edges =
                 edgeNames

@@ -120,7 +120,7 @@ What something uses and what uses it.
 | `name` | string | yes | none | See [Names](#names). |
 | `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. |
 | `direction` | string | no | `both` | `uses` (what it uses), `used-by` (what uses it) or `both`. |
-| `depth` | integer | no | `1` | `1` or `2`; another value is an error that points to `impact` (everything that depends on it) and says to repeat `relations` on the apps listed for what it uses beyond 2 steps. Depth 2 adds the next hop. Systems and owners have one level only. |
+| `depth` | integer or `"all"` | no | `1` | Steps to follow: a whole number of 1 or more, or `"all"` for the whole chain (each entity once, so cycles end). Another value is an error that points to `impact`. Systems and owners have one level only. |
 | `edges` | string | no | every kind | Comma-separated link kinds to follow: `contains`, `references`, `inherits`, `uses`, `collaborates`. |
 | `expand` | boolean | no | `false` | For a system or owner: also list the app edges behind each roll-up count. |
 
@@ -134,7 +134,7 @@ Each tree ends with a completeness line that says how far the tree goes:
 
 - `Complete at depth 1: 3 direct, 1 more at depth 2`: the direct links, and how many more lie beyond them.
 - `Complete at depth 1: 2 direct, none more`: nothing lies beyond.
-- `Complete at depth 2: 1 direct, 2 at depth 2`: the answer was asked at depth 2.
+- `Complete at depth 2: 1 direct, 2 at depth 2`: the answer was asked at depth 2. At depth 3 or more the beyond count reads `at depths 2 to N`; with `"all"` it is `Complete at depth all: 2 direct, 5 further`.
 
 A tree longer than about 60 lines is cut, says how many lines are left and tells you to narrow with `edges` or `depth=1`. In that
 case no completeness line is given. With nothing linked, the tree says `(no links)`.

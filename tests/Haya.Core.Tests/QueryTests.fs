@@ -187,7 +187,7 @@ let ``app uses and used-by are its collaborations`` () =
     Assert.All(uses.Branches @ by.Branches, fun b -> Assert.NotEqual(Index.Type, b.Entity.Kind))
 
 [<Fact>]
-let ``depth 2 follows one more step, depth is clamped`` () =
+let ``depth 2 follows one more step, deeper depths are kept`` () =
     let dispatch = appRef ix.Value "Shipping" "Dispatch"
     let d1 = relation Index.Out dispatch defaults
     Assert.Equal<string list>([ "BasketApi" ], d1.Branches |> List.map (fun b -> b.Entity.Name))
@@ -195,7 +195,7 @@ let ``depth 2 follows one more step, depth is clamped`` () =
     let d2 = relation Index.Out dispatch { defaults with Depth = 2 }
     let second = d2.Branches.Head.Children |> List.map (fun b -> b.Entity.Name) |> List.sort
     Assert.Equal<string list>([ "FraudCheck"; "PaymentsApi" ], second)
-    Assert.Equal(2, (relation Index.Out dispatch { defaults with Depth = 9 }).Depth)
+    Assert.Equal(9, (relation Index.Out dispatch { defaults with Depth = 9 }).Depth)
 
 [<Fact>]
 let ``edges overrides the link kinds followed`` () =

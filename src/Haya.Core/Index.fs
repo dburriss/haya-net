@@ -509,13 +509,18 @@ module Index =
         let exact, rest = entities |> List.partition (namedBy query)
         (exact |> List.sortBy (fun e -> kindRank e.Kind)) @ rest
 
-    /// The entities within `depth` links (1 or 2; clamped) of `id`, as a tree: each child carries the link it was reached
-    /// by. Breadth-first, an entity once (the first, shortest way it is reached). `kinds` empty follows every link kind.
+    /// `depth` meaning no limit: follow links until nothing new is reached.
+    [<Literal>]
+    let AllDepth = System.Int32.MaxValue
+
+    /// The entities within `depth` links (at least 1; `AllDepth` for no limit) of `id`, as a tree: each child carries the
+    /// link it was reached by. Breadth-first, an entity once (the first, shortest way it is reached), so cycles end.
+    /// `kinds` empty follows every link kind.
     let neighbours (index: Index) (id: string) (way: Way) (kinds: LinkKind list) (depth: int) : Tree option =
         match tryFind index id with
         | None -> None
         | Some root ->
-            let depth = max 1 (min 2 depth)
+            let depth = max 1 depth
             let allowed (l: Link) = kinds.IsEmpty || List.contains l.Kind kinds
             let step (from: string) : (Link * Way * string) list =
                 let outs =
@@ -540,18 +545,19 @@ module Index =
                                 found.Add (parent, l, w, e)
                             | None -> ()
                 List.ofSeq found, visited
-            let first, visited = level [ id ] (Set.ofList [ id ])
-            let second =
-                if depth < 2 then [] else
-                fst (level (first |> List.map (fun (_, _, _, e) -> e.Id)) visited)
-            // each second level entity hangs under the first level entity it was reached from
-            let branch (_, l, w, e: Entity) =
-                { Link = l; Way = w; Entity = e
-                  Children =
-                      second
-                      |> List.filter (fun (p, _, _, _) -> p = e.Id)
-                      |> List.map (fun (_, l2, w2, e2) -> { Link = l2; Way = w2; Entity = e2; Children = [] }) }
-            Some { Root = root; Branches = first |> List.map branch }
+            let rec levels (frontier: string list) (visited: Set<string>) (remaining: int) (acc: (string * Link * Way * Entity) list) =
+                if remaining = 0 || frontier.IsEmpty then acc
+                else
+                    let found, visited = level frontier visited
+                    levels (found |> List.map (fun (_, _, _, e) -> e.Id)) visited (remaining - 1) (acc @ found)
+            let found = levels [ id ] (Set.ofList [ id ]) depth []
+            // each entity hangs under the one it was reached from
+            let byParent = found |> List.groupBy (fun (p, _, _, _) -> p) |> Map.ofList
+            let rec branches (parent: string) : Branch list =
+                Map.tryFind parent byParent
+                |> Option.defaultValue []
+                |> List.map (fun (_, l, w, e) -> { Link = l; Way = w; Entity = e; Children = branches e.Id })
+            Some { Root = root; Branches = branches id }
 
     /// The links in and out of an entity at depth 1, each with the entity at the other end.
     let links (index: Index) (id: string) : LinkSummary =

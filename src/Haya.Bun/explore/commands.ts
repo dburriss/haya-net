@@ -98,7 +98,7 @@ const showBuilder = (noun: string) => (v: Builder): Builder => {
 };
 const relationBuilder = (noun: string, rolledUp: boolean) => (v: Builder): Builder => {
   let b = nameArg(v, noun);
-  b = text(b, "depth", "How many steps to follow, 1 or 2 (default: 1). For everything that depends on it however far, use impact");
+  b = text(b, "depth", "How many steps to follow: 1 (default), 2, more, or all for the whole chain. For the apps and teams a failure reaches, use impact");
   b = text(
     b,
     "edges",

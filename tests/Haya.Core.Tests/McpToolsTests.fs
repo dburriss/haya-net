@@ -85,9 +85,10 @@ let ``invalid enumerations name the valid values`` () =
     Assert.Contains("Invalid entity 'thing'. Valid: system, app, owner, type.", err "show" """{"name":"Dispatch","entity":"thing"}""")
     Assert.Contains("Valid: app, system.", err "impact" """{"name":"Billing team","entity":"owner"}""")
     Assert.Contains("Invalid direction 'sideways'. Valid: uses, used-by, both.", err "relations" """{"name":"Dispatch","direction":"sideways"}""")
-    let depth = err "relations" """{"name":"Dispatch","depth":3}"""
-    Assert.Contains("Invalid depth 3. Valid: 1, 2.", depth)
+    let depth = err "relations" """{"name":"Dispatch","depth":0}"""
+    Assert.Contains("Invalid depth 0. Valid: 1, 2, all.", depth)
     Assert.Contains("use impact", depth)
+    Assert.Contains("Invalid depth", err "relations" """{"name":"Dispatch","depth":"deep"}""")
     Assert.Contains("Unknown edge kind 'calls'. Valid: contains, references, inherits, uses, collaborates.", err "relations" """{"name":"Dispatch","edges":"calls"}""")
 
 // ---------------------------------------------------------------- find
@@ -411,3 +412,11 @@ let ``an id slug typed as the system gets the closest app as a suggestion`` () =
     let e = err "relations" """{"name":"billing_payments/PaymentsApi"}"""
     Assert.Contains("Did you mean:", e)
     Assert.Contains("Billing/PaymentsApi", e)
+
+[<Fact>]
+let ``relations takes any depth and all, which follows the chain to its end`` () =
+    let all = ok "relations" """{"name":"PaymentsApi","entity":"app","direction":"uses","depth":"all"}"""
+    let deep = ok "relations" """{"name":"PaymentsApi","entity":"app","direction":"uses","depth":9}"""
+    Assert.Contains("Complete at depth all:", all)
+    Assert.Contains("Complete at depth 9:", deep)
+    Assert.Equal<string list>(lines all |> List.filter (fun l -> l.Contains "->"), lines deep |> List.filter (fun l -> l.Contains "->"))

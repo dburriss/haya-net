@@ -209,16 +209,19 @@ let ``neighbours filters link kinds`` () =
     Assert.Equal(Index.Out, t.Branches.Head.Way)
 
 [<Fact>]
-let ``neighbours clamps depth to 1..2 and visits an entity once`` () =
+let ``neighbours takes any depth (at least 1) and visits an entity once`` () =
     let ix = build ()
     let at d = (Index.neighbours ix "t:Shop.Orders.OrderController" Index.Out [ Index.References ] d).Value
     Assert.True((at 0).Branches.Head.Children.IsEmpty)
     let two = at 2
     Assert.Equal<string list>([ "t:Shop.Orders.OrderFacade" ], branchIds two)
     Assert.Equal<string list>([ "t:Shop.Orders.OrderService" ], two.Branches.Head.Children |> List.map (_.Entity.Id))
-    // depth 5 is 2: the third hop (the repository) is not reached
+    // depth 2 stops before the third hop (the repository); depth 5 and AllDepth reach it
+    Assert.True(two.Branches.Head.Children.Head.Children.IsEmpty)
     let five = at 5
-    Assert.True(five.Branches.Head.Children.Head.Children.IsEmpty)
+    Assert.False(five.Branches.Head.Children.Head.Children.IsEmpty)
+    let unlimited = at Index.AllDepth
+    Assert.Equal(five, unlimited)
     // a cycle: both ways from the controller reach the facade only once, and the root never reappears
     let both = (Index.neighbours ix "t:Shop.Orders.OrderFacade" Index.Both [ Index.References; Index.Uses ] 2).Value
     let all = both.Branches |> List.collect (fun b -> b.Entity.Id :: (b.Children |> List.map (_.Entity.Id)))

@@ -708,7 +708,7 @@ module QueryText =
             let key = if r.Way = Index.In then "usedBy" else "uses"
             document
                 [ "root", refJson r.Root
-                  "depth", J.int r.Depth
+                  "depth", (if r.Depth = Index.AllDepth then J.str "all" else J.int r.Depth)
                   key, (if rolled then r.Rollups |> J.array rollupJson else r.Branches |> J.array branchJson) ]
 
         /// `impact`: the root, the affected apps with their hop and why, and the teams.

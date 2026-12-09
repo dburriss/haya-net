@@ -15,12 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Apps only; rejected on the other kinds. The cache is unchanged. See ADR032.
 
 ### Changed
+- `--depth` (CLI) and `depth` (MCP `relations`) take any whole number of 1 or more, or `all` to follow `uses`/`used-by` to the end of the chain (each entity once).
+  The JSON `depth` is the string `"all"` then. Apps and types only; systems and owners stay one level.
 - `find` (CLI, C# and TypeScript): terms are optional when a filter is given, as the MCP `find` already allowed. `haya find --kind database` lists the matching
   apps; with neither terms nor filters it is still an error.
 
 ### Fixed
-- `--depth` (CLI) and `depth` (MCP) other than 1 or 2 now say what to do instead: `impact` for everything that depends on something, and `uses`/`relations`
-  again on the apps listed for what it uses beyond 2 steps.
+- An invalid `--depth` now says what is valid and points to `impact` for the apps and teams a failure reaches.
 - MCP `find`: `app` combined with `appKind`, or `entity=app` with `app`, now explain that `app` filters types by their app (not an app name), and
   point to `system` and to the name as a term.
 - A name with a qualifier that matches nothing (`storefront_content_cms/ContentCms`, an id slug typed as `System/App`) now gets "Did you mean" suggestions

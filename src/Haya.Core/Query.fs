@@ -531,20 +531,21 @@ module Query =
     module RelationOptions =
         let defaults : RelationOptions = { Depth = 1; Edges = []; Expand = false }
 
-    /// What to do instead when more than 2 steps are wanted. `uses` and `used-by` follow 1 or 2 steps; the whole inbound
-    /// closure is `impact`; there is no outbound closure, so go on from the apps the last step lists.
+    /// What `--depth` takes, for the error and the help.
     let depthAdvice =
-        "uses and used-by follow 1 or 2 steps. For everything that depends on an app or system however far, use impact. "
-        + "For what an app uses beyond 2 steps, run uses again on the apps it lists."
+        "uses and used-by follow 1 or 2 steps, or all for the whole chain. For the apps and teams a failure reaches, use impact."
 
-    /// The error for a depth other than 1 or 2, naming what to do instead. `shown` is the value as typed.
-    let depthError (shown: string) = $"Invalid depth {shown}. Valid: 1, 2. {depthAdvice}"
+    /// The error for a depth that is not 1, 2 or all. `shown` is the value as typed.
+    let depthError (shown: string) = $"Invalid depth {shown}. Valid: 1, 2, all. {depthAdvice}"
 
-    /// `--depth` as typed: 1 or 2, or the error of `depthError`.
+    /// `--depth` as typed: a whole number of 1 or more, or `all` (`Index.AllDepth`), or the error of `depthError`.
     let parseDepth (s: string) : Result<int, string> =
-        match System.Int32.TryParse(s.Trim()) with
-        | true, d when d = 1 || d = 2 -> Ok d
-        | _ -> Error (depthError $"'{s.Trim()}'")
+        let t = s.Trim()
+        if t.ToLowerInvariant() = "all" then Ok Index.AllDepth
+        else
+            match System.Int32.TryParse t with
+            | true, d when d >= 1 -> Ok d
+            | _ -> Error (depthError $"'{t}'")
 
     let rec private prune (keep: Index.Entity -> bool) (bs: Index.Branch list) : Index.Branch list =
         bs |> List.filter (fun b -> keep b.Entity) |> List.map (fun b -> { b with Children = prune keep b.Children })
@@ -554,7 +555,7 @@ module Query =
     let relation (index: Index.Index) (way: Index.Way) (r: Resolve.Ref) (options: RelationOptions) : Relation option =
         let way = if way = Index.In then Index.In else Index.Out
         let ctx = ctxOf index
-        let depth = max 1 (min 2 options.Depth)
+        let depth = max 1 options.Depth
         let basis =
             { Root = r; RootEntity = None; Way = way; Depth = depth; Branches = []; Rollups = []; Expanded = options.Expand }
         match r.Kind with

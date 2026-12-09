@@ -34,8 +34,8 @@ let private run (format: QueryAnswer.Format) (args: string list) =
 // ---------------------------------------------------------------- depth, find without terms
 
 [<Fact>]
-let ``a depth beyond 2 is a usage error that says what to use instead`` () =
-    match Command.tryParse [ "app"; "uses"; "Gateway"; "--depth"; "5" ] Commands.root with
+let ``a depth that is not a number or all is a usage error that says what to use instead`` () =
+    match Command.tryParse [ "app"; "uses"; "Gateway"; "--depth"; "deep" ] Commands.root with
     | Error e -> failwith (ParseError.render e)
     | Ok m ->
         let (_, sub) = (Matches.subcommand m).Value
@@ -43,9 +43,16 @@ let ``a depth beyond 2 is a usage error that says what to use instead`` () =
         match QueryCommand.mapRequest (Some Resolve.Noun.App) v vm with
         | Ok _ -> failwith "expected an error"
         | Error e ->
-            Assert.Contains("Invalid depth '5'. Valid: 1, 2.", e)
+            Assert.Contains("Invalid depth 'deep'. Valid: 1, 2, all.", e)
             Assert.Contains("use impact", e)
-            Assert.Contains("run uses again", e)
+
+[<Fact>]
+let ``--depth takes a number of 1 or more, or all`` () =
+    Assert.Equal(Ok 5, Query.parseDepth "5")
+    Assert.Equal(Ok Index.AllDepth, Query.parseDepth "ALL")
+    Assert.True(Result.isError (Query.parseDepth "0"))
+    let a = run QueryAnswer.Compact [ "app"; "uses"; "PaymentsApi"; "--depth"; "all" ]
+    Assert.Equal(0, a.Code)
 
 [<Fact>]
 let ``find without terms lists what the filters select, like the MCP find`` () =
