@@ -44,6 +44,13 @@ module Program =
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
         | Some("backstage", sub) -> run Commands.backstage mapBackstage execBackstageAsync sub
         | Some("datadog", sub) -> run Commands.datadog mapDatadog execDatadogAsync sub
+        | Some("site", sub) ->
+            match Matches.subcommand sub with
+            | Some("generate", g) ->
+                Printed(
+                    SiteCommand.generate Environment.CurrentDirectory (Matches.tryString Ids.Output g)
+                        (Matches.tryString Ids.CacheDir g) (Matches.getMany Ids.InputFlag g) (Matches.flag Ids.Refresh g))
+            | _ -> UsageError(Commands.site, "site needs generate")
         | Some("mcp", sub) ->
             Printed(
                 McpCommand.run Environment.CurrentDirectory

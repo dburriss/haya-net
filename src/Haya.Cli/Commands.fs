@@ -402,6 +402,27 @@ module Commands =
             Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
             |> Arg.help "Rebuild the cache from its inputs when the first question arrives")
 
+    let private indexInputFlag =
+        Arg.create Ids.InputFlag |> Arg.long "input" |> Arg.append |> Arg.valueName "path"
+        |> Arg.help "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single *.sln in the current directory)"
+
+    let siteGenerate =
+        Command.create "generate"
+        |> Command.about "Write a static html and json site (owners, systems, apps and the explorer) from the cache"
+        |> Command.arg (output "Path to the output folder (default: ./site)")
+        |> Command.arg cacheDirArg
+        |> Command.arg indexInputFlag
+        |> Command.arg (
+            Arg.create Ids.Refresh |> Arg.long "refresh" |> Arg.flag
+            |> Arg.help "Rebuild the cache from its inputs before generating")
+
+    /// The `site` group; `serve` joins `generate` here later.
+    let site =
+        Command.create "site"
+        |> Command.about "Browse owners, systems and apps as a site"
+        |> Command.subcommandRequired
+        |> Command.subcommand siteGenerate
+
     let private explore (c: Command) = c |> Command.helpHeading "Explore"
     let private generate (c: Command) = c |> Command.helpHeading "Generate"
     let private other (c: Command) = c |> Command.helpHeading "Other"
@@ -420,6 +441,7 @@ module Commands =
         |> Command.subcommand (generate diagram)
         |> Command.subcommand (generate backstage)
         |> Command.subcommand (generate datadog)
+        |> Command.subcommand (generate site)
         |> Command.subcommand (other mcp)
         |> Command.subcommand (other cache)
         |> Command.subcommand (other config)

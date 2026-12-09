@@ -30,7 +30,7 @@ import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.C
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Config from "./fable_output/Haya.Core/Config.ts";
 import type { Resolved } from "./fable_output/Haya.Core/Config.ts";
-import { dispatch as dispatchExplore, registerExplore } from "./explore/commands.ts";
+import { dispatch as dispatchExplore, dispatchSite, registerExplore, siteCommand } from "./explore/commands.ts";
 
 type Format = "json" | "yaml";
 
@@ -225,6 +225,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), detail === "members");
     },
   )
+  .command(siteCommand(dispatchSite))
   .command(
     "config <words..>",
     "Get and set configuration (env vars, .haya/config.json, global config)",

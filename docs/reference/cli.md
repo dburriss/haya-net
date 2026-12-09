@@ -78,6 +78,20 @@ A [describe file](describe-format.md) of the analysed code.
 Datadog only discovers a file named `entity.datadog.yaml` (or `service.datadog.yaml`) in your repository. The JSON
 output, an array of entities, is for the Datadog Catalog API.
 
+## `site generate`
+
+Writes a static site (html and json beside each page) of owners, systems and apps, with the explorer, from the cache. Like the explore
+commands it takes no positional inputs, and it builds the cache on the first run when there is none. Decision: [ADR033](../adr/ADR033-site-generation.md).
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `-o`, `--output-path` | Output folder | `./site` |
+| `--cache <dir>` | Cache directory | `.haya/cache`, or `cache.path` in config |
+| `--input <path>` | Solution (`Haya.Tool`), `tsconfig.json` (`Haya.Bun`) or describe file to build the cache from when there is none. Repeatable | `cache.inputs` in config, then the single `*.sln` (or `tsconfig.json`) in the current directory |
+| `--refresh` | Rebuild the cache from its inputs first | off |
+
+Notes (building, staleness) go to stderr; stdout gets one line with the file count and folder.
+
 ## `mcp` (`Haya.Tool` only)
 
 Serves the query tools (`find`, `show`, `relations`, `impact`) to coding agents over stdio, using the Model Context Protocol. It

@@ -161,8 +161,21 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "mcp"; "cache"; "config"; "completions" ],
+        [ "system"; "app"; "owner"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "site"; "mcp"; "cache"; "config"; "completions" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
+
+[<Fact>]
+let ``site generate takes the output folder and the cache flags`` () =
+    let generate (args: string list) = Matches.subcommand (sub "site" ("site" :: args)) |> Option.get
+    let (name, m) = generate [ "generate"; "-o"; "out"; "--cache"; "idx"; "--input"; "a.sln"; "--input"; "b.json"; "--refresh" ]
+    Assert.Equal("generate", name)
+    Assert.Equal(Some "out", Matches.tryString Ids.Output m)
+    Assert.Equal(Some "idx", Matches.tryString Ids.CacheDir m)
+    Assert.Equal<string list>([ "a.sln"; "b.json" ], Matches.getMany Ids.InputFlag m)
+    Assert.True(Matches.flag Ids.Refresh m)
+    let (_, bare) = generate [ "generate" ]
+    Assert.Equal(None, Matches.tryString Ids.Output bare)
+    Assert.False(Matches.flag Ids.Refresh bare)
 
 [<Fact>]
 let ``cache build takes optional inputs, --cache and --search`` () =

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `haya site generate` (C# and TypeScript) writes a static site: owners, systems and apps pages with navigation and search, the explorer, and the
+  same data as json beside each page. See ADR033.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

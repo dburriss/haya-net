@@ -1,0 +1,291 @@
+namespace Haya.Core
+
+/// The site as data (ADR033): a route table `path -> Page` built from an `Index.Index`. No html and no json here; `SiteHtml` and
+/// `SiteJson` turn a page into either. Paths are relative to the site root and always end in `index.html`. Pure and free of
+/// reflection so it compiles under Fable; every list is in a fixed order so the .NET and Bun output are identical.
+module SiteModel =
+
+    /// A named thing and the page for it. `Path` is "" when it has no page.
+    type Ref = { Name: string; Path: string }
+
+    /// What an app says about itself, with the pages of what it points at. Empty values are empty strings.
+    type AppInfo =
+        { Name: string
+          Path: string
+          Summary: string
+          System: string
+          SystemPath: string
+          Owner: string
+          OwnerPath: string
+          Tech: string
+          Kind: string
+          Tier: string
+          Lifecycle: string
+          Repository: string
+          Tags: string list }
+
+    /// Something an app or system uses or is used by. `Kind` is `app`, `system`, `user` or `owner`. `Count` is the number of
+    /// app level collaborations behind a system level entry (0 on an app).
+    type Connection =
+        { Name: string
+          Kind: string
+          System: string
+          Label: string
+          Count: int
+          Path: string }
+
+    /// An annotated class of an app: what it is responsible for and what it collaborates with.
+    type ClassInfo =
+        { Name: string
+          Source: string
+          Responsibilities: string list
+          Collaborators: Connection list }
+
+    type Counts = { Owners: int; Systems: int; Apps: int; Types: int }
+
+    type OwnerRow = { Name: string; Path: string; Apps: int; Types: int; Systems: Ref list }
+
+    type OwnerDetail = { Name: string; Path: string; Types: int; Systems: Ref list; Apps: AppInfo list }
+
+    type SystemRow = { Name: string; Path: string; Summary: string; Apps: int; Owners: Ref list }
+
+    type SystemDetail =
+        { Name: string
+          Path: string
+          Summary: string
+          Owner: string
+          OwnerPath: string
+          Types: int
+          Apps: AppInfo list
+          Owners: Ref list
+          Uses: Connection list
+          UsedBy: Connection list }
+
+    type AppDetail =
+        { App: AppInfo
+          Types: int
+          Classes: ClassInfo list
+          Uses: Connection list
+          UsedBy: Connection list
+          /// Where the explorer opens on this app (a path with a hash, ADR019).
+          ExplorerLink: string }
+
+    type Page =
+        | Overview of Counts
+        | OwnerList of OwnerRow list
+        | OwnerDetail of OwnerDetail
+        | SystemList of SystemRow list
+        | SystemDetail of SystemDetail
+        | AppDetail of AppDetail
+        | Explorer
+
+    type Route = { Path: string; Page: Page }
+
+    [<Literal>]
+    let OverviewPath = "index.html"
+
+    [<Literal>]
+    let OwnersPath = "owners/index.html"
+
+    [<Literal>]
+    let SystemsPath = "systems/index.html"
+
+    [<Literal>]
+    let ExplorerPath = "explorer/index.html"
+
+    let pathOf (page: Page) : string =
+        match page with
+        | Overview _ -> OverviewPath
+        | OwnerList _ -> OwnersPath
+        | OwnerDetail o -> o.Path
+        | SystemList _ -> SystemsPath
+        | SystemDetail s -> s.Path
+        | AppDetail a -> a.App.Path
+        | Explorer -> ExplorerPath
+
+    // ------------------------------------------------------------------------------------------ slugs
+
+    /// A name as a url segment: lowercase ascii letters and digits, runs of anything else become one `-`. "x" when nothing is left.
+    let slug (name: string) : string =
+        let mapped =
+            name.Trim().ToLowerInvariant()
+            |> Seq.map (fun c -> if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') then string c else "-")
+            |> String.concat ""
+        let parts = mapped.Split('-') |> Array.filter (fun p -> p <> "")
+        if parts.Length = 0 then "x" else String.concat "-" parts
+
+    /// A slug for each `(key, name)`: in name then key order, the first takes the plain slug and the next that slug alike
+    /// get `-2`, `-3`, ... (never one already taken), so the result does not depend on the order of the input.
+    let slugs (items: (string * string) list) : Map<string, string> =
+        let _, assigned =
+            items
+            |> List.sortBy (fun (key, name) -> name, key)
+            |> List.fold
+                (fun (used: Set<string>, acc: Map<string, string>) (key, name) ->
+                    let plain = slug name
+                    let rec pick n =
+                        let candidate = if n = 1 then plain else plain + "-" + string n
+                        if used.Contains candidate then pick (n + 1) else candidate
+                    let chosen = pick 1
+                    used.Add chosen, acc.Add(key, chosen))
+                ((Set.empty: Set<string>), (Map.empty: Map<string, string>))
+        assigned
+
+    // ------------------------------------------------------------------------------------------ building
+
+    let private lower (s: string) = s.Trim().ToLowerInvariant()
+
+    /// The pages of the owners, systems and apps of an index.
+    type private Paths =
+        { Owner: Map<string, string>
+          /// By system name.
+          System: Map<string, string>
+          /// By entity id.
+          SystemById: Map<string, string>
+          /// By entity id.
+          App: Map<string, string> }
+
+    let private pathsOf (index: Index.Index) (owners: Query.OwnerInfo list) : Paths =
+        let systems = index.Entities |> List.filter (fun e -> e.Kind = Index.System)
+        let systemSlugs = slugs (systems |> List.map (fun e -> e.Id, e.Name))
+        let systemPathOf (e: Index.Entity) = "systems/" + systemSlugs[e.Id] + "/index.html"
+        let ownerSlugs = slugs (owners |> List.map (fun o -> o.Name, o.Name))
+        let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App)
+        let systemSlugOf (name: string) =
+            match systems |> List.tryFind (fun s -> s.Name = name) with
+            | Some s -> systemSlugs[s.Id]
+            | None -> "_"
+        let appPaths =
+            apps
+            |> List.groupBy (fun a -> systemSlugOf a.System)
+            |> List.collect (fun (systemSlug, inSystem) ->
+                let appSlugs = slugs (inSystem |> List.map (fun a -> a.Id, a.Name))
+                inSystem |> List.map (fun a -> a.Id, "apps/" + systemSlug + "/" + appSlugs[a.Id] + "/index.html"))
+        { Owner = owners |> List.map (fun o -> lower o.Name, "owners/" + ownerSlugs[o.Name] + "/index.html") |> Map.ofList
+          System =
+            systems |> List.rev |> List.map (fun e -> e.Name, systemPathOf e) |> Map.ofList
+          SystemById = systems |> List.map (fun e -> e.Id, systemPathOf e) |> Map.ofList
+          App = Map.ofList appPaths }
+
+    let private pathIn (m: Map<string, string>) (key: string) = Map.tryFind key m |> Option.defaultValue ""
+
+    let private ownerRef (paths: Paths) (name: string) : Ref = { Name = name; Path = pathIn paths.Owner (lower name) }
+
+    let private systemRef (paths: Paths) (name: string) : Ref = { Name = name; Path = pathIn paths.System name }
+
+    let private appInfo (paths: Paths) (e: Index.Entity) : AppInfo =
+        { Name = e.Name
+          Path = pathIn paths.App e.Id
+          Summary = e.Summary
+          System = e.System
+          SystemPath = pathIn paths.System e.System
+          Owner = e.Owner
+          OwnerPath = (if e.Owner.Trim() = "" then "" else pathIn paths.Owner (lower e.Owner))
+          Tech = e.Tech
+          Kind = e.AppKind
+          Tier = e.Tier
+          Lifecycle = e.Lifecycle
+          Repository = e.Repository
+          Tags = e.Tags }
+
+    let private connectionOf (paths: Paths) (link: Index.Link) (e: Index.Entity) : Connection =
+        let path =
+            match e.Kind with
+            | Index.App -> pathIn paths.App e.Id
+            | Index.System -> pathIn paths.SystemById e.Id
+            | _ -> ""
+        { Name = e.Name; Kind = Index.EntityKind.name e.Kind; System = e.System; Label = link.Label; Count = 0; Path = path }
+
+    let private rollupConnection (paths: Paths) (r: Query.Rollup) : Connection =
+        let path =
+            match r.Other.Kind with
+            | "app" -> pathIn paths.App r.Other.Id
+            | "system" -> pathIn paths.SystemById r.Other.Id
+            | "owner" -> pathIn paths.Owner (lower r.Other.Name)
+            | _ -> ""
+        { Name = r.Other.Name; Kind = r.Other.Kind; System = r.Other.System; Label = ""; Count = r.Count; Path = path }
+
+    let private systemsOfOwner (paths: Paths) (o: Query.OwnerInfo) = o.Systems |> List.map (systemRef paths)
+
+    /// The explorer opened on an app: shown and selected (ADR019).
+    let private explorerLink (e: Index.Entity) =
+        let id = if e.Id.StartsWith "app:" then e.Id.Substring 4 else e.Id
+        let v = System.Uri.EscapeDataString id
+        ExplorerPath + "#show=" + v + "&select=" + v
+
+    let private classesOf (index: Index.Index) (paths: Paths) (app: Index.Entity) : ClassInfo list =
+        index.Entities
+        |> List.filter (fun t -> t.Kind = Index.Type && t.Annotated && t.App = app.Name && t.System = app.System)
+        |> List.sortBy (fun t -> t.Name, t.Id)
+        |> List.map (fun t ->
+            let collaborators =
+                (Index.links index t.Id).Out
+                |> List.filter (fun (l, _) -> l.Kind = Index.Collaborates)
+                |> List.map (fun (l, e) -> connectionOf paths l e)
+            { Name = t.Name; Source = t.Source; Responsibilities = t.Responsibilities; Collaborators = collaborators })
+
+    /// Every page of the site, in a fixed order: overview, owners, systems, apps, explorer.
+    let build (index: Index.Index) : Route list =
+        let owners = Query.owners index
+        let paths = pathsOf index owners
+        let systems = index.Entities |> List.filter (fun e -> e.Kind = Index.System) |> List.sortBy (fun e -> e.Name, e.Id)
+        let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App) |> List.sortBy (fun e -> e.System, e.Name, e.Id)
+        let typeCount = index.Entities |> List.filter (fun e -> e.Kind = Index.Type) |> List.length
+
+        let overview = Overview { Owners = owners.Length; Systems = systems.Length; Apps = apps.Length; Types = typeCount }
+
+        let ownerList =
+            OwnerList
+                [ for o in owners ->
+                    { Name = o.Name; Path = pathIn paths.Owner (lower o.Name); Apps = o.Apps.Length; Types = o.Types
+                      Systems = systemsOfOwner paths o } ]
+
+        let ownerDetails =
+            [ for o in owners ->
+                OwnerDetail
+                    { Name = o.Name; Path = pathIn paths.Owner (lower o.Name); Types = o.Types
+                      Systems = systemsOfOwner paths o; Apps = o.Apps |> List.map (appInfo paths) } ]
+
+        let showOf (e: Index.Entity) = Query.show index (Resolve.refOfEntity e)
+
+        let systemRows, systemDetails =
+            systems
+            |> List.map (fun s ->
+                let show = showOf s
+                let appsIn = apps |> List.filter (fun a -> a.System = s.Name)
+                let ownerNames = match show with Some x -> x.Owners | None -> []
+                let owners = ownerNames |> List.map (ownerRef paths)
+                let path = pathIn paths.SystemById s.Id
+                let row : SystemRow = { Name = s.Name; Path = path; Summary = s.Summary; Apps = appsIn.Length; Owners = owners }
+                let detail : SystemDetail =
+                    { Name = s.Name; Path = path; Summary = s.Summary; Owner = s.Owner
+                      OwnerPath = (if s.Owner.Trim() = "" then "" else pathIn paths.Owner (lower s.Owner))
+                      Types = (match show with Some x -> x.TypeCount | None -> 0)
+                      Apps = appsIn |> List.map (appInfo paths)
+                      Owners = owners
+                      Uses = (match show with Some x -> x.UsesRollup |> List.map (rollupConnection paths) | None -> [])
+                      UsedBy = (match show with Some x -> x.UsedByRollup |> List.map (rollupConnection paths) | None -> []) }
+                row, SystemDetail detail)
+            |> List.unzip
+
+        let appDetails =
+            [ for a in apps ->
+                let show = showOf a
+                let uses, usedBy, types =
+                    match show with
+                    | Some x ->
+                        x.Uses |> List.map (fun (l, e) -> connectionOf paths l e),
+                        x.UsedBy |> List.map (fun (l, e) -> connectionOf paths l e),
+                        x.TypeCount
+                    | None -> [], [], 0
+                AppDetail
+                    { App = appInfo paths a; Types = types; Classes = classesOf index paths a; Uses = uses; UsedBy = usedBy
+                      ExplorerLink = explorerLink a } ]
+
+        [ overview; ownerList ]
+        @ ownerDetails
+        @ [ SystemList systemRows ]
+        @ systemDetails
+        @ appDetails
+        @ [ Explorer ]
+        |> List.map (fun p -> { Path = pathOf p; Page = p })

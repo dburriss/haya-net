@@ -1,0 +1,164 @@
+namespace Haya.Core
+
+open Haya.Core.SiteModel
+open Haya.Core.SiteFrame
+
+/// A site page as html (ADR033). Everything that comes from the analysed code goes through `Explore.escapeHtml`. Empty metadata
+/// is left blank. The explorer page is the explorer's own html, passed in.
+module SiteHtml =
+
+    let private h1 (text: string) = "<h1>" + esc text + "</h1>"
+
+    let private lead (text: string) = if text = "" then "" else "<p class=\"lead\">" + esc text + "</p>"
+
+    let private cell (html: string) = "<td>" + html + "</td>"
+
+    let private table (headers: string list) (rows: string list list) : string =
+        let head = headers |> List.map (fun h -> "<th>" + esc h + "</th>") |> String.concat ""
+        let body = rows |> List.map (fun cells -> "<tr>" + (cells |> List.map cell |> String.concat "") + "</tr>") |> String.concat "\n"
+        "<table class=\"sortable\"><thead><tr>" + head + "</tr></thead>\n<tbody>\n" + body + "\n</tbody></table>"
+
+    let private tags (xs: string list) = xs |> List.map (fun t -> "<span class=\"tag\">" + esc t + "</span>") |> String.concat ""
+
+    /// A definition list of the rows that have a value.
+    let private facts (rows: (string * string) list) =
+        let shown = rows |> List.filter (fun (_, v) -> v <> "")
+        if shown.IsEmpty then ""
+        else
+            "<dl class=\"facts\">"
+            + (shown |> List.map (fun (k, v) -> "<dt>" + esc k + "</dt><dd>" + v + "</dd>") |> String.concat "")
+            + "</dl>"
+
+    let private section (title: string) (html: string) = if html = "" then "" else "<h2>" + esc title + "</h2>\n" + html
+
+    let private refs (path: string) (rs: Ref list) = rs |> List.map (fun r -> linkOrText path r.Path r.Name) |> String.concat ", "
+
+    let private plural (n: int) (one: string) (many: string) = if n = 1 then one else many
+
+    let private connections (path: string) (cs: Connection list) =
+        if cs.IsEmpty then ""
+        else
+            let item (c: Connection) =
+                let system = if c.System <> "" && c.Kind = "app" then " <span class=\"muted\">(" + esc c.System + ")</span>" else ""
+                let note =
+                    if c.Count > 0 then " <span class=\"muted\">" + string c.Count + plural c.Count " connection" " connections" + "</span>"
+                    elif c.Label <> "" then " <span class=\"muted\">" + esc c.Label + "</span>"
+                    else ""
+                "<li>" + linkOrText path c.Path c.Name + system + " <span class=\"muted\">" + esc c.Kind + "</span>" + note + "</li>"
+            "<ul class=\"plain\">" + (cs |> List.map item |> String.concat "") + "</ul>"
+
+    let private appsTable (path: string) (apps: AppInfo list) =
+        if apps.IsEmpty then ""
+        else
+            table
+                [ "Name"; "System"; "Tech"; "Kind"; "Tier"; "Lifecycle"; "Repository" ]
+                [ for a in apps ->
+                    [ link path a.Path a.Name
+                      linkOrText path a.SystemPath a.System
+                      esc a.Tech
+                      esc a.Kind
+                      esc a.Tier
+                      esc a.Lifecycle
+                      esc a.Repository ] ]
+
+    // ------------------------------------------------------------------------------------------ pages
+
+    let private overview (path: string) (c: Counts) =
+        let card (target: string) (n: int) (label: string) =
+            "<a class=\"card\" href=\"" + esc (prefixOf path + target) + "\"><span class=\"n\">" + string n + "</span>" + esc label + "</a>"
+        h1 "Overview"
+        + "<div class=\"cards\">"
+        + card OwnersPath c.Owners (plural c.Owners "owner" "owners")
+        + card SystemsPath c.Systems (plural c.Systems "system" "systems")
+        + card SystemsPath c.Apps (plural c.Apps "app" "apps")
+        + card ExplorerPath c.Types "classes in the explorer"
+        + "</div>"
+
+    let private ownerList (path: string) (rows: OwnerRow list) =
+        h1 "Owners"
+        + (if rows.IsEmpty then ""
+           else
+               table
+                   [ "Owner"; "Apps"; "Classes"; "Systems" ]
+                   [ for r in rows -> [ link path r.Path r.Name; string r.Apps; string r.Types; refs path r.Systems ] ])
+
+    let private ownerDetail (path: string) (o: OwnerDetail) =
+        h1 o.Name
+        + facts [ "Systems", refs path o.Systems; "Apps", string o.Apps.Length; "Classes", string o.Types ]
+        + section "Apps" (appsTable path o.Apps)
+
+    let private systemList (path: string) (rows: SystemRow list) =
+        h1 "Systems"
+        + (if rows.IsEmpty then ""
+           else
+               table
+                   [ "System"; "Description"; "Apps"; "Owners" ]
+                   [ for r in rows -> [ link path r.Path r.Name; esc r.Summary; string r.Apps; refs path r.Owners ] ])
+
+    let private systemDetail (path: string) (s: SystemDetail) =
+        h1 s.Name
+        + lead s.Summary
+        + facts [ "Owner", (if s.Owner = "" then "" else linkOrText path s.OwnerPath s.Owner); "Owners of its apps", refs path s.Owners ]
+        + section "Apps" (appsTable path s.Apps)
+        + section "Uses" (connections path s.Uses)
+        + section "Used by" (connections path s.UsedBy)
+
+    let private crc (path: string) (classes: ClassInfo list) =
+        if classes.IsEmpty then ""
+        else
+            let card (c: ClassInfo) =
+                let resps =
+                    if c.Responsibilities.IsEmpty then ""
+                    else "<h4>Responsibilities</h4><ul>" + (c.Responsibilities |> List.map (fun r -> "<li>" + esc r + "</li>") |> String.concat "") + "</ul>"
+                let collabs =
+                    if c.Collaborators.IsEmpty then ""
+                    else
+                        let item (x: Connection) =
+                            "<li>" + linkOrText path x.Path x.Name + (if x.Label = "" then "" else " <span class=\"muted\">" + esc x.Label + "</span>") + "</li>"
+                        "<h4>Collaborators</h4><ul>" + (c.Collaborators |> List.map item |> String.concat "") + "</ul>"
+                "<div class=\"class\"><h3>" + esc c.Name + "</h3>"
+                + (if c.Source = "" then "" else "<div class=\"src\">" + esc c.Source + "</div>")
+                + resps + collabs + "</div>"
+            "<div class=\"crc\">" + (classes |> List.map card |> String.concat "\n") + "</div>"
+
+    let private appDetail (path: string) (a: AppDetail) =
+        let app = a.App
+        h1 app.Name
+        + lead app.Summary
+        + facts
+            [ "System", (if app.System = "" then "" else linkOrText path app.SystemPath app.System)
+              "Owner", (if app.Owner = "" then "" else linkOrText path app.OwnerPath app.Owner)
+              "Tech", esc app.Tech
+              "Kind", esc app.Kind
+              "Tier", esc app.Tier
+              "Lifecycle", esc app.Lifecycle
+              "Repository", esc app.Repository
+              "Tags", tags app.Tags
+              "Explorer", link path a.ExplorerLink "Open in the explorer" ]
+        + section "Classes (CRC)" (crc path a.Classes)
+        + section "Uses" (connections path a.Uses)
+        + section "Used by" (connections path a.UsedBy)
+
+    /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.
+    let private content (page: Page) : string * (string * string) list * string =
+        let path = pathOf page
+        match page with
+        | Overview c -> "Overview", [], overview path c
+        | OwnerList rows -> "Owners", [ "Overview", OverviewPath; "Owners", "" ], ownerList path rows
+        | OwnerDetail o -> o.Name + " (owner)", [ "Overview", OverviewPath; "Owners", OwnersPath; o.Name, "" ], ownerDetail path o
+        | SystemList rows -> "Systems", [ "Overview", OverviewPath; "Systems", "" ], systemList path rows
+        | SystemDetail s -> s.Name + " (system)", [ "Overview", OverviewPath; "Systems", SystemsPath; s.Name, "" ], systemDetail path s
+        | AppDetail a ->
+            let systemTrail = if a.App.System = "" then [] else [ a.App.System, a.App.SystemPath ]
+            a.App.Name + " (app)",
+            [ "Overview", OverviewPath; "Systems", SystemsPath ] @ systemTrail @ [ a.App.Name, "" ],
+            appDetail path a
+        | Explorer -> "Explorer", [], ""
+
+    /// The html of a page. `explorer` is the explorer's own html (`Explore.render`), used for the explorer page.
+    let render (explorer: string) (page: Page) : string =
+        match page with
+        | Explorer -> explorer
+        | _ ->
+            let title, trail, body = content page
+            SiteFrame.page (pathOf page) (title + " - Haya") trail body

@@ -40,6 +40,7 @@
         <Compile Include="Cli.fs" />
         <Compile Include="Commands/Query.fs" />
         <Compile Include="Commands/Mcp.fs" />
+        <Compile Include="Commands/Site.fs" />
         <Compile Include="Program.fs"/>
     </ItemGroup>
 

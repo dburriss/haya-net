@@ -11,6 +11,8 @@ import * as Index from "../fable_output/Haya.Core/Index.ts";
 import * as Query from "../fable_output/Haya.Core/Query.ts";
 import * as QueryAnswer from "../fable_output/Haya.Core/QueryAnswer.ts";
 import * as QueryText from "../fable_output/Haya.Core/QueryText.ts";
+import { filesOfPersisted } from "../fable_output/Haya.Core/Site.ts";
+import { IO_combine, IO_write } from "../fable_output/Haya.Core/IO.ts";
 import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "../fable_output/Haya.Core/Resolve.ts";
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
@@ -120,13 +122,33 @@ const cacheBuildBuilder = (v: Builder): Builder => {
   return text(cacheDirOption(b), "search", "Search mode: lexical (default) | hybrid (.NET tool only: this CLI supports lexical)", { choices: ["lexical", "hybrid"] });
 };
 
+const siteGenerateBuilder = (v: Builder): Builder => {
+  let b = text(v, "output-path", "Path to the output folder (default: ./site)", { alias: "o" });
+  b = cacheDirOption(b);
+  b = text(
+    b,
+    "input",
+    "Solution or haya describe file to build the cache from when there is none yet. Can be repeated (default: cache.inputs from config, then the single tsconfig.json in the current directory)",
+  );
+  return flag(b, "refresh", "Rebuild the cache from its inputs before generating");
+};
+
+/** The `site` command group (`serve` joins `generate` later). */
+export const siteCommand = (run: (argv: Flags) => void) => ({
+  command: "site",
+  describe: "Browse owners, systems and apps as a site",
+  builder: (y: Builder): Builder =>
+    y.command("generate", "Write a static html and json site (owners, systems, apps and the explorer) from the cache", siteGenerateBuilder, (argv) => run(argv as Flags)).demandCommand(1),
+  handler: () => {},
+});
+
 /** Every long flag the commands here define (for the test that keeps them equal to `Commands.fs`). */
 export const allFlagNames = (probe: () => Builder): Set<string> => {
   flagNames.clear();
   for (const n of nouns) {
     for (const b of [lsBuilder, showBuilder(n.name), relationBuilder(n.name, n.rolledUp), impactBuilder(n.name)]) b(probe());
   }
-  for (const b of [findBuilder, cacheBuildBuilder, cacheDirOption]) b(probe());
+  for (const b of [findBuilder, cacheBuildBuilder, cacheDirOption, siteGenerateBuilder]) b(probe());
   return new Set(flagNames);
 };
 
@@ -368,6 +390,28 @@ export const cacheClear = (f: Flags, cwd: string): Answer => {
       : failure(r.reason);
 };
 
+/** `haya site generate`: the cache as the explore commands load it, then every file of the site under the output folder. */
+export const siteGenerate = (f: Flags, cwd: string): Answer => {
+  const cfg = configOf(cwd, say);
+  if (!cfg.ok) return failure(cfg.error);
+  const dir = str(f, "cache") ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
+  const store = Cache.loadOrBuild(dir, isOn(f, "refresh"), cwd, many(f, "input"), Array.from(Config.list(cfg.value, "cache.inputs")), say);
+  if (!store.ok) return failure(store.error);
+  const s = store.value;
+  if (!s.built) {
+    const stale = Cache.staleNote(s.persisted);
+    if (stale) say(stale);
+  }
+  const empty = Cache.emptyNote(Cache.age(s.persisted.CreatedAt), Cache.entityCount(s));
+  if (empty) say(empty);
+  const made = filesOfPersisted(Config.viewer(cfg.value), s.persisted, s.index);
+  if (made.tag === 1) return failure(made.fields[0]);
+  const files = Array.from(made.fields[0]);
+  const folder = str(f, "output-path") ?? "./site";
+  for (const [path, content] of files) IO_write(IO_combine(folder, path), content);
+  return { code: 0, out: `Wrote ${files.length} files to ${folder}`, err: "" };
+};
+
 /** Runs whatever `registerExplore` was asked for and sets the exit code. */
 export const dispatch = (noun: string | undefined, verb: string, f: Flags): void => {
   try {
@@ -376,6 +420,15 @@ export const dispatch = (noun: string | undefined, verb: string, f: Flags): void
     const req = mapRequest(noun as keyof typeof nounOf | undefined, verb, f);
     if (!req.ok) return print(failure(req.error));
     print(execute(say, !process.stdout.isTTY, cwd, req.value));
+  } catch (e) {
+    print(failure(e instanceof Error ? e.message : String(e)));
+  }
+};
+
+/** Runs `site generate` and sets the exit code. */
+export const dispatchSite = (f: Flags): void => {
+  try {
+    print(siteGenerate(f, process.cwd()));
   } catch (e) {
     print(failure(e instanceof Error ? e.message : String(e)));
   }

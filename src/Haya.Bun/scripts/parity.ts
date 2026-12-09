@@ -358,9 +358,50 @@ for (const e of exploreExamples) {
   }
 }
 
+// `site generate` (ADR033): both tools write a folder; every file of it must match. The describe files are fed to both tools
+// unchanged (byte-identical). The example pairs go through the same mapping as the other outputs: the C# and TypeScript
+// sources and member naming differ by design, so those are compared after mapping the TypeScript side to the C# one.
+const filesUnder = (dir: string, base = dir): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? filesUnder(join(dir, e.name), base) : [join(dir, e.name).slice(base.length + 1)],
+  ).sort();
+let siteTotal = 0;
+const compareSite = (label: string, netDir: string, bunDir: string, mapBun: (text: string) => string, mapNet: (text: string) => string = (t) => t) => {
+  const a = filesUnder(netDir), b = filesUnder(bunDir);
+  const names = [...new Set([...a, ...b])].sort();
+  for (const n of names) {
+    siteTotal++;
+    const inNet = a.includes(n), inBun = b.includes(n);
+    if (inNet && inBun) {
+      const x = mapNet(readFileSync(join(netDir, n), "utf8")), y = mapBun(readFileSync(join(bunDir, n), "utf8"));
+      if (x === y) { console.log(`PASS  site ${label}: ${n}`); continue; }
+      failed++;
+      console.log(`FAIL  site ${label}: ${n} (content differs)`);
+      const mapped = join(out, "bun-mapped-site"), netMapped = join(out, "net-mapped-site");
+      writeFileSync(netMapped, x);
+      writeFileSync(mapped, y);
+      console.log(Bun.spawnSync(["diff", "-u", netMapped, mapped], { stdout: "pipe" }).stdout.toString().split("\n").slice(0, 40).join("\n"));
+    } else { failed++; console.log(`FAIL  site ${label}: ${n} (missing from ${inNet ? "Bun" : ".NET"})`); }
+  }
+};
+const siteDescribe = (label: string, inputs: string[]) => {
+  const net = join(out, `site-net-${label}`), bun = join(out, `site-bun-${label}`);
+  run(["dotnet", "run", "--no-build", "--project", tool, "--", "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${label}`), ...inputs.flatMap((i) => ["--input", i])], dotnetCwd);
+  run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${label}`), ...inputs.flatMap((i) => ["--input", i])], tsCwd);
+  compareSite(label, net, bun, (t) => t);
+};
+siteDescribe("multi", fixtures);
+siteDescribe("org", orgFiles);
+for (const e of exploreExamples) {
+  const net = join(out, `site-net-${e.prefix}`), bun = join(out, `site-bun-${e.prefix}`);
+  run([...["dotnet", "run", "--no-build", "--project", tool, "--"], "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${e.prefix}`), "--input", e.sln], e.dotnetDir);
+  run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${e.prefix}`)], e.tsDir);
+  compareSite(e.prefix, net, bun, (t) => withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t)))), withoutNamespaces);
+}
+
 rmSync(out, { recursive: true, force: true });
 if (failed > 0) {
-  console.error(`${failed} of ${total + configTotal + exploreTotal} outputs differ`);
+  console.error(`${failed} of ${total + configTotal + exploreTotal + siteTotal} outputs differ`);
   process.exit(1);
 }
-console.log(`All ${total + configTotal + exploreTotal} outputs identical`);
+console.log(`All ${total + configTotal + exploreTotal + siteTotal} outputs identical`);
