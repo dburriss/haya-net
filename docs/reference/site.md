@@ -76,4 +76,4 @@ The bodies, status codes and the headers above are the same (`bun run parity` co
 - Bun normalises dot-segment paths before routing, so `/a/%2e%2e/index.json` is answered as `/index.json` on Bun and is 404 on .NET. Both serve only known routes, so neither can reach anything else.
 - Bun adds a `Date` header; .NET (`HttpListener`) adds a `Server` header.
 - A `POST` without a body is answered 411 by .NET's `HttpListener` before Haya sees it; Bun answers 405.
-- While rebuilding, the Bun server is blocked (the analysis is synchronous) and the .NET server keeps answering other requests from the previous site.
+- While rebuilding, requests wait for the new site on both stacks. On Bun this is because the analysis is synchronous and blocks the event loop; on .NET requests await the shared rebuild.

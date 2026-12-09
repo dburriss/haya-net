@@ -21,7 +21,7 @@ more than the user expects.
   site; concurrent requests share the rebuild. Watchers are flaky across platforms, noisy (`bin` and `obj` change during every build) and need a recursive watch over
   the source tree; the stat walk the cache already does is cheap. A failed rebuild keeps serving the old site, logs to stderr and is not retried until the newest source
   file (its mtime) changes again, so a broken edit does not rebuild on every request.
-- **The Bun rebuild blocks the event loop** because analysis is synchronous, so other requests wait. The .NET server keeps answering from the old site meanwhile.
+- **Requests wait for a rebuild on both stacks.** On .NET they await the shared rebuild task; on Bun the rebuild also blocks the event loop because analysis is synchronous. Either way every request after an edit sees the new site.
 - **Localhost by default.** `--host 127.0.0.1`; listening wider is the user's explicit choice (`--host 0.0.0.0`) and is documented as exposing the site.
 - **CORS is opt-in.** `--cors` adds `Access-Control-Allow-Origin: *` and answers `OPTIONS` preflight. Without it there are no CORS headers. `*` on a localhost
   server means any web page the user visits while it runs can read the site, which is why it is off by default and the docs warn about it.
