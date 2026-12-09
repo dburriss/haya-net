@@ -19,7 +19,7 @@ that data should also be servable later (`haya site serve`) as html for people a
   html in it. Two renderers turn a page into html or json, and one `negotiate` function maps a path and an `Accept` header to a page and a format, so
   the .NET and Bun servers will behave the same. `generate` writes every page in both formats (`index.html` and `index.json`).
 - **Pages:** overview, owners list and detail (a table of the owner's apps), systems list and detail (its apps), app detail (a CRC view: tables of responsibilities and
-  collaborators with their components, plus tech, owner, repository, tier, lifecycle, tags, uses and used-by), and the existing explorer page.
+  collaborators with their components, plus tech, owner, repository, tier, lifecycle, tags, uses and used-by), a capabilities page (every responsibility of every app, once per text, searchable, with the apps that provide it), and the existing explorer page.
   Empty metadata is left blank.
 - **Navigation and search:** a nav bar and breadcrumbs on every page; a search box over `assets/search.json`, and sort and filter on tables. Pages
   work without JavaScript; it only adds search, sort and filter. Links are relative, so the site works from `file://`.

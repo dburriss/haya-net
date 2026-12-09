@@ -61,13 +61,18 @@ module SiteJson =
               yield! opt "description" c.Description
               yield "components", array componentJson c.Components ]
 
+    let private capabilityAppJson (a: CapabilityApp) = record [ yield "name", str a.Name; yield! opt "url" a.Path; yield! opt "system" a.System ]
+
+    let private capabilityJson (c: CapabilityRow) =
+        record [ yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
+
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
     /// The document of a page. The explorer's is a pointer to its html.
     let page (p: Page) : JsonValue =
         match p with
         | Overview c ->
-            record (header "overview" p @ [ "owners", int c.Owners; "systems", int c.Systems; "apps", int c.Apps; "types", int c.Types ])
+            record (header "overview" p @ [ "owners", int c.Owners; "systems", int c.Systems; "apps", int c.Apps; "types", int c.Types; "capabilities", int c.Capabilities ])
         | OwnerList rows ->
             record (
                 header "owners" p
@@ -118,9 +123,10 @@ module SiteJson =
                 @ optItems "uses" connectionJson a.Uses
                 @ optItems "usedBy" connectionJson a.UsedBy
                 @ [ "explorer", str a.ExplorerLink ])
+        | Capabilities rows -> record (header "capabilities" p @ [ "capabilities", array capabilityJson rows ])
         | Explorer -> record (header "explorer" p @ [ "html", str ExplorerPath ])
 
-    /// `assets/search.json`: every owner, system and app with what the search box matches on.
+    /// `assets/search.json`: every owner, system, app and capability with what the search box matches on.
     let search (routes: Route list) : JsonValue =
         let item (kind: string) (name: string) (description: string) (tags: string list) (tech: string) (url: string) =
             record [ yield "kind", str kind; yield "name", str name; yield! opt "description" description; yield! optList "tags" tags; yield! opt "tech" tech; yield "url", str url ]
@@ -132,4 +138,10 @@ module SiteJson =
                 | SystemDetail s -> Some (item "system" s.Name s.Summary [] "" s.Path)
                 | AppDetail a -> Some (item "app" a.App.Name a.App.Summary a.App.Tags a.App.Tech a.App.Path)
                 | _ -> None)
-        record [ "version", str Version; "items", items |> List.toArray |> JsonValue.Array ]
+        let capabilities =
+            routes
+            |> List.collect (fun r ->
+                match r.Page with
+                | Capabilities rows -> rows |> List.map (fun c -> item "capability" c.Text "" [] "" CapabilitiesPath)
+                | _ -> [])
+        record [ "version", str Version; "items", items @ capabilities |> List.toArray |> JsonValue.Array ]

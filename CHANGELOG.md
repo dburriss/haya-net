@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `haya site generate` (C# and TypeScript) writes a static site: owners, systems and apps pages with navigation and search, the explorer, and the
+- `haya site generate` (C# and TypeScript) writes a static site: owners, systems, apps and capabilities pages (every responsibility with the apps that provide it) with navigation and search, the explorer, and the
   same data as json beside each page. Owners with no apps get no page. The folder comes from `-o`, `site.output` or `output.path`.
   See ADR033 and the site reference.
 

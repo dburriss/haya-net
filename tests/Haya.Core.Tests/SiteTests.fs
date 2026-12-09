@@ -211,6 +211,7 @@ let ``Html pages have the nav and links relative to their depth`` () =
     Assert.Contains("href=\"../../../owners/index.html\"", h)
     Assert.Contains("href=\"../../../systems/index.html\"", h)
     Assert.Contains("href=\"../../../explorer/index.html\"", h)
+    Assert.Contains("href=\"../../../capabilities/index.html\"", h)
     Assert.Contains("href=\"../../../assets/style.css\"", h)
     Assert.Contains("explorer/index.html#show=", h)
     let top = html shop.Value "index.html"
@@ -230,6 +231,77 @@ let ``files has both formats and the assets`` () =
     Assert.Contains("assets/search.json", fs)
     let json = Site.render explorer Site.Json (page shop.Value "index.html")
     Assert.Contains("\"version\": \"0.1\"", json)
+
+// ---------------------------------------------------------------- capabilities
+
+let private capRoutes =
+    lazy (
+        let orders =
+            App.ofDescriptors
+                [ appMeta "Orders"
+                  resp "Charges cards" "PaymentClient" "src/PaymentClient.cs"
+                  resp "Takes <orders>" "OrderService" "" ]
+            |> App.withComponents []
+        let billing =
+            App.ofDescriptors [ appMeta "Billing"; resp "  charges CARDS " "Charger" "src/Charger.cs" ] |> App.withComponents []
+        let nopage = App.ofDescriptors [ appMeta "Zed" ] |> App.withComponents []
+        Site.routes (indexOf [ orders; billing; nopage ]))
+
+let private capHtml = lazy (html capRoutes.Value "capabilities/index.html")
+
+[<Fact>]
+let ``The capabilities page is a route before the explorer and in the nav`` () =
+    let ps = paths capRoutes.Value
+    Assert.Contains("capabilities/index.html", ps)
+    Assert.Equal("explorer/index.html", List.last ps)
+    let top = html capRoutes.Value "index.html"
+    Assert.True(top.IndexOf "systems/index.html" < top.IndexOf "capabilities/index.html")
+    Assert.True(top.IndexOf "capabilities/index.html\">Capabilities" < top.IndexOf "explorer/index.html\">Explorer")
+    Assert.Contains("aria-current=\"page\">Capabilities", capHtml.Value)
+    Assert.Contains("<span class=\"n\">2</span>capabilities", top)
+
+[<Fact>]
+let ``A capability is one row per text ignoring case, with its apps linked`` () =
+    let h = capHtml.Value
+    Assert.Contains("<th>Capability</th><th>Applications</th><th>Components</th>", h)
+    // first spelling in app name order (Billing before Orders), trimmed; one row
+    Assert.Equal(1, (h.ToLowerInvariant().Split("charges cards")).Length - 1)
+    Assert.Contains("<td>charges CARDS</td>", h)
+    Assert.Contains("<a href=\"../apps/shop/billing/index.html\">Billing</a> <span class=\"muted\">Shop</span><br><a href=\"../apps/shop/orders/index.html\">Orders</a>", h)
+    Assert.Contains("Charger <span class=\"muted\">src/Charger.cs</span><br>PaymentClient", h)
+    // rows by text
+    Assert.True(h.IndexOf "charges CARDS" < h.IndexOf "Takes &lt;orders&gt;")
+    Assert.DoesNotContain("<orders>", h)
+    Assert.DoesNotContain("Zed", h.Substring(h.IndexOf "<main>"))
+
+[<Fact>]
+let ``A capability's component without a file has no blank source`` () =
+    Assert.Contains("<td>OrderService</td></tr>", capHtml.Value)
+
+[<Fact>]
+let ``The capabilities json and search item`` () =
+    let json = Site.render explorer Site.Json (page capRoutes.Value "capabilities/index.html")
+    Assert.Contains("\"kind\": \"capabilities\"", json)
+    Assert.Contains("\"version\": \"0.1\"", json)
+    Assert.Contains("\"name\": \"charges CARDS\"", json)
+    Assert.Contains("\"url\": \"apps/shop/billing/index.html\"", json)
+    Assert.Contains("\"system\": \"Shop\"", json)
+    let overview = Site.render explorer Site.Json (page capRoutes.Value "index.html")
+    Assert.Contains("\"capabilities\": 2", overview)
+    let search = Site.files explorer (indexOf [ App.ofDescriptors [ appMeta "Orders"; resp "Takes orders" "S" "" ] |> App.withComponents [] ]) |> List.find (fun (p, _) -> p = "assets/search.json") |> snd
+    Assert.Contains("\"kind\": \"capability\"", search)
+    Assert.Contains("\"name\": \"Takes orders\"", search)
+    Assert.Contains("\"url\": \"capabilities/index.html\"", search)
+
+[<Fact>]
+let ``No responsibilities gives an empty but valid capabilities page`` () =
+    let rs = Site.routes (indexOf [ appOf "Orders" "Shop" "" "" ])
+    let h = html rs "capabilities/index.html"
+    Assert.Contains("<h1>Capabilities</h1>", h)
+    Assert.DoesNotContain("<table", h)
+    let json = Site.render explorer Site.Json (page rs "capabilities/index.html")
+    Assert.Contains("\"capabilities\": []", json)
+    Assert.Contains("\"capabilities\": 0", Site.render explorer Site.Json (page rs "index.html"))
 
 // ---------------------------------------------------------------- negotiate
 

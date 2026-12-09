@@ -71,6 +71,7 @@ module SiteHtml =
         + card OwnersPath c.Owners (plural c.Owners "owner" "owners")
         + card SystemsPath c.Systems (plural c.Systems "system" "systems")
         + card SystemsPath c.Apps (plural c.Apps "app" "apps")
+        + card CapabilitiesPath c.Capabilities (plural c.Capabilities "capability" "capabilities")
         + card ExplorerPath c.Types "components in the explorer"
         + "</div>"
 
@@ -138,6 +139,19 @@ module SiteHtml =
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)
 
+    let private capabilities (path: string) (rows: CapabilityRow list) =
+        let apps (c: CapabilityRow) =
+            c.Apps
+            |> List.map (fun a ->
+                linkOrText path a.Path a.Name + (if a.System = "" then "" else " <span class=\"muted\">" + esc a.System + "</span>"))
+            |> String.concat "<br>"
+        h1 "Capabilities"
+        + (if rows.IsEmpty then ""
+           else
+               table
+                   [ "Capability"; "Applications"; "Components" ]
+                   [ for c in rows -> [ esc c.Text; apps c; componentCells c.Components ] ])
+
     /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.
     let private content (page: Page) : string * (string * string) list * string =
         let path = pathOf page
@@ -152,6 +166,7 @@ module SiteHtml =
             a.App.Name + " (app)",
             [ "Overview", OverviewPath; "Systems", SystemsPath ] @ systemTrail @ [ a.App.Name, "" ],
             appDetail path a
+        | Capabilities rows -> "Capabilities", [ "Overview", OverviewPath; "Capabilities", "" ], capabilities path rows
         | Explorer -> "Explorer", [], ""
 
     /// The explorer page is the viewer's own html, so the way back to the site is put in its button bar, in front of the

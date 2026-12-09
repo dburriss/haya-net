@@ -22,6 +22,7 @@ module SiteFrame =
         [ "", "Overview", SiteModel.OverviewPath
           "owners", "Owners", SiteModel.OwnersPath
           "systems", "Systems", SiteModel.SystemsPath
+          "capabilities", "Capabilities", SiteModel.CapabilitiesPath
           "explorer", "Explorer", SiteModel.ExplorerPath ]
 
     /// The nav section a path belongs to; apps are under systems.

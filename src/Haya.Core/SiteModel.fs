@@ -50,7 +50,13 @@ module SiteModel =
           Description: string
           Components: ComponentRef list }
 
-    type Counts = { Owners: int; Systems: int; Apps: int; Types: int }
+    type Counts = { Owners: int; Systems: int; Apps: int; Types: int; Capabilities: int }
+
+    /// An app that provides a capability. `Path` is "" when the app has no page.
+    type CapabilityApp = { Name: string; Path: string; System: string }
+
+    /// A responsibility of any app, once per distinct text: the apps that provide it and the components that carry it.
+    type CapabilityRow = { Text: string; Apps: CapabilityApp list; Components: ComponentRef list }
 
     type OwnerRow = { Name: string; Path: string; Apps: int; Types: int; Systems: Ref list }
 
@@ -87,6 +93,7 @@ module SiteModel =
         | SystemList of SystemRow list
         | SystemDetail of SystemDetail
         | AppDetail of AppDetail
+        | Capabilities of CapabilityRow list
         | Explorer
 
     type Route = { Path: string; Page: Page }
@@ -101,6 +108,9 @@ module SiteModel =
     let SystemsPath = "systems/index.html"
 
     [<Literal>]
+    let CapabilitiesPath = "capabilities/index.html"
+
+    [<Literal>]
     let ExplorerPath = "explorer/index.html"
 
     let pathOf (page: Page) : string =
@@ -111,6 +121,7 @@ module SiteModel =
         | SystemList _ -> SystemsPath
         | SystemDetail s -> s.Path
         | AppDetail a -> a.App.Path
+        | Capabilities _ -> CapabilitiesPath
         | Explorer -> ExplorerPath
 
     // ------------------------------------------------------------------------------------------ slugs
@@ -264,7 +275,33 @@ module SiteModel =
               Components = xs |> List.map (snd >> componentRef) |> List.distinct })
         |> List.sortBy (fun r -> r.Name.ToLowerInvariant(), r.Name)
 
-    /// Every page of the site, in a fixed order: overview, owners, systems, apps, explorer.
+    /// The responsibilities of every app, one row per distinct text (trimmed, compared ignoring case; the first spelling in app
+    /// name order is shown), with the apps (by name, system, id) that provide it and the components (by name, source) that carry
+    /// it, rows by text. `rows` is each app with its `responsibilitiesOf` rows.
+    let private capabilitiesOf (paths: Paths) (rows: (Index.Entity * ResponsibilityRow list) list) : CapabilityRow list =
+        rows
+        |> List.sortBy (fun (a, _) -> a.Name, a.System, a.Id)
+        |> List.collect (fun (a, rs) -> rs |> List.map (fun r -> r.Description.Trim().ToLowerInvariant(), r.Description.Trim(), a, r))
+        |> List.filter (fun (key, _, _, _) -> key <> "")
+        |> List.groupBy (fun (key, _, _, _) -> key)
+        |> List.sortBy fst
+        |> List.map (fun (_, xs) ->
+            let _, text, _, _ = List.head xs
+            { Text = text
+              Apps =
+                xs
+                |> List.map (fun (_, _, a, _) -> a)
+                |> List.distinctBy (fun a -> a.Id)
+                |> List.map (fun a -> a.Id, a.Name, a.System)
+                |> List.sortBy (fun (id, name, system) -> name, system, id)
+                |> List.map (fun (id, name, system) -> { CapabilityApp.Name = name; Path = pathIn paths.App id; System = system })
+              Components =
+                xs
+                |> List.collect (fun (_, _, _, r) -> r.Components)
+                |> List.distinct
+                |> List.sortBy (fun c -> c.Name, c.Source) })
+
+    /// Every page of the site, in a fixed order: overview, owners, systems, apps, capabilities, explorer.
     let build (index: Index.Index) : Route list =
         // an owner with no apps of its own (named only on an external system) gets no page; it stays as plain text
         let owners = Query.owners index |> List.filter (fun o -> not o.Apps.IsEmpty)
@@ -273,7 +310,13 @@ module SiteModel =
         let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App) |> List.sortBy (fun e -> e.System, e.Name, e.Id)
         let typeCount = index.Entities |> List.filter (fun e -> e.Kind = Index.Type) |> List.length
 
-        let overview = Overview { Owners = owners.Length; Systems = systems.Length; Apps = apps.Length; Types = typeCount }
+        let responsibilityRows = apps |> List.map (fun a -> a, responsibilitiesOf (componentsIn index a) a)
+        let capabilities = capabilitiesOf paths responsibilityRows
+
+        let overview =
+            Overview
+                { Owners = owners.Length; Systems = systems.Length; Apps = apps.Length; Types = typeCount
+                  Capabilities = capabilities.Length }
 
         let ownerList =
             OwnerList
@@ -310,7 +353,7 @@ module SiteModel =
             |> List.unzip
 
         let appDetails =
-            [ for a in apps ->
+            [ for (a, responsibilities) in responsibilityRows ->
                 let show = showOf a
                 let uses, usedBy, types =
                     match show with
@@ -322,7 +365,7 @@ module SiteModel =
                 let components = componentsIn index a
                 AppDetail
                     { App = appInfo paths a; Types = types
-                      Responsibilities = responsibilitiesOf components a
+                      Responsibilities = responsibilities
                       Collaborators = collaboratorsOf index paths components
                       Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a } ]
 
@@ -331,5 +374,5 @@ module SiteModel =
         @ [ SystemList systemRows ]
         @ systemDetails
         @ appDetails
-        @ [ Explorer ]
+        @ [ Capabilities capabilities; Explorer ]
         |> List.map (fun p -> { Path = pathOf p; Page = p })

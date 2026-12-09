@@ -69,7 +69,7 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
   if (slot) {
     var input = el("input");
     input.type = "search";
-    input.placeholder = "Search owners, systems, apps";
+    input.placeholder = "Search owners, systems, apps, capabilities";
     input.setAttribute("aria-label", "Search");
     var list = el("ul", "results");
     list.hidden = true;
