@@ -47,6 +47,8 @@ module McpTools =
           InputSchema =
             "{\"type\":\"object\",\"properties\":{\"terms\":{\"type\":\"string\",\"description\":\"Words to search for; omit to list by entity or filter\"},"
             + entityProp allEntities + "," + filterProps
+            + ",\"unused\":{\"type\":\"boolean\",\"description\":\"apps with used-by 0\"},\"noUses\":{\"type\":\"boolean\",\"description\":\"apps with uses 0\"}"
+            + ",\"edges\":{\"type\":\"boolean\",\"description\":\"apps: add the names each uses\"}"
             + ",\"limit\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Most rows per kind (default 20; 100 when listing without terms)\"}},"
             + "\"required\":[],\"additionalProperties\":false}" }
 

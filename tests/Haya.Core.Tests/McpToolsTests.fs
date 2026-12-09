@@ -56,7 +56,7 @@ let ``every schema is a JSON object schema listing its required arguments`` () =
 [<Fact>]
 let ``the schemas declare the documented arguments`` () =
     let names (t: string) = McpTools.tools |> List.find (fun x -> x.Name = t) |> propertyNames |> Set.ofList
-    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "limit" ], names "find")
+    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "limit" ], names "find")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "full" ], names "show")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ], names "relations")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "throughEvents" ], names "impact")

@@ -25,9 +25,9 @@ edge list. One call that returns every app's outgoing names replaces about 35 ca
   asked for, so the default output is unchanged.
 - **Bare names.** The names are `Name`, as `app uses` shows them; two apps of one name in different systems are not told apart in the list (the JSON row
   has `system`, and `app show` of the name reports the ambiguity). The org explorer has none.
-- **MCP.** `edges` is in the `find` description and `argNames`, not in the declared schema, like `unused` and `noUses`: the schema test pins the property
-  set and the tool list has a size budget. `optBool` takes `"true"` as well. `edges` with another `entity` is the same error a filter gets
-  (`does not take 'edges'`); with no `entity` and no terms it lists apps.
+- **MCP.** `edges` is in the `find` description, `argNames` and the declared input schema, as booleans, together with `unused` and `noUses`, which had been
+  left out of the schema (a client that validates arguments rejected them). `optBool` takes `"true"` as well. `edges` with another `entity` is the same
+  error a filter gets (`does not take 'edges'`); with no `entity` and no terms it lists apps.
 - **No index change.** Persisted index stays 0.4.
 
 ### Consequences
