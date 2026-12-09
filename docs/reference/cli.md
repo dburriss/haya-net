@@ -85,7 +85,7 @@ commands it takes no positional inputs, and it builds the cache on the first run
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
-| `-o`, `--output-path` | Output folder | `./site` |
+| `-o`, `--output-path` | Output folder | `site.output` in config, else `output.path` plus `site`, else `./site` |
 | `--cache <dir>` | Cache directory | `.haya/cache`, or `cache.path` in config |
 | `--input <path>` | Solution (`Haya.Tool`), `tsconfig.json` (`Haya.Bun`) or describe file to build the cache from when there is none. Repeatable | `cache.inputs` in config, then the single `*.sln` (or `tsconfig.json`) in the current directory |
 | `--refresh` | Rebuild the cache from its inputs first | off |

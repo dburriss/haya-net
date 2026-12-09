@@ -407,7 +407,7 @@ export const siteGenerate = (f: Flags, cwd: string): Answer => {
   const made = filesOfPersisted(Config.viewer(cfg.value), s.persisted, s.index);
   if (made.tag === 1) return failure(made.fields[0]);
   const files = Array.from(made.fields[0]);
-  const folder = str(f, "output-path") ?? "./site";
+  const folder = str(f, "output-path") ?? Config.outputPath(cfg.value, "site", "./site");
   for (const [path, content] of files) IO_write(IO_combine(folder, path), content);
   return { code: 0, out: `Wrote ${files.length} files to ${folder}`, err: "" };
 };

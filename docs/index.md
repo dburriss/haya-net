@@ -15,6 +15,7 @@ Pick the page that matches what you are doing right now.
 - [Explore the system graph](how-to/explore-the-system-graph.md): an interactive page for systems too big for a diagram
 - [Find out who is affected](how-to/explore-architecture.md): ask the terminal what breaks, what calls what
 - [Use Haya with an AI coding agent](how-to/use-haya-with-an-ai-agent.md): register `haya mcp` in Claude Code, and keep its cache current
+- [Generate a site](how-to/generate-a-site.md): browse owners, systems and apps as static pages, with the explorer
 - [Publish to a Backstage catalog](how-to/publish-to-backstage.md)
 - [Publish to the Datadog Software Catalog](how-to/publish-to-datadog.md)
 - [Document several systems together](how-to/document-multiple-systems.md)
@@ -30,6 +31,7 @@ Pick the page that matches what you are doing right now.
 - [CLI](reference/cli.md): commands, flags and defaults for `haya` (C#) and the TypeScript CLI.
 - [Query commands](reference/cli-query.md): `system`, `app`, `owner`, `type`, `find`, `cache` and `completions`.
 - [MCP tools](reference/mcp-tools.md): `find`, `show`, `relations` and `impact` for coding agents, served by `haya mcp` (C# only).
+- [Site](reference/site.md): the layout and json of `haya site generate`.
 - [Configuration](reference/configuration.md): settings, files, environment variables and `haya config`.
 - [Attributes and annotations](reference/attributes.md): `App`, `Responsibility`, `Important`, `Collaborator`, `User` and their enums.
 - [Describe file format](reference/describe-format.md)

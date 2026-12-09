@@ -90,6 +90,14 @@ let ``The output directory joins the command's file name and a command output wi
         Assert.Equal("docs/CRC.md", Config.outputPath cfg "crc" "./CRC.md"))
 
 [<Fact>]
+let ``The site folder is site.output, else output.path plus site`` () =
+    withDirs (fun project _ ->
+        write (Path.Combine(project, ".haya", "config.json")) """{ "output": { "path": "docs/haya" } }"""
+        Assert.Equal("docs/haya/site", Config.outputPath (Config.load project |> ok) "site" "./site")
+        write (Path.Combine(project, ".haya", "config.json")) """{ "output": { "path": "docs/haya" }, "site": { "output": "public" } }"""
+        Assert.Equal("public", Config.outputPath (Config.load project |> ok) "site" "./site"))
+
+[<Fact>]
 let ``The first output format a command accepts is used`` () =
     withDirs (fun project _ ->
         write (Path.Combine(project, ".haya", "config.json")) """{ "output": { "formats": ["html", "yaml"] }, "datadog": { "format": "json" } }"""

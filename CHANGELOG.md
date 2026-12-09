@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `haya site generate` (C# and TypeScript) writes a static site: owners, systems and apps pages with navigation and search, the explorer, and the
-  same data as json beside each page. See ADR033.
+  same data as json beside each page. Owners with no apps get no page. The folder comes from `-o`, `site.output` or `output.path`.
+  See ADR033 and the site reference.
 
 ## [0.3.0] - 2026-12-09
 

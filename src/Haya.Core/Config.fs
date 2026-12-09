@@ -45,6 +45,7 @@ module Config =
           { Key = "describe.output"; Kind = KText; Doc = "Output file of describe" }
           { Key = "backstage.format"; Kind = KChoice dataFormats; Doc = "Default format of backstage" }
           { Key = "backstage.output"; Kind = KText; Doc = "Output file of backstage" }
+          { Key = "site.output"; Kind = KText; Doc = "Output folder of site generate (default ./site)" }
           { Key = "datadog.format"; Kind = KChoice dataFormats; Doc = "Default format of datadog" }
           { Key = "datadog.output"; Kind = KText; Doc = "Output file of datadog" }
           { Key = "cache.path"; Kind = KText; Doc = "Directory of the agent query cache (default .haya/cache)" }

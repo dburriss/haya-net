@@ -155,10 +155,23 @@ module SiteHtml =
             appDetail path a
         | Explorer -> "Explorer", [], ""
 
+    /// The explorer page is the viewer's own html, so the way back to the site is put in its button bar, in front of the
+    /// docs link (which the viewer styles like the buttons). The viewer is unchanged, so `diagram -f html` is too.
+    let private withSiteLinks (explorer: string) : string =
+        let anchor = "<a id=\"docs\""
+        let at = explorer.IndexOf anchor
+        if at < 0 then explorer
+        else
+            let links =
+                [ "Overview", SiteModel.OverviewPath; "Owners", SiteModel.OwnersPath; "Systems", SiteModel.SystemsPath ]
+                |> List.map (fun (text, target) -> "<a href=\"../" + target + "\">" + text + "</a>")
+                |> String.concat ""
+            explorer.Substring(0, at) + links + explorer.Substring at
+
     /// The html of a page. `explorer` is the explorer's own html (`Explore.render`), used for the explorer page.
     let render (explorer: string) (page: Page) : string =
         match page with
-        | Explorer -> explorer
+        | Explorer -> withSiteLinks explorer
         | _ ->
             let title, trail, body = content page
             SiteFrame.page (pathOf page) (title + " - Haya") trail body

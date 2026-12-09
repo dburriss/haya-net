@@ -226,7 +226,8 @@ module SiteModel =
 
     /// Every page of the site, in a fixed order: overview, owners, systems, apps, explorer.
     let build (index: Index.Index) : Route list =
-        let owners = Query.owners index
+        // an owner with no apps of its own (named only on an external system) gets no page; it stays as plain text
+        let owners = Query.owners index |> List.filter (fun o -> not o.Apps.IsEmpty)
         let paths = pathsOf index owners
         let systems = index.Entities |> List.filter (fun e -> e.Kind = Index.System) |> List.sortBy (fun e -> e.Name, e.Id)
         let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App) |> List.sortBy (fun e -> e.System, e.Name, e.Id)

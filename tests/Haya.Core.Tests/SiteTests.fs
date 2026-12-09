@@ -56,6 +56,28 @@ let ``The dotnet example has its overview, lists, apps and explorer`` () =
     Assert.Equal(ps.Length, (List.distinct ps).Length)
 
 [<Fact>]
+let ``Only owners with apps have a page; the others are plain text`` () =
+    let rs = exampleRoutes.Value
+    match page rs "owners/index.html" with
+    | OwnerList rows ->
+        Assert.NotEmpty rows
+        Assert.All(rows, fun r -> Assert.True(r.Apps > 0, r.Name + " has no apps"))
+        Assert.All(rows, fun r -> Assert.Contains(r.Path, paths rs))
+    | other -> failwithf "unexpected %A" other
+    let ownerPages = paths rs |> List.filter (fun p -> p.StartsWith "owners/" && p <> "owners/index.html")
+    match page rs "owners/index.html" with
+    | OwnerList rows -> Assert.Equal(rows.Length, ownerPages.Length)
+    | _ -> ()
+
+[<Fact>]
+let ``The explorer page links back to the site and keeps the viewer's own html`` () =
+    let viewer = "<header><a id=\"docs\" href=\"x\">Docs</a></header>"
+    let out = Site.render viewer Site.Html (page exampleRoutes.Value "explorer/index.html")
+    Assert.Contains("<a href=\"../index.html\">Overview</a><a href=\"../owners/index.html\">Owners</a><a href=\"../systems/index.html\">Systems</a><a id=\"docs\"", out)
+    // no docs link to anchor on: untouched
+    Assert.Equal("<html>EXPLORER</html>", html exampleRoutes.Value "explorer/index.html")
+
+[<Fact>]
 let ``The monorepo has three apps in one system`` () =
     let ps = paths monorepoRoutes.Value
     let appPaths = ps |> List.filter (fun p -> p.StartsWith "apps/")

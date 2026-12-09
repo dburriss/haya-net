@@ -33,7 +33,7 @@ module SiteCommand =
                 match Site.filesOfPersisted (Config.viewer cfg) store.Persisted store.Index with
                 | Error e -> fail e
                 | Ok files ->
-                    let folder = output |> Option.defaultValue defaultOutput
+                    let folder = output |> Option.defaultWith (fun () -> Config.outputPath cfg "site" defaultOutput)
                     for (path, content) in files do
                         IO.write (IO.combine folder path) content |> ignore
                     printfn "Wrote %d files to %s" files.Length folder
