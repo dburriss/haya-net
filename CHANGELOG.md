@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
 ### Added
 - `app ls --edges` (CLI, C# and TypeScript) and `edges` on the MCP `find` add the names each app uses to its row: the set `app uses <name>` lists at
   depth 1, so a question over every dependency is one call instead of one `uses` per app. Compact rows end with ` -> A, B`, JSON rows get `usesNames`.
