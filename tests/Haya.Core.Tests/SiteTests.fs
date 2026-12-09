@@ -73,7 +73,7 @@ let ``Only owners with apps have a page; the others are plain text`` () =
 let ``The explorer page links back to the site and keeps the viewer's own html`` () =
     let viewer = "<header><a id=\"docs\" href=\"x\">Docs</a></header>"
     let out = Site.render viewer Site.Html (page exampleRoutes.Value "explorer/index.html")
-    Assert.Contains("<a href=\"../index.html\">Overview</a><a href=\"../owners/index.html\">Owners</a><a href=\"../systems/index.html\">Systems</a><a id=\"docs\"", out)
+    Assert.Contains("<a href=\"../index.html\">Overview</a><a href=\"../owners/index.html\">Owners</a><a href=\"../systems/index.html\">Systems</a><a href=\"../capabilities/index.html\">Capabilities</a><a id=\"docs\"", out)
     // no docs link to anchor on: untouched
     Assert.Equal("<html>EXPLORER</html>", html exampleRoutes.Value "explorer/index.html")
 

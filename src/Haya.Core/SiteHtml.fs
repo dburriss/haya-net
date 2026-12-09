@@ -177,7 +177,7 @@ module SiteHtml =
         if at < 0 then explorer
         else
             let links =
-                [ "Overview", SiteModel.OverviewPath; "Owners", SiteModel.OwnersPath; "Systems", SiteModel.SystemsPath ]
+                [ "Overview", SiteModel.OverviewPath; "Owners", SiteModel.OwnersPath; "Systems", SiteModel.SystemsPath; "Capabilities", SiteModel.CapabilitiesPath ]
                 |> List.map (fun (text, target) -> "<a href=\"../" + target + "\">" + text + "</a>")
                 |> String.concat ""
             explorer.Substring(0, at) + links + explorer.Substring at
