@@ -197,7 +197,10 @@ module Resolve =
         else None
 
     let private suggest (index: Index.Index) (noun: Noun) (input: string) : Ref list =
-        let _, scoped = scope noun input (cands index noun)
+        let all = cands index noun
+        // a qualifier that matches nothing (`storefront_content_cms/ContentCms`: an id slug typed as the system) must not
+        // hide the names that are close: fall back to every candidate, ranked by the last part typed
+        let scoped = match scope noun input all |> snd with [] -> all | some -> some
         let typed = (match input.LastIndexOf '/' with -1 -> input | i -> input.Substring(i + 1))
         scoped
         |> List.map (fun c -> c.Ref, similarity typed c.Ref.Name)

@@ -85,7 +85,9 @@ let ``invalid enumerations name the valid values`` () =
     Assert.Contains("Invalid entity 'thing'. Valid: system, app, owner, type.", err "show" """{"name":"Dispatch","entity":"thing"}""")
     Assert.Contains("Valid: app, system.", err "impact" """{"name":"Billing team","entity":"owner"}""")
     Assert.Contains("Invalid direction 'sideways'. Valid: uses, used-by, both.", err "relations" """{"name":"Dispatch","direction":"sideways"}""")
-    Assert.Contains("Invalid depth 3. Valid: 1, 2.", err "relations" """{"name":"Dispatch","depth":3}""")
+    let depth = err "relations" """{"name":"Dispatch","depth":3}"""
+    Assert.Contains("Invalid depth 3. Valid: 1, 2.", depth)
+    Assert.Contains("use impact", depth)
     Assert.Contains("Unknown edge kind 'calls'. Valid: contains, references, inherits, uses, collaborates.", err "relations" """{"name":"Dispatch","edges":"calls"}""")
 
 // ---------------------------------------------------------------- find
@@ -383,3 +385,29 @@ let ``show accepts an id without its kind prefix`` () =
     Assert.DoesNotContain("No app", without)
     Assert.StartsWith($"Resolved '{bareId}' to app", without)
     Assert.EndsWith(withPrefix, without.Replace("\r", ""))
+
+[<Fact>]
+let ``app is a type filter and the errors say so and what to use instead`` () =
+    let entity = err "find" """{"entity":"app","app":"Billing"}"""
+    Assert.Contains("entity=app does not take 'app'", entity)
+    Assert.Contains("not an app name filter", entity)
+    Assert.Contains("system=<System>", entity)
+    let combo = err "find" """{"app":"Billing","appKind":"Worker"}"""
+    Assert.Contains("No kind takes all of these filters together: appKind, app.", combo)
+    Assert.Contains("find terms=<name> entity=app", combo)
+    // terms plus filters no kind shares matches nothing; the hint follows
+    Assert.Contains("not an app name filter", ok "find" """{"terms":"Billing","app":"Billing","appKind":"Worker"}""")
+    // a filter combination with no app involved keeps the plain message
+    Assert.DoesNotContain("app name", err "find" """{"entity":"owner","tier":"1"}""")
+
+[<Fact>]
+let ``the app property says it filters types`` () =
+    let find = McpTools.tools |> List.find (fun t -> t.Name = "find")
+    Assert.Contains("Types only", find.InputSchema)
+    Assert.Contains("Not an app-name filter", find.InputSchema)
+
+[<Fact>]
+let ``an id slug typed as the system gets the closest app as a suggestion`` () =
+    let e = err "relations" """{"name":"billing_payments/PaymentsApi"}"""
+    Assert.Contains("Did you mean:", e)
+    Assert.Contains("Billing/PaymentsApi", e)

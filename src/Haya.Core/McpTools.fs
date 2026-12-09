@@ -27,7 +27,7 @@ module McpTools =
     let private filterProps =
         "\"system\":{\"type\":\"string\"},\"owner\":{\"type\":\"string\"},\"lifecycle\":{\"type\":\"string\"},"
         + "\"tier\":{\"type\":\"string\"},\"appKind\":{\"type\":\"string\",\"description\":\"Api, Worker, Service, WebApp, Database, Queue\"},"
-        + "\"tech\":{\"type\":\"string\"},\"tag\":{\"type\":\"string\"},\"app\":{\"type\":\"string\",\"description\":\"App or System/App\"}"
+        + "\"tech\":{\"type\":\"string\"},\"tag\":{\"type\":\"string\"},\"app\":{\"type\":\"string\",\"description\":\"Types only (entity=type): the app a type is in, App or System/App. Not an app-name filter: find an app by its name in terms, or list a system's apps with system\"}"
 
     let private entityProp (values: string) =
         "\"entity\":{\"type\":\"string\",\"enum\":[" + values + "],\"description\":\"Kind of thing; omit to try them all\"}"
@@ -69,7 +69,7 @@ module McpTools =
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp allEntities
             + ",\"direction\":{\"type\":\"string\",\"enum\":[\"uses\",\"used-by\",\"both\"],\"description\":\"Default both\"},"
-            + "\"depth\":{\"type\":\"integer\",\"enum\":[1,2]},"
+            + "\"depth\":{\"type\":\"integer\",\"enum\":[1,2],\"description\":\"Steps to follow, 1 or 2. For all dependents however far use the impact tool\"},"
             + "\"edges\":{\"type\":\"string\",\"description\":\"Link kinds to follow, comma separated: contains, references, inherits, uses, collaborates\"},"
             + "\"expand\":{\"type\":\"boolean\"}},\"required\":[\"name\"],\"additionalProperties\":false}" }
 
@@ -253,6 +253,13 @@ module McpTools =
     /// The filter arguments by the name `Query.filtersOf` uses (`kind` is the app kind), and what each is called here.
     let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag"; "unused", "unused"; "no-uses", "noUses"; "edges", "edges" ]
 
+    let private argNameOf (f: string) = filterNames |> List.find (fun (k, _) -> k = f) |> snd
+
+    /// What `app` is, for an agent that read it as an app name.
+    let private appHint =
+        "Note: app filters types by the app they are in (entity=type); it is not an app name filter. "
+        + "To find an app by name put the name in terms (find terms=<name> entity=app); to list the apps of a system use system=<System>."
+
     let private filtersOf (args: Args) : Result<Query.Filters, string> =
         result {
             let! systems = optStrings "system" args
@@ -287,15 +294,14 @@ module McpTools =
             let listing = words.IsEmpty
             let ranking = if listing then None else rank words
             let limit = max 1 (defaultArg limit (if listing then 100 else 20))
-            let entity =
-                if listing && entity.IsNone && not (Query.Filters.set filters).IsEmpty then
-                    // a filter without a kind: the first of apps, systems, owners that has every filter set
-                    [ Resolve.Noun.App; Resolve.Noun.System; Resolve.Noun.Owner ]
-                    |> List.tryFind (fun n -> Query.Filters.set filters |> List.forall (fun f -> List.contains f (Query.filtersOf n)))
-                else entity
+            let entity = if listing && entity.IsNone then Query.listingNoun filters else entity
             if listing && entity.IsNone then
                 return
-                    fail "find needs terms, or a kind or filter to list. Valid: find entity=app (or system, owner); find appKind=Service; find system=<System>; find terms=<words>."
+                    if (Query.Filters.set filters).IsEmpty then
+                        fail "find needs terms, or a kind or filter to list. Valid: find entity=app (or system, owner); find appKind=Service; find system=<System>; find terms=<words>."
+                    else
+                        let names = Query.Filters.set filters |> List.map argNameOf |> String.concat ", "
+                        fail ($"No kind takes all of these filters together: {names}. " + (if filters.Apps.IsEmpty then "Drop one, or set entity." else appHint))
             else
             match entity with
             | None ->
@@ -312,7 +318,7 @@ module McpTools =
                         else [ $"... {f.TypesMore} more types: find with entity=type and {scope}" ]
                     let body = QueryText.Compact.find { f with TypesMore = 0 }
                     let text =
-                        if shown = 0 then body
+                        if shown = 0 then lines [ [ body ]; (if filters.Apps.IsEmpty then [] else [ appHint ]) ]
                         else lines [ [ body ]; more; [ $"{shown} shown of {total}" ] ]
                     return { Text = text; IsError = false }
             | Some noun ->
@@ -321,9 +327,9 @@ module McpTools =
                     Query.Filters.set filters |> List.tryFind (fun f -> not (List.contains f has))
                 match bad with
                 | Some f ->
-                    let argName = filterNames |> List.find (fun (k, _) -> k = f) |> snd
+                    let argName = argNameOf f
                     let valid = has |> List.map (fun k -> filterNames |> List.find (fun (n, _) -> n = k) |> snd) |> String.concat ", "
-                    return fail $"entity={Resolve.Noun.name noun} does not take '{argName}'. Its filters: {valid}."
+                    return fail ($"entity={Resolve.Noun.name noun} does not take '{argName}'. Its filters: {valid}." + (if f = "app" then " " + appHint else ""))
                 | None ->
                     if noun = Resolve.Noun.Type && filters.Apps.IsEmpty && filters.Systems.IsEmpty then
                         return fail "entity=type needs the app or system argument: there are too many types to list at once."
@@ -398,7 +404,7 @@ module McpTools =
                 match depth with
                 | None -> Ok 1
                 | Some d when d = 1 || d = 2 -> Ok d
-                | Some d -> Error $"Invalid depth {d}. Valid: 1, 2."
+                | Some d -> Error (Query.depthError (string d))
             let validKinds = "contains, references, inherits, uses, collaborates"
             let! edges =
                 edgeNames

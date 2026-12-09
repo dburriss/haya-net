@@ -132,6 +132,16 @@ let ``A miss suggests the same kind, closest first, for a typo`` () =
     | other -> failwith $"{other}"
 
 [<Fact>]
+let ``A qualifier that matches no system does not hide the suggestions`` () =
+    match resolve Resolve.Noun.App "billing_payments/PaymentsApi" with
+    | Resolve.NotFound m -> Assert.Equal("PaymentsApi", m.Suggestions.Head.Name)
+    | other -> failwith $"{other}"
+    // a qualifier that does match still narrows: Ordering has no PaymentsApi, so only its own apps are offered
+    match resolve Resolve.Noun.App "Ordering/Paymnts" with
+    | Resolve.NotFound m -> Assert.All(m.Suggestions, fun r -> Assert.Equal("Ordering", r.System))
+    | Resolve.Found _ | Resolve.Ambiguous _ -> ()
+
+[<Fact>]
 let ``Suggestions never cross kinds`` () =
     match resolve Resolve.Noun.System "Paymnts" with
     | Resolve.NotFound m ->

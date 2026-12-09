@@ -61,7 +61,10 @@ module QueryCommand =
             | "uses" | "used-by" ->
                 result {
                     let! edges = Parse.edges (Matches.getMany Ids.Edges m)
-                    let depth = Matches.tryString Ids.Depth m |> Option.map int |> Option.defaultValue 1
+                    let! depth =
+                        match Matches.tryString Ids.Depth m with
+                        | None -> Ok 1
+                        | Some d -> Query.parseDepth d
                     let way = if verb = "uses" then Index.Out else Index.In
                     return QueryAnswer.Relation (way, name (), { Depth = depth; Edges = edges; Expand = Matches.flag Ids.Expand m })
                 }

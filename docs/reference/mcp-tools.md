@@ -46,7 +46,7 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `tier` | string | no | none | A tier value as the cache holds it. Narrows apps and types. Array as for `system`. |
 | `appKind` | string | no | none | `Api`, `Worker`, `Service`, `WebApp`, `Database` or `Queue`. Narrows apps only. Array as for `system`. |
 | `tech` | string | no | none | A technology name. Narrows apps only. Array as for `system`. |
-| `app` | string | no | none | `App` or `System/App`. Narrows types only. Array as for `system`. |
+| `app` | string | no | none | `App` or `System/App`. Narrows types only (the app a type is in); it is not an app-name filter. To find an app by name put the name in `terms`; to list a system's apps use `system`. Array as for `system`. |
 | `tag` | string | no | none | A tag. Narrows apps and types to those with it (any of several, as an array). Case is ignored. |
 | `unused` | boolean | no | `false` | `true` keeps the apps nothing depends on (`used-by` 0). Narrows apps only. |
 | `noUses` | boolean | no | `false` | `true` keeps the apps that depend on nothing (`uses` 0). Narrows apps only. With `unused`, the isolated apps. |
@@ -55,7 +55,7 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 
 **Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is
 `find entity=app`. A filter without `entity` lists apps if they have every filter set (`appKind=Api`), else systems, else owners.
-With no terms, no `entity` and no filter the answer is an error naming these forms. A truncated listing says
+With no terms, no `entity` and no filter the answer is an error naming these forms. Filters no one kind shares (`appKind` with `app`) are an error naming them, and `entity=app` with `app` is rejected; both say what `app` filters and what to use instead. A truncated listing says
 `... N more not shown: raise limit or narrow with a filter` before the `N shown of M` line.
 
 Different filters combine with AND. A filter that a kind does not have leaves that kind out of the answer (for example
@@ -120,7 +120,7 @@ What something uses and what uses it.
 | `name` | string | yes | none | See [Names](#names). |
 | `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. |
 | `direction` | string | no | `both` | `uses` (what it uses), `used-by` (what uses it) or `both`. |
-| `depth` | integer | no | `1` | `1` or `2`. Depth 2 adds the next hop. Systems and owners have one level only. |
+| `depth` | integer | no | `1` | `1` or `2`; another value is an error that points to `impact` (everything that depends on it) and says to repeat `relations` on the apps listed for what it uses beyond 2 steps. Depth 2 adds the next hop. Systems and owners have one level only. |
 | `edges` | string | no | every kind | Comma-separated link kinds to follow: `contains`, `references`, `inherits`, `uses`, `collaborates`. |
 | `expand` | boolean | no | `false` | For a system or owner: also list the app edges behind each roll-up count. |
 

@@ -31,6 +31,38 @@ let private run (format: QueryAnswer.Format) (args: string list) =
     let req = request args
     QueryAnswer.answer index.Value "HEADER" (fun _ -> None) format req.Ask
 
+// ---------------------------------------------------------------- depth, find without terms
+
+[<Fact>]
+let ``a depth beyond 2 is a usage error that says what to use instead`` () =
+    match Command.tryParse [ "app"; "uses"; "Gateway"; "--depth"; "5" ] Commands.root with
+    | Error e -> failwith (ParseError.render e)
+    | Ok m ->
+        let (_, sub) = (Matches.subcommand m).Value
+        let (v, vm) = (Matches.subcommand sub).Value
+        match QueryCommand.mapRequest (Some Resolve.Noun.App) v vm with
+        | Ok _ -> failwith "expected an error"
+        | Error e ->
+            Assert.Contains("Invalid depth '5'. Valid: 1, 2.", e)
+            Assert.Contains("use impact", e)
+            Assert.Contains("run uses again", e)
+
+[<Fact>]
+let ``find without terms lists what the filters select, like the MCP find`` () =
+    let a = run QueryAnswer.Compact [ "find"; "--kind"; "worker" ]
+    Assert.Equal(0, a.Code)
+    Assert.Contains("Dispatch", a.Out)
+    Assert.DoesNotContain("PaymentsApi", a.Out)
+
+[<Fact>]
+let ``find without terms or filters, or with filters no kind shares, is an error`` () =
+    let none = run QueryAnswer.Text [ "find" ]
+    Assert.Equal(1, none.Code)
+    Assert.Contains("find needs terms or a filter to list", none.Err)
+    let mixed = run QueryAnswer.Text [ "find"; "--kind"; "worker"; "--app"; "Billing" ]
+    Assert.Equal(1, mixed.Code)
+    Assert.Contains("No kind takes all of these filters together: kind, app", mixed.Err)
+
 // ---------------------------------------------------------------- exit codes
 
 [<Fact>]

@@ -188,6 +188,14 @@ module Query =
         | Resolve.Noun.Owner -> [ "system" ]
         | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app"; "tag" ]
 
+    /// The kind a `find` without terms lists: the first of apps, systems, owners that has every filter set. None when no
+    /// filter is set or no one kind has them all.
+    let listingNoun (f: Filters) : Resolve.Noun option =
+        if (Filters.set f).IsEmpty then None
+        else
+            [ Resolve.Noun.App; Resolve.Noun.System; Resolve.Noun.Owner ]
+            |> List.tryFind (fun n -> Filters.set f |> List.forall (fun x -> List.contains x (filtersOf n)))
+
     /// A set filter the noun does not have, as an error naming both: a filter is rejected, never ignored.
     let private rejected (noun: Resolve.Noun) (f: Filters) : string option =
         let has = filtersOf noun
@@ -522,6 +530,21 @@ module Query =
 
     module RelationOptions =
         let defaults : RelationOptions = { Depth = 1; Edges = []; Expand = false }
+
+    /// What to do instead when more than 2 steps are wanted. `uses` and `used-by` follow 1 or 2 steps; the whole inbound
+    /// closure is `impact`; there is no outbound closure, so go on from the apps the last step lists.
+    let depthAdvice =
+        "uses and used-by follow 1 or 2 steps. For everything that depends on an app or system however far, use impact. "
+        + "For what an app uses beyond 2 steps, run uses again on the apps it lists."
+
+    /// The error for a depth other than 1 or 2, naming what to do instead. `shown` is the value as typed.
+    let depthError (shown: string) = $"Invalid depth {shown}. Valid: 1, 2. {depthAdvice}"
+
+    /// `--depth` as typed: 1 or 2, or the error of `depthError`.
+    let parseDepth (s: string) : Result<int, string> =
+        match System.Int32.TryParse(s.Trim()) with
+        | true, d when d = 1 || d = 2 -> Ok d
+        | _ -> Error (depthError $"'{s.Trim()}'")
 
     let rec private prune (keep: Index.Entity -> bool) (bs: Index.Branch list) : Index.Branch list =
         bs |> List.filter (fun b -> keep b.Entity) |> List.map (fun b -> { b with Children = prune keep b.Children })

@@ -8,7 +8,7 @@ haya system  ls | show <name> | uses <name> | used-by <name> | impact <name>
 haya app     ls | show <name> | uses <name> | used-by <name> | impact <name>
 haya owner   ls | show <name> | uses <name> | used-by <name>
 haya type    ls | show <name> | uses <name> | used-by <name>
-haya find <terms...>
+haya find [<terms>...]
 haya cache build [<input>...]
 haya cache clear
 ```
@@ -90,8 +90,11 @@ Compact: `app:identity_auth_api  app  AuthApi uses 1 used-by 2 users 0 — Signs
 `users` as numbers on the row (added without a schema bump). A count is the same walk `uses` and `used-by` make, depth 1 over collaborations. Systems, owners and types have no counts.
 A collaborator-only broker with no `[App]` is an app node, so it has them.
 
-Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2`, `--edges contains,references,inherits,uses,collaborates`, and
+Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth 1|2` (anything else is an error that points to `impact`: it gives everything that depends on an app or system, however far; there is no outbound closure, so for what an app uses beyond 2 steps run `uses` again on the apps it lists), `--edges contains,references,inherits,uses,collaborates`, and
 `--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
+
+`find` needs terms or a filter. With filters and no terms it lists what they select, as `<noun> ls` does, for the first of apps, systems, owners that has
+every filter set (`haya find --kind database` lists the database apps, the same as the MCP `find`). With neither, or with filters no one kind shares, it is an error.
 
 `find` prints apps, systems and owners first, then the top 5 types with a `(N more, haya type ls ...)` line.
 

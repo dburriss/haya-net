@@ -62,6 +62,15 @@ describe("mapRequest", () => {
     expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[0].tag).toBe(1);
     expect((requestOf("app", "used-by", { name: "A" }).ask.Verb as any).fields[2].Depth).toBe(1);
   });
+  test("a depth beyond 2 says what to use instead", () => {
+    const r = mapRequest("app", "uses", { name: "A", depth: "5" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toContain("Invalid depth '5'. Valid: 1, 2.");
+      expect(r.error).toContain("use impact");
+      expect(r.error).toContain("run uses again");
+    }
+  });
   test("an unknown edge kind lists the kinds", () => {
     expect(parseEdges(["nope"])).toEqual({ ok: false, error: "Unknown edge kind 'nope'. Use: contains, references, inherits, uses, collaborates" });
   });
@@ -105,6 +114,15 @@ describe("execute", () => {
     const json = run("app", "show", { name: "NoSuchApp", json: true }).answer;
     expect(json.code).toBe(2);
     expect(JSON.parse(json.out)).toBeTruthy();
+  });
+  test("find without terms lists what the filters select; with neither it is an error", () => {
+    const listed = run(undefined, "find", { terms: [], kind: ["api"], json: true }).answer;
+    expect(listed.code).toBe(0);
+    const bare = run(undefined, "find", { terms: [] }).answer;
+    expect(bare.code).toBe(1);
+    expect(bare.err).toContain("find needs terms or a filter to list");
+    const mixed = run(undefined, "find", { terms: [], kind: ["api"], app: ["X"] }).answer;
+    expect(mixed.err).toContain("No kind takes all of these filters together: kind, app");
   });
   test("find with no match is still exit 0", () => {
     expect(run(undefined, "find", { terms: ["zzzzqqqq"], json: true }).answer.code).toBe(0);

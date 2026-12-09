@@ -79,6 +79,26 @@ module QueryAnswer =
                      | Text -> QueryText.Human.ls human page
                      | Compact -> QueryText.Compact.ls page
                      | Json -> QueryText.Json.ls page)
+        | Find (terms, filters) when terms |> List.forall (fun t -> t.Trim() = "") ->
+            // no terms: a filter lists, as the MCP find does (the first of apps, systems, owners that has them all)
+            match Query.listingNoun filters with
+            | Some noun ->
+                let options : Query.ListOptions = { Filters = filters; Terms = []; Ranking = None; Limit = None; Offset = 0 }
+                match Query.ls index noun options with
+                | Error e -> failure e
+                | Ok page ->
+                    ok format header
+                        (match format with
+                         | Text -> QueryText.Human.ls human page
+                         | Compact -> QueryText.Compact.ls page
+                         | Json -> QueryText.Json.ls page)
+            | None ->
+                let names = Query.Filters.set filters |> String.concat ", "
+                failure (
+                    if names = "" then
+                        "find needs terms or a filter to list: haya find <terms>, or for example haya find --kind database."
+                    else
+                        $"No kind takes all of these filters together: {names}. Drop one, or use app ls, system ls, owner ls or type ls.")
         | Find (terms, filters) ->
             let options = { Query.FindOptions.defaults with Filters = filters; Ranking = rankOf terms }
             match Query.find index terms options with

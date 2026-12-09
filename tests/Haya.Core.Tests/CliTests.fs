@@ -228,7 +228,6 @@ let ``a name with spaces is one argument and System/App is allowed`` () =
 let ``a verb that takes a name needs one`` () =
     Assert.True(isError [ "app"; "show" ])
     Assert.True(isError [ "app"; "impact" ])
-    Assert.True(isError [ "find" ])
 
 [<Fact>]
 let ``an unknown verb on a noun, and a noun without a verb, are usage errors`` () =
@@ -282,12 +281,19 @@ let ``find takes terms and the same filters`` () =
     Assert.Equal<string list>([ "Billing"; "Ordering" ], Matches.getMany Ids.FilterSystem m)
 
 [<Fact>]
+let ``find terms are optional: the filters can list`` () =
+    let m = verb [ "find"; "--kind"; "worker" ]
+    Assert.Empty(Matches.getMany Ids.Terms m)
+    Assert.Equal<string list>([ "worker" ], Matches.getMany Ids.FilterKind m)
+
+[<Fact>]
 let ``uses and used-by take --depth, --edges and --expand`` () =
     let m = verb [ "system"; "used-by"; "Billing"; "--depth"; "2"; "--edges"; "collaborates,uses"; "--edges"; "references"; "--expand" ]
     Assert.Equal(Some "2", Matches.tryString Ids.Depth m)
     Assert.Equal<string list>([ "collaborates"; "uses"; "references" ], Matches.getMany Ids.Edges m)
     Assert.True(Matches.flag Ids.Expand m)
-    Assert.True(isError [ "app"; "uses"; "X"; "--depth"; "3" ])
+    // a depth other than 1 or 2 parses; mapRequest answers it with advice (QueryCommandTests)
+    Assert.Equal(Some "3", Matches.tryString Ids.Depth (verb [ "app"; "uses"; "X"; "--depth"; "3" ]))
     Assert.True(isError [ "app"; "uses"; "X"; "--expand" ])
     Assert.True(isError [ "type"; "uses"; "X"; "--expand" ])
 

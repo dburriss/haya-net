@@ -333,8 +333,8 @@ module Commands =
         |> Command.about about
         |> Command.arg (nameArg noun complete)
         |> Command.arg (
-            Arg.create Ids.Depth |> Arg.long "depth" |> Arg.valueName "n" |> Arg.possibleValues [ "1"; "2" ]
-            |> Arg.help "How many steps to follow, 1 or 2 (default: 1)")
+            Arg.create Ids.Depth |> Arg.long "depth" |> Arg.valueName "n"
+            |> Arg.help "How many steps to follow, 1 or 2 (default: 1). For everything that depends on it however far, use impact")
         |> Command.arg (
             Arg.create Ids.Edges |> Arg.long "edges" |> Arg.append |> Arg.delimiter ',' |> Arg.valueName "kinds"
             |> Arg.help "Link kinds to follow: contains, references, inherits, uses, collaborates (comma separated; default: an app's collaborations, a type's component dependencies)")
@@ -370,8 +370,8 @@ module Commands =
         Command.create "find"
         |> Command.about "Search systems, apps, owners and types for some terms"
         |> Command.arg (
-            Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.required |> Arg.valueName "terms"
-            |> Arg.help "What to search for")
+            Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "terms"
+            |> Arg.help "What to search for; optional when a filter is given (lists what matches the filters)")
         |> filters
         |> shared
 

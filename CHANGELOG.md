@@ -14,7 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depth 1, so a question over every dependency is one call instead of one `uses` per app. Compact rows end with ` -> A, B`, JSON rows get `usesNames`.
   Apps only; rejected on the other kinds. The cache is unchanged. See ADR032.
 
+### Changed
+- `find` (CLI, C# and TypeScript): terms are optional when a filter is given, as the MCP `find` already allowed. `haya find --kind database` lists the matching
+  apps; with neither terms nor filters it is still an error.
+
 ### Fixed
+- `--depth` (CLI) and `depth` (MCP) other than 1 or 2 now say what to do instead: `impact` for everything that depends on something, and `uses`/`relations`
+  again on the apps listed for what it uses beyond 2 steps.
+- MCP `find`: `app` combined with `appKind`, or `entity=app` with `app`, now explain that `app` filters types by their app (not an app name), and
+  point to `system` and to the name as a term.
+- A name with a qualifier that matches nothing (`storefront_content_cms/ContentCms`, an id slug typed as `System/App`) now gets "Did you mean" suggestions
+  by the last part, in the CLI and the MCP tools, instead of a bare "No app".
 - `crc`: the Collaborators table has one row per name. A collaborator or user declared on several classes was repeated, and a declaration
   without a description left its row blank. Rows are grouped by name (case-insensitive) and list each distinct component and description.
 

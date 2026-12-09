@@ -98,7 +98,7 @@ const showBuilder = (noun: string) => (v: Builder): Builder => {
 };
 const relationBuilder = (noun: string, rolledUp: boolean) => (v: Builder): Builder => {
   let b = nameArg(v, noun);
-  b = text(b, "depth", "How many steps to follow, 1 or 2 (default: 1)", { choices: ["1", "2"] });
+  b = text(b, "depth", "How many steps to follow, 1 or 2 (default: 1). For everything that depends on it however far, use impact");
   b = text(
     b,
     "edges",
@@ -109,7 +109,7 @@ const relationBuilder = (noun: string, rolledUp: boolean) => (v: Builder): Build
 const impactBuilder = (noun: string) => (v: Builder): Builder =>
   shared(flag(nameArg(v, noun), "through-events", "Also follow events: apps that consume from a queue an affected app publishes to are affected too"));
 const findBuilder = (v: Builder): Builder =>
-  shared(filters(v.positional("terms", { type: "string", array: true, demandOption: true, describe: "What to search for" })));
+  shared(filters(v.positional("terms", { type: "string", array: true, describe: "What to search for; optional when a filter is given (lists what matches the filters)" })));
 const cacheBuildBuilder = (v: Builder): Builder => {
   const b = v.positional("inputPaths", {
     type: "string",
@@ -154,7 +154,7 @@ export const registerExplore = (y: Builder, run: (noun: string | undefined, verb
       () => {},
     );
   }
-  root = root.command("find <terms..>", "Search systems, apps, owners and types for some terms", findBuilder, (argv) => run(undefined, "find", argv as Flags));
+  root = root.command("find [terms..]", "Search systems, apps, owners and types for some terms", findBuilder, (argv) => run(undefined, "find", argv as Flags));
   return root.command(
     "cache",
     "Manage the cache the explore commands read (default .haya/cache)",
@@ -252,9 +252,11 @@ export const mapRequest = (noun: keyof typeof nounOf | undefined, verb: string, 
       case "used-by": {
         const edges = parseEdges(many(f, "edges"));
         if (!edges.ok) return edges;
-        const depth = str(f, "depth") === undefined ? 1 : parseInt(str(f, "depth")!, 10);
+        const depthText = str(f, "depth");
+        const depth = depthText === undefined ? undefined : Query.parseDepth(depthText);
+        if (depth !== undefined && depth.tag === 1) return { ok: false, error: depth.fields[0] };
         const way = verb === "uses" ? Index.Way_Out() : Index.Way_In();
-        return { ok: true, value: QueryAnswer.Verb_Relation(way, name, new Query.RelationOptions(depth, ofArray(edges.value), isOn(f, "expand"))) };
+        return { ok: true, value: QueryAnswer.Verb_Relation(way, name, new Query.RelationOptions(depth === undefined ? 1 : depth.fields[0], ofArray(edges.value), isOn(f, "expand"))) };
       }
       case "impact":
         return { ok: true, value: QueryAnswer.Verb_Impact(name, isOn(f, "through-events")) };
