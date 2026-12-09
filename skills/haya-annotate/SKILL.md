@@ -1,13 +1,33 @@
 ---
 name: haya-annotate
-description: Annotate a C# or TypeScript codebase with Haya attributes (App/Responsibility/Important/Collaborator/User), then generate or explore the architecture docs (CRC, C4 diagrams, html explorer, Backstage, Datadog). Use whenever the user mentions Haya, `haya` CLI, CRC cards or CRC.md, documenting or mapping a codebase's architecture from attributes, a C4 or system-context diagram generated from code, or asks to "add Haya", "annotate this repo", "find what depends on X" or "what breaks if X goes down" in a project that uses Haya, even if they do not say "skill".
+description: Annotate a C# or TypeScript codebase with Haya attributes (App/Responsibility/Important/Collaborator/User), and explore the architecture of a codebase that already has them (CRC, C4 diagrams, html explorer, Backstage, Datadog, `haya` CLI and `haya mcp` tools). Use whenever the user mentions Haya, the `haya` CLI or its MCP tools, CRC cards or CRC.md, documenting or mapping a codebase's architecture from attributes, a C4 or system-context diagram generated from code, or asks to "add Haya", "annotate this repo", "who uses X", "what does X depend on", "who owns X", "what is the blast radius of X" or "what breaks if X goes down" in a project that uses Haya, even if they do not say "skill".
 ---
 
-# Annotate a codebase with Haya
+# Annotate and explore a codebase with Haya
 
 Haya turns a few attributes placed in code into living architecture docs. You annotate the code; `haya` reads it
 (Roslyn for C#, the TypeScript compiler for TS) and renders CRC markdown, Mermaid C4 diagrams, an html explorer,
 Backstage and Datadog entities. Annotate sparingly: the output is only as good as the few classes you pick.
+
+Two jobs, one tool: **annotate** a codebase (Workflow below), or **ask questions** of one that is already annotated
+(Explore, further down). Check which you are in first: a `.haya/` folder, a `CRC.md`, `haya` or `@haya/annotations` in
+the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is annotated. If the user only wants answers
+("who uses X", "what breaks if X is down"), do not annotate: go to Explore. If `haya mcp` tools (`find`, `show`,
+`relations`, `impact`) are in your tool list, use them for questions instead of shelling out.
+
+## Concepts
+
+- **System**: apps that work together to provide a service. **App**: one deployable piece of software, declared once
+  with `App` (the C4 "container" is called an app here). **Responsibility**: a use case or capability of an app.
+  **Important**: a class worth finding, with the reason. **CRC**: Component (the annotated class), Responsibilities,
+  Collaborators.
+- **Collaborator**: another app, system or broker this app talks to. `Direction` says who calls whom, `Relationship`
+  says where it sits (`External` is drawn as an external system), `Interaction` marks event links.
+- **User**: whoever uses an app: a person, an AI agent or a mobile app. A user is a collaborator that is always
+  `Upstream` and has no app or system of its own, so it takes no `Interaction`. In C4 a person is drawn as a person,
+  an agent or mobile app as a system tagged `[AI agent]` / `[Mobile app]`.
+- A class belongs to the app of its own project (package), or to the one it names with `App =`.
+- Haya only knows what is annotated: every answer is "what is declared", never "what exists".
 
 ## Workflow
 
@@ -40,6 +60,30 @@ Backstage and Datadog entities. Annotate sparingly: the output is only as good a
    means no declared app depends on it, not that nothing does.
 
 Run `haya --help` and `haya <command> --help` rather than guessing flags; the tool is alpha and flags change.
+
+## Explore: from question to command
+
+Every query command has an MCP tool of the same name; use the tool when you have it. Say what an answer rests on.
+
+| Question | CLI | MCP tool |
+| --- | --- | --- |
+| What is in here? | `haya system ls`, `haya app ls`, `haya find <terms>` | `find` (`entity=app`, no terms lists) |
+| What is this app/class for? Who owns it? | `haya app show <name>`, `type show`, `owner show` | `show` |
+| What does X depend on / who uses X? | `haya app uses X`, `haya app used-by X` | `relations` (`direction`, `depth=2`) |
+| Who uses the app (people, agents, mobile apps)? | `haya app used-by X` (rows of kind `user`) | `relations` with `direction=used-by` |
+| What breaks if X is down, and whose teams and users? | `haya app impact X --through-events` | `impact` with `throughEvents=true` |
+| What does nothing depend on / depends on nothing? | `haya app ls --unused` / `--no-uses` | `find entity=app unused=true` / `noUses=true` |
+| An external service (Visa, a vendor)? | `haya system impact Visa` (a system, not an app) | `impact` with `entity=system` |
+
+Reading the answers:
+- Ask impact **with events** (`--through-events` / `throughEvents`): without it a consumer of a broker is missed. The
+  last line gives the counts for both readings.
+- "0 apps" / "nothing depends on it" means no declared app depends on it, not that nothing does. Say so.
+- `uses` counts include external services known only as a system; `app uses X` shows what they are.
+- A name that matches several things is an ambiguity answer (CLI exit code 2): repeat with the full id
+  (`app:<system>_<app>`) or the entity.
+- Facts the annotations do not hold (owner, tier, repo) are blank, not unknown to the code: say "not declared".
+- Check the cache note at the end of an answer; rebuild with `haya cache build` when it says the cache is older.
 
 ## CRC is a thread to pull
 

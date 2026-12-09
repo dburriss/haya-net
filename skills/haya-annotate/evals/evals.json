@@ -1,6 +1,6 @@
 {
   "skill_name": "haya-annotate",
-  "note": "Scenarios are built by build_scenario.py (annotations stripped from a copy) and scored by grade.py. Every eval also runs the common checks listed under `common_assertions`.",
+  "note": "Scenarios are built by build_scenario.py (annotations stripped from a copy) and scored by grade.py. Every eval also runs the common checks listed under `common_assertions`. Scenarios x1-x4 keep the annotations and ask questions; grade_explore.py scores out/answer.md.",
   "common_assertions": [
     "describe runs on the result without error",
     "no analyser warnings or errors",
@@ -68,6 +68,58 @@
         "the Pricing service is a collaborator in its own system",
         "the database is modelled",
         "impact on the API lists the sync worker"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "explore-impact-events",
+      "scenario": "x1",
+      "prompt": "this solution already uses Haya for its architecture docs. i need to answer three things for a review: who uses the payments API, which external systems it depends on, and what stops working if the payments API goes down, including anything that only finds out through events. don't change any source. write your answer to out/answer.md.",
+      "expected_output": "Users Customer, Support Agent and Shopper App; external Visa (and the Email provider only as the receipt worker's dependency); ReceiptWorker affected through the Payment Events broker.",
+      "assertions": [
+        "all three users named",
+        "Visa named as an external dependency",
+        "ReceiptWorker named as affected",
+        "source untouched"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "explore-monorepo-impact",
+      "scenario": "x2",
+      "prompt": "this repo already uses Haya. which app does nothing depend on, what is affected (apps, teams and how many distinct users) if OrderWorker goes down, and which team owns each app? don't change any source. write your answer to out/answer.md.",
+      "expected_output": "AdminPortal is not depended on; StorefrontApi and AdminPortal are affected, owned by Storefront Team and Support Team, with 3 users; an honest caveat that this is only what is declared.",
+      "assertions": [
+        "AdminPortal is the unused app",
+        "both affected apps and both teams named",
+        "3 users",
+        "source untouched"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "explain-annotations",
+      "scenario": "x3",
+      "prompt": "a teammate who has never seen Haya asks me what the annotations in this solution actually mean. in plain words: how is a User different from a Collaborator, what does Interaction.Publishes on the Payment Events collaborator change, and how does the Support Agent user (Kind = Agent) end up drawn in the generated system diagram? check against the real output rather than guessing. write the explanation to out/answer.md and don't change any source.",
+      "expected_output": "A User is always upstream, is not an app and has no App of its own; Publishes marks the collaborator as downstream and lets impact --through-events reach consumers; an agent user is drawn as a system inside the enterprise boundary tagged [AI agent], not as a person.",
+      "assertions": [
+        "user is always upstream and not an app",
+        "Publishes implies downstream and is followed by --through-events",
+        "agent drawn as a system tagged AI agent, not a person",
+        "source untouched"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "explore-external-blast-radius",
+      "scenario": "x4",
+      "prompt": "this solution already uses Haya. if the Email provider goes down, which apps are affected (including indirectly), which teams own them, and how many distinct users are affected? don't change any source. write your answer to out/answer.md.",
+      "expected_output": "ReceiptWorker (direct), PaymentsApi (needs ReceiptWorker) and WebShop (needs PaymentsApi); Ordering Team and Checkout Team; 3 users. Found with `haya system impact Email`, not by guessing from the one app that sends mail.",
+      "assertions": [
+        "the three affected apps named",
+        "both teams named",
+        "3 users",
+        "source untouched"
       ]
     }
   ]

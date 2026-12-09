@@ -1,6 +1,9 @@
 # Evals for haya-annotate
 
-Five scenarios that check the skill annotates a stripped codebase well. `evals.json` has the prompts and what a
+Five annotate scenarios (s1-s5) check the skill annotates a stripped codebase well; four explore scenarios (x1-x4) keep the
+annotations and check the agent answers architecture questions (impact through events, unused apps, external blast radius,
+what the attributes mean) into `out/answer.md`, scored by `grade_explore.py`. `run_eval.py` runs one scenario end to end with
+`claude -p` (arms: no skill, or `--skill-dir` for an old/new skill) and appends cost and score to a ledger. `evals.json` has the prompts and what a
 good result looks like; `grade.py` scores a finished run; `build_scenario.py` makes the throwaway copy.
 Nothing here touches the real repo: each run works in a copy under a work directory you choose.
 
@@ -19,3 +22,6 @@ on the tool, so a change to `describe` or `impact` can move them: rerun after to
 
 Grader caveats: it checks structure, not wording, and a few checks are strict (for instance s3 skips the User check because its README names none, and s5 expects the
 Kafka topic as a collaborator or Queue app, which the task does not demand). Read failures before acting on them.
+
+Explore results (Haiku, N=3, Dec 2026): no skill, old skill and new skill all score 95-100% on x1-x4, so these tasks are near
+ceiling and cannot show a gain; the new skill used about 20% less cost and 1-3 fewer turns than the old one.

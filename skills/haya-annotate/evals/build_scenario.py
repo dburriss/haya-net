@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build a throwaway copy of an eval scenario with every Haya annotation stripped out.
 
-    python3 build_scenario.py <s1|s2|s3|s4|s5> <name> <workdir>
+    python3 build_scenario.py <s1|s2|s3|s4|s5|x1|x2|x3|x4> <name> <workdir>
+
+s* scenarios strip the annotations and ask the agent to add them. x* scenarios keep the annotations (the repo already
+uses Haya) and ask questions: the agent reads the architecture and writes its answer to out/answer.md.
 
 Creates <workdir>/<scenario>-<name>/ holding the stripped project (a throwaway git repo), symlinks to the repo's
 src/ and build props so the project references resolve, an empty out/ folder, and bin/haya, a wrapper that
@@ -24,6 +27,7 @@ S = WORK / f"{SCN}-{NAME}"
 LAYOUT = {
     "s1": "examples/dotnet", "s2": "examples/monorepo/dotnet", "s3": "examples/dotnet",
     "s4": "examples/typescript/example", "s5": "examples/inventory",
+    "x1": "examples/dotnet", "x2": "examples/monorepo/dotnet", "x3": "examples/dotnet", "x4": "examples/dotnet",
 }
 
 
@@ -39,6 +43,12 @@ def strip_cs(root):
         t = re.sub(r"\[(?:assembly:\s*)?(App|Responsibility|Collaborator|User|Important)\((?:.|\n)*?\)\]\n", "", t)
         t = re.sub(r"(?m)^\s*//.*\n", "", t)
         open(p, "w").write(t)
+
+
+def strip_comments_cs(root):  # keep the annotations; drop comments that spell out the answers
+    for p in glob.glob(f"{root}/**/*.cs", recursive=True):
+        t = open(p).read()
+        open(p, "w").write(re.sub(r"(?m)^\s*//.*\n", "", t))
 
 
 def strip_ts(root):
@@ -63,6 +73,12 @@ if SCN in ("s1", "s3"):
 elif SCN == "s2":
     rsync(REPO / "examples/monorepo/dotnet", D)
     strip_cs(D)
+elif SCN in ("x1", "x3", "x4"):  # already annotated: keep as is
+    rsync(REPO / "examples/dotnet", D)
+    strip_comments_cs(D)
+elif SCN == "x2":
+    rsync(REPO / "examples/monorepo/dotnet", D)
+    strip_comments_cs(D)
 elif SCN == "s4":
     rsync(REPO / "examples/typescript/example", D)
     strip_ts(D)

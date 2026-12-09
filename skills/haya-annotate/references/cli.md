@@ -34,4 +34,22 @@ haya type ls --app PaymentsApi     # type ls needs --app or --system
 haya app impact PaymentsApi --through-events   # what breaks if it is down
 ```
 
-Also: `cache`, `config`, `mcp` (queries for agents over stdio), `completions`; `--include-references` reads referenced packages (C# only).
+## MCP (`haya mcp`, C# only)
+
+`haya mcp` serves four read-only tools over stdio, answering from `.haya/cache` (built from the single `.sln` in the
+folder on the first question; later questions are fast). Registered as `claude mcp add haya -- haya mcp` from the
+project root, they appear as `mcp__haya__find|show|relations|impact`. When they are in your tool list, prefer them to
+shelling out: each is the CLI command of the same name with arguments instead of flags.
+
+| Tool | Does | Arguments |
+| --- | --- | --- |
+| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `limit` |
+| `show` | one thing in detail | `name`, `entity`, `full` |
+| `relations` | what it uses / what uses it | `name`, `entity`, `direction` (`uses`/`used-by`/`both`), `depth` (1 or 2), `edges`, `expand` |
+| `impact` | what is affected when an app or system is down, and which teams | `name`, `entity` (`app`/`system`), `throughEvents` |
+
+Pass names as written; booleans as `true`/`false`. Errors are answers (`isError`) that say what to do: ambiguity lists
+candidates to repeat with, an unknown name lists close ones. Lines such as `Resolved 'x' to ...` and `cache is older
+than ...` come in the answer text. Details: `docs/reference/mcp-tools.md`.
+
+Also: `cache`, `config`, `completions`; `--include-references` reads referenced packages (C# only).

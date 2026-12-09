@@ -21,6 +21,28 @@ is fine when there is no entry point), `@User("Customer", { relationship: Relati
 nearest `package.json`, so a worker in its own `package.json` folder needs its own `app()` or `@App`.
 C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name = "..."`.
 
+## What the properties change
+
+- `Tier` / `Lifecycle` are free text (`"1"`, `"production"`, `"experimental"`), not validated; they go to Datadog and the
+  explorer filters. `Owner` is a team name; it drives the "teams" lines of `impact`.
+- On a `Collaborator`, `Technology`, `Owner`, `Repository` and `Kind` describe **the other side**, not this app.
+- `Kind` on a collaborator or user says what it is (`Agent`, `MobileApp`, `Person`, `Api`, ...); `Relationship` says
+  where it sits. `External` plus a `Person` is drawn outside the boundary as a person.
+- `Direction` and `Interaction` change what `impact` finds: a `Downstream` collaborator is a dependency;
+  `Publishes`/`Consumes` is only followed with `--through-events`.
+
+```csharp
+[assembly: App(Name = "PaymentsApi", System = "Payments", Kind = AppKind.Api, Technology = ".NET / ASP.NET Core",
+    Description = "Takes card payments", Owner = "Ordering Team", Tier = "1", Lifecycle = "production")]
+
+[User("Customer", Relationship = Relationship.External, DataDescription = "Pays for an order")]
+[User("Support Agent", Kind = AppKind.Agent, Protocol = "MCP", DataDescription = "Refunds an order")]
+[Collaborator(Name = "Visa", System = "VISA", Relationship = Relationship.External, Direction = Direction.Downstream,
+    DataDescription = "Process payment")]
+[Collaborator(Name = "Payment Events", System = "Payments", Interaction = Interaction.Publishes, DataDescription = "PaymentCompleted")]
+public class PaymentsController { }
+```
+
 ## Rules
 
 - `[assembly: App(...)]` (TS: `app({...})`) in a project with one app; `[App]` on a class when it holds several. Then
