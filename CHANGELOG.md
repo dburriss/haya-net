@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `crc`: the Collaborators table has one row per name. A collaborator or user declared on several classes was repeated, and a declaration
+  without a description left its row blank. Rows are grouped by name (case-insensitive) and list each distinct component and description.
+
 ## [0.2.1] - 2026-12-08
 
 ### Added
