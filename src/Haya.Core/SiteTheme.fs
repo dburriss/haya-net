@@ -112,7 +112,7 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
     });
   }
 
-  // ---- tables: click a header to sort, a filter box above each table
+  // ---- tables: click a header to sort, a filter box above each table with more than one row, or always when it has data-filter="always"
   document.querySelectorAll("table.sortable").forEach(function (table) {
     var body = table.tBodies[0];
     if (!body) return;
@@ -130,7 +130,7 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
         }).forEach(function (r) { body.appendChild(r); });
       });
     });
-    if (rows().length > 1) {
+    if (rows().length > 1 || table.getAttribute("data-filter") === "always") {
       var f = el("input", "filter");
       f.type = "search";
       f.placeholder = "Filter";

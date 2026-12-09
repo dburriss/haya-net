@@ -13,10 +13,12 @@ module SiteHtml =
 
     let private cell (html: string) = "<td>" + html + "</td>"
 
-    let private table (headers: string list) (rows: string list list) : string =
+    let private tableWith (attrs: string) (headers: string list) (rows: string list list) : string =
         let head = headers |> List.map (fun h -> "<th>" + esc h + "</th>") |> String.concat ""
         let body = rows |> List.map (fun cells -> "<tr>" + (cells |> List.map cell |> String.concat "") + "</tr>") |> String.concat "\n"
-        "<table class=\"sortable\"><thead><tr>" + head + "</tr></thead>\n<tbody>\n" + body + "\n</tbody></table>"
+        "<table class=\"sortable\"" + attrs + "><thead><tr>" + head + "</tr></thead>\n<tbody>\n" + body + "\n</tbody></table>"
+
+    let private table headers rows = tableWith "" headers rows
 
     let private tags (xs: string list) = xs |> List.map (fun t -> "<span class=\"tag\">" + esc t + "</span>") |> String.concat ""
 
@@ -148,7 +150,8 @@ module SiteHtml =
         h1 "Capabilities"
         + (if rows.IsEmpty then ""
            else
-               table
+               tableWith
+                   " data-filter=\"always\""
                    [ "Capability"; "Applications"; "Components" ]
                    [ for c in rows -> [ esc c.Text; apps c; componentCells c.Components ] ])
 

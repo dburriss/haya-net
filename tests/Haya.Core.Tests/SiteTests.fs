@@ -250,6 +250,18 @@ let private capRoutes =
 let private capHtml = lazy (html capRoutes.Value "capabilities/index.html")
 
 [<Fact>]
+let ``Only the capabilities table is always filterable`` () =
+    Assert.Contains("<table class=\"sortable\" data-filter=\"always\">", capHtml.Value)
+    Assert.DoesNotContain("data-filter", html exampleRoutes.Value "owners/index.html")
+    Assert.Contains("data-filter", SiteTheme.js)
+    Assert.Contains("\"always\"", SiteTheme.js)
+
+[<Fact>]
+let ``A single capability still gets the always-filter marker`` () =
+    let rs = Site.routes (indexOf [ App.ofDescriptors [ appMeta "Orders"; resp "  charges CARDS " "Charger" "src/Charger.cs" ] |> App.withComponents [] ])
+    Assert.Contains("data-filter=\"always\"", html rs "capabilities/index.html")
+
+[<Fact>]
 let ``The capabilities page is a route before the explorer and in the nav`` () =
     let ps = paths capRoutes.Value
     Assert.Contains("capabilities/index.html", ps)

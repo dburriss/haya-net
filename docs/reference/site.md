@@ -34,6 +34,8 @@ Names become folders in lower case, ASCII only; two names that slug alike get `-
 
 ## Search
 
+Tables get a filter box when they have more than one row; the Capabilities table (`data-filter="always"`) always has one, even with a single row.
+
 `assets/search.json` lists every owner, system, app and capability (`kind`, `name`, `description`, `tags`, `tech`, `url`). `assets/search.js` holds
 the same data as `window.HAYA_SEARCH`, because browsers block `fetch` of a local file; `app.js` falls back to `fetch` of the json.
 
