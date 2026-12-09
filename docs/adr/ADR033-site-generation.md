@@ -7,7 +7,7 @@ Builds on: [ADR011](ADR011-interactive-html-explorer.md) (the explorer), [ADR019
 
 ### Context
 The explorer shows how systems connect, but nothing lets a person browse the organisation by owner, by system or by app: who owns what, what an
-app is built with, where its repository is, what its classes are responsible for. The index and query layer already hold all of it. A site over
+app is built with, where its repository is, what its components are responsible for. The index and query layer already hold all of it. A site over
 that data should also be servable later (`haya site serve`) as html for people and as json for tools, from the same code.
 
 ### Decision
@@ -18,7 +18,7 @@ that data should also be servable later (`haya site serve`) as html for people a
 - **The site is data first.** `Haya.Core` builds a route table `route -> Page` from the index (`Query.owners`, `Query.ls`, `Query.show`), with no
   html in it. Two renderers turn a page into html or json, and one `negotiate` function maps a path and an `Accept` header to a page and a format, so
   the .NET and Bun servers will behave the same. `generate` writes every page in both formats (`index.html` and `index.json`).
-- **Pages:** overview, owners list and detail (a table of the owner's apps), systems list and detail (its apps), app detail (a CRC view: classes with
+- **Pages:** overview, owners list and detail (a table of the owner's apps), systems list and detail (its apps), app detail (a CRC view: components with
   their responsibilities and collaborators, plus tech, owner, repository, tier, lifecycle, tags, uses and used-by), and the existing explorer page.
   Empty metadata is left blank.
 - **Navigation and search:** a nav bar and breadcrumbs on every page; a search box over `assets/search.json`, and sort and filter on tables. Pages

@@ -19,12 +19,12 @@ and under any path. Pages are navigable without JavaScript; the script adds the 
 
 | Page | Shows |
 | --- | --- |
-| Overview | Counts of owners, systems, apps and classes, with links |
-| Owners | Every owner that has apps, with app and class counts and the systems it has apps in |
+| Overview | Counts of owners, systems, apps and components, with links |
+| Owners | Every owner that has apps, with app and component counts and the systems it has apps in |
 | Owner | A table of the owner's apps: system, tech, kind, tier, lifecycle, repository |
 | Systems | Every system with its description, app count and owners |
 | System | Its apps, owners, and what it uses and is used by (rolled up) |
-| App | Its metadata, the classes with their responsibilities and collaborators, uses and used-by, a link into the explorer |
+| App | Its metadata, the components with their responsibilities and collaborators, uses and used-by, a link into the explorer |
 | Explorer | The explorer at components detail, with links back to the overview, owners and systems |
 
 Names become folders in lower case, ASCII only; two names that slug alike get `-2`, `-3` in name order. An app with no system is under

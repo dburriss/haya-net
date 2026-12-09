@@ -48,7 +48,7 @@ table.sortable th[data-dir="desc"]::after { content: " \25BC"; font-size: 10px; 
 .card { flex: 1 1 160px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
 .card .n { font-size: 28px; font-weight: 700; display: block; }
 .crc { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.crc .class { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--card); }
+.crc .component { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--card); }
 .crc .src { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .crc h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .crc ul { margin: 0; padding-left: 18px; }

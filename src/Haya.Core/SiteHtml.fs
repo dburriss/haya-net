@@ -71,7 +71,7 @@ module SiteHtml =
         + card OwnersPath c.Owners (plural c.Owners "owner" "owners")
         + card SystemsPath c.Systems (plural c.Systems "system" "systems")
         + card SystemsPath c.Apps (plural c.Apps "app" "apps")
-        + card ExplorerPath c.Types "classes in the explorer"
+        + card ExplorerPath c.Types "components in the explorer"
         + "</div>"
 
     let private ownerList (path: string) (rows: OwnerRow list) =
@@ -79,12 +79,12 @@ module SiteHtml =
         + (if rows.IsEmpty then ""
            else
                table
-                   [ "Owner"; "Apps"; "Classes"; "Systems" ]
+                   [ "Owner"; "Apps"; "Components"; "Systems" ]
                    [ for r in rows -> [ link path r.Path r.Name; string r.Apps; string r.Types; refs path r.Systems ] ])
 
     let private ownerDetail (path: string) (o: OwnerDetail) =
         h1 o.Name
-        + facts [ "Systems", refs path o.Systems; "Apps", string o.Apps.Length; "Classes", string o.Types ]
+        + facts [ "Systems", refs path o.Systems; "Apps", string o.Apps.Length; "Components", string o.Types ]
         + section "Apps" (appsTable path o.Apps)
 
     let private systemList (path: string) (rows: SystemRow list) =
@@ -103,10 +103,10 @@ module SiteHtml =
         + section "Uses" (connections path s.Uses)
         + section "Used by" (connections path s.UsedBy)
 
-    let private crc (path: string) (classes: ClassInfo list) =
-        if classes.IsEmpty then ""
+    let private crc (path: string) (components: ComponentInfo list) =
+        if components.IsEmpty then ""
         else
-            let card (c: ClassInfo) =
+            let card (c: ComponentInfo) =
                 let resps =
                     if c.Responsibilities.IsEmpty then ""
                     else "<h4>Responsibilities</h4><ul>" + (c.Responsibilities |> List.map (fun r -> "<li>" + esc r + "</li>") |> String.concat "") + "</ul>"
@@ -116,10 +116,10 @@ module SiteHtml =
                         let item (x: Connection) =
                             "<li>" + linkOrText path x.Path x.Name + (if x.Label = "" then "" else " <span class=\"muted\">" + esc x.Label + "</span>") + "</li>"
                         "<h4>Collaborators</h4><ul>" + (c.Collaborators |> List.map item |> String.concat "") + "</ul>"
-                "<div class=\"class\"><h3>" + esc c.Name + "</h3>"
+                "<div class=\"component\"><h3>" + esc c.Name + "</h3>"
                 + (if c.Source = "" then "" else "<div class=\"src\">" + esc c.Source + "</div>")
                 + resps + collabs + "</div>"
-            "<div class=\"crc\">" + (classes |> List.map card |> String.concat "\n") + "</div>"
+            "<div class=\"crc\">" + (components |> List.map card |> String.concat "\n") + "</div>"
 
     let private appDetail (path: string) (a: AppDetail) =
         let app = a.App
@@ -135,7 +135,7 @@ module SiteHtml =
               "Repository", esc app.Repository
               "Tags", tags app.Tags
               "Explorer", link path a.ExplorerLink "Open in the explorer" ]
-        + section "Classes (CRC)" (crc path a.Classes)
+        + section "Components (CRC)" (crc path a.Components)
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)
 

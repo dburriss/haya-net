@@ -21,7 +21,7 @@ Open `site/index.html` in a browser. It needs no server.
 
 - **Owners**: a table of owners, and per owner a table of its apps with system, tech, kind, tier, lifecycle and repository.
 - **Systems**: a list of systems, and per system its apps, owners and what it uses and is used by.
-- **Apps**: a CRC view (each class with its responsibilities and collaborators) with the app's tech, owner, repository, tier,
+- **Apps**: a CRC view (each component with its responsibilities and collaborators) with the app's tech, owner, repository, tier,
   lifecycle and tags, and a link into the explorer.
 - **Explorer**: the same page as `haya diagram -f html -d components`, with links back to the site.
 

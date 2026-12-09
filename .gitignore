@@ -594,4 +594,7 @@ devenv.local.nix
 .pre-commit-config.yaml
 
 # haya agent query index
-.haya/cache/
+**/.haya/cache/
+
+# generated example site (mise run site:generate)
+/examples/dotnet/site/

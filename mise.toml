@@ -7,3 +7,15 @@ description = "Open the org-explorer page in the default browser; run org-explor
 dir = "examples/org-explorer/output"
 run = 'if [ "$(uname)" = Darwin ]; then open explorer.html; else xdg-open explorer.html; fi'
 run_windows = 'cmd /c start "" explorer.html'
+
+[tasks."site:generate"]
+description = "Generate the static site for examples/dotnet into examples/dotnet/site (rebuilds the cache)"
+dir = "examples/dotnet"
+run = "dotnet run --project ../../src/Haya.Tool -- site generate --refresh -o site"
+
+[tasks."site:open"]
+description = "Generate the example site and open it in the default browser"
+depends = ["site:generate"]
+dir = "examples/dotnet/site"
+run = 'if [ "$(uname)" = Darwin ]; then open index.html; else xdg-open index.html; fi'
+run_windows = 'cmd /c start "" index.html'

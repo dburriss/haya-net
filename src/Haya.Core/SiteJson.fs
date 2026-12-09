@@ -48,7 +48,7 @@ module SiteJson =
               if c.Count > 0 then yield "count", int c.Count
               yield! opt "url" c.Path ]
 
-    let private classJson (c: ClassInfo) =
+    let private componentJson (c: ComponentInfo) =
         record
             [ yield "name", str c.Name
               yield! opt "source" c.Source
@@ -107,7 +107,7 @@ module SiteJson =
             record (
                 header "app" p
                 @ [ "app", appJson a.App; "types", int a.Types ]
-                @ optItems "classes" classJson a.Classes
+                @ optItems "components" componentJson a.Components
                 @ optItems "uses" connectionJson a.Uses
                 @ optItems "usedBy" connectionJson a.UsedBy
                 @ [ "explorer", str a.ExplorerLink ])

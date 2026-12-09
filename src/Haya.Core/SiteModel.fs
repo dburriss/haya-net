@@ -34,8 +34,8 @@ module SiteModel =
           Count: int
           Path: string }
 
-    /// An annotated class of an app: what it is responsible for and what it collaborates with.
-    type ClassInfo =
+    /// An annotated component (class) of an app: what it is responsible for and what it collaborates with.
+    type ComponentInfo =
         { Name: string
           Source: string
           Responsibilities: string list
@@ -64,7 +64,7 @@ module SiteModel =
     type AppDetail =
         { App: AppInfo
           Types: int
-          Classes: ClassInfo list
+          Components: ComponentInfo list
           Uses: Connection list
           UsedBy: Connection list
           /// Where the explorer opens on this app (a path with a hash, ADR019).
@@ -213,7 +213,7 @@ module SiteModel =
         let v = System.Uri.EscapeDataString id
         ExplorerPath + "#show=" + v + "&select=" + v
 
-    let private classesOf (index: Index.Index) (paths: Paths) (app: Index.Entity) : ClassInfo list =
+    let private componentsOf (index: Index.Index) (paths: Paths) (app: Index.Entity) : ComponentInfo list =
         index.Entities
         |> List.filter (fun t -> t.Kind = Index.Type && t.Annotated && t.App = app.Name && t.System = app.System)
         |> List.sortBy (fun t -> t.Name, t.Id)
@@ -280,7 +280,7 @@ module SiteModel =
                         x.TypeCount
                     | None -> [], [], 0
                 AppDetail
-                    { App = appInfo paths a; Types = types; Classes = classesOf index paths a; Uses = uses; UsedBy = usedBy
+                    { App = appInfo paths a; Types = types; Components = componentsOf index paths a; Uses = uses; UsedBy = usedBy
                       ExplorerLink = explorerLink a } ]
 
         [ overview; ownerList ]
