@@ -40,6 +40,23 @@ public class CreditCardPaymentUsecase { }
 haya crc -cc ./Example.sln
 ```
 
+### Install the agent skill
+
+The `haya-annotate` skill teaches a coding agent (Claude Code, Copilot, Cursor, Codex and others) to annotate a
+codebase with Haya and to explore one that already has it. Install it with the GitHub CLI:
+
+```bash
+gh skill install dburriss/haya-net haya-annotate --agent claude-code --scope user
+```
+
+Or with the [skills](https://github.com/vercel-labs/skills) CLI:
+
+```bash
+npx skills add dburriss/haya-net --skill haya-annotate
+```
+
+Use `--scope project` to install into the current repository only, and `gh skill update` to pick up new versions.
+
 Start with the tutorial for your stack:
 
 - [Getting started with C#](docs/tutorials/getting-started-csharp.md)
