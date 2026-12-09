@@ -48,12 +48,18 @@ module SiteJson =
               if c.Count > 0 then yield "count", int c.Count
               yield! opt "url" c.Path ]
 
-    let private componentJson (c: ComponentInfo) =
+    let private componentJson (c: ComponentRef) = record [ yield "name", str c.Name; yield! opt "source" c.Source ]
+
+    let private responsibilityJson (r: ResponsibilityRow) =
+        record [ yield "description", str r.Description; yield "components", array componentJson r.Components ]
+
+    let private collaboratorJson (c: CollaboratorRow) =
         record
             [ yield "name", str c.Name
-              yield! opt "source" c.Source
-              yield! optList "responsibilities" c.Responsibilities
-              yield! optItems "collaborators" connectionJson c.Collaborators ]
+              yield! opt "url" c.Path
+              yield! opt "tech" c.Tech
+              yield! opt "description" c.Description
+              yield "components", array componentJson c.Components ]
 
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
@@ -107,7 +113,8 @@ module SiteJson =
             record (
                 header "app" p
                 @ [ "app", appJson a.App; "types", int a.Types ]
-                @ optItems "components" componentJson a.Components
+                @ optItems "responsibilities" responsibilityJson a.Responsibilities
+                @ optItems "collaborators" collaboratorJson a.Collaborators
                 @ optItems "uses" connectionJson a.Uses
                 @ optItems "usedBy" connectionJson a.UsedBy
                 @ [ "explorer", str a.ExplorerLink ])

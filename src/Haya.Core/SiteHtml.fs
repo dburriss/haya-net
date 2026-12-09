@@ -103,23 +103,22 @@ module SiteHtml =
         + section "Uses" (connections path s.Uses)
         + section "Used by" (connections path s.UsedBy)
 
-    let private crc (path: string) (components: ComponentInfo list) =
-        if components.IsEmpty then ""
-        else
-            let card (c: ComponentInfo) =
-                let resps =
-                    if c.Responsibilities.IsEmpty then ""
-                    else "<h4>Responsibilities</h4><ul>" + (c.Responsibilities |> List.map (fun r -> "<li>" + esc r + "</li>") |> String.concat "") + "</ul>"
-                let collabs =
-                    if c.Collaborators.IsEmpty then ""
-                    else
-                        let item (x: Connection) =
-                            "<li>" + linkOrText path x.Path x.Name + (if x.Label = "" then "" else " <span class=\"muted\">" + esc x.Label + "</span>") + "</li>"
-                        "<h4>Collaborators</h4><ul>" + (c.Collaborators |> List.map item |> String.concat "") + "</ul>"
-                "<div class=\"component\"><h3>" + esc c.Name + "</h3>"
-                + (if c.Source = "" then "" else "<div class=\"src\">" + esc c.Source + "</div>")
-                + resps + collabs + "</div>"
-            "<div class=\"crc\">" + (components |> List.map card |> String.concat "\n") + "</div>"
+    let private componentCells (cs: ComponentRef list) =
+        cs
+        |> List.map (fun c -> esc c.Name + (if c.Source = "" then "" else " <span class=\"muted\">" + esc c.Source + "</span>"))
+        |> String.concat "<br>"
+
+    let private crc (path: string) (a: AppDetail) =
+        let resps =
+            if a.Responsibilities.IsEmpty then ""
+            else table [ "Responsibility"; "Component" ] [ for r in a.Responsibilities -> [ esc r.Description; componentCells r.Components ] ]
+        let collabs =
+            if a.Collaborators.IsEmpty then ""
+            else
+                table
+                    [ "Collaborator"; "Component"; "Tech"; "Description" ]
+                    [ for c in a.Collaborators -> [ linkOrText path c.Path c.Name; componentCells c.Components; esc c.Tech; esc c.Description ] ]
+        section "Responsibilities" resps + section "Collaborators" collabs
 
     let private appDetail (path: string) (a: AppDetail) =
         let app = a.App
@@ -135,7 +134,7 @@ module SiteHtml =
               "Repository", esc app.Repository
               "Tags", tags app.Tags
               "Explorer", link path a.ExplorerLink "Open in the explorer" ]
-        + section "Components (CRC)" (crc path a.Components)
+        + crc path a
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)
 

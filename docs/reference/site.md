@@ -24,7 +24,7 @@ and under any path. Pages are navigable without JavaScript; the script adds the 
 | Owner | A table of the owner's apps: system, tech, kind, tier, lifecycle, repository |
 | Systems | Every system with its description, app count and owners |
 | System | Its apps, owners, and what it uses and is used by (rolled up) |
-| App | Its metadata, the components with their responsibilities and collaborators, uses and used-by, a link into the explorer |
+| App | Its metadata, a Responsibilities table (responsibility, the components that carry it with their file) and a Collaborators table (collaborator, its components, its tech, its description), uses and used-by, a link into the explorer |
 | Explorer | The explorer at components detail, with links back to the overview, owners and systems |
 
 Names become folders in lower case, ASCII only; two names that slug alike get `-2`, `-3` in name order. An app with no system is under
@@ -40,7 +40,9 @@ the same data as `window.HAYA_SEARCH`, because browsers block `fetch` of a local
 Each page's json has `version` (`"0.1"`), `kind` (`overview`, `owners`, `owner`, `systems`, `system`, `app`, `explorer`) and `path`, then
 the page's fields: for example an `owner` has `name`, `types`, `systems` and `apps`. An app object has `name`, `url` and, when set,
 `description`, `system`, `owner`, `tech`, `kind`, `tier`, `lifecycle`, `repository` and `tags`; each `...Url` is a path to a page.
-Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
+An `app` document also has `responsibilities` (`{ description, components }`) and `collaborators` (`{ name, url, tech, description, components }`),
+where each component is `{ name, source }`; a collaborator's `url`, `tech` and `description` are those of the app, system or user it names, when
+the index knows it. Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
 
 ## Content negotiation
 

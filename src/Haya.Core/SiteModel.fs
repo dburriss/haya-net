@@ -34,12 +34,21 @@ module SiteModel =
           Count: int
           Path: string }
 
-    /// An annotated component (class) of an app: what it is responsible for and what it collaborates with.
-    type ComponentInfo =
+    /// An annotated component (class) of an app, with the file it is in ("" when unknown).
+    type ComponentRef = { Name: string; Source: string }
+
+    /// A responsibility of an app (a row of its CRC) and the components that carry it.
+    type ResponsibilityRow = { Description: string; Components: ComponentRef list }
+
+    /// A collaborator of an app (a row of its CRC): one per thing collaborated with, and the components that declare it. `Path` is
+    /// the page of the app or system it is when the index has one; `Tech` and `Description` are the collaborator's own, "" when
+    /// the index has none.
+    type CollaboratorRow =
         { Name: string
-          Source: string
-          Responsibilities: string list
-          Collaborators: Connection list }
+          Path: string
+          Tech: string
+          Description: string
+          Components: ComponentRef list }
 
     type Counts = { Owners: int; Systems: int; Apps: int; Types: int }
 
@@ -64,7 +73,8 @@ module SiteModel =
     type AppDetail =
         { App: AppInfo
           Types: int
-          Components: ComponentInfo list
+          Responsibilities: ResponsibilityRow list
+          Collaborators: CollaboratorRow list
           Uses: Connection list
           UsedBy: Connection list
           /// Where the explorer opens on this app (a path with a hash, ADR019).
@@ -213,16 +223,46 @@ module SiteModel =
         let v = System.Uri.EscapeDataString id
         ExplorerPath + "#show=" + v + "&select=" + v
 
-    let private componentsOf (index: Index.Index) (paths: Paths) (app: Index.Entity) : ComponentInfo list =
+    let private componentsIn (index: Index.Index) (app: Index.Entity) : Index.Entity list =
         index.Entities
         |> List.filter (fun t -> t.Kind = Index.Type && t.Annotated && t.App = app.Name && t.System = app.System)
         |> List.sortBy (fun t -> t.Name, t.Id)
-        |> List.map (fun t ->
-            let collaborators =
-                (Index.links index t.Id).Out
-                |> List.filter (fun (l, _) -> l.Kind = Index.Collaborates)
-                |> List.map (fun (l, e) -> connectionOf paths l e)
-            { Name = t.Name; Source = t.Source; Responsibilities = t.Responsibilities; Collaborators = collaborators })
+
+    let private componentRef (t: Index.Entity) : ComponentRef = { Name = t.Name; Source = t.Source }
+
+    /// The responsibilities of an app in the order of its CRC (the app's own list), one row per description, with the components
+    /// that carry it.
+    let private responsibilitiesOf (components: Index.Entity list) (app: Index.Entity) : ResponsibilityRow list =
+        app.Responsibilities
+        |> List.distinct
+        |> List.map (fun d ->
+            { Description = d
+              Components = components |> List.filter (fun t -> List.contains d t.Responsibilities) |> List.map componentRef })
+
+    /// A user says what it is before its description, as in the CRC (a person says nothing).
+    let private collaboratorDescription (e: Index.Entity) =
+        let kind =
+            if e.Kind <> Index.User then ""
+            else (match e.AppKind with "Agent" -> "[AI agent]" | "MobileApp" -> "[Mobile app]" | _ -> "")
+        if kind = "" then e.Summary elif e.Summary = "" then kind else kind + " " + e.Summary
+
+    /// One row per entity the components collaborate with, by name, with the components that declare it.
+    let private collaboratorsOf (index: Index.Index) (paths: Paths) (components: Index.Entity list) : CollaboratorRow list =
+        components
+        |> List.collect (fun t ->
+            (Index.links index t.Id).Out
+            |> List.filter (fun (l, _) -> l.Kind = Index.Collaborates)
+            |> List.map (fun (_, e) -> e, t))
+        |> List.groupBy (fun (e, _) -> e.Id)
+        |> List.map (fun (_, xs) ->
+            let e = fst (List.head xs)
+            let conn = connectionOf paths { From = ""; To = ""; Kind = Index.Collaborates; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = "" } e
+            { Name = e.Name
+              Path = conn.Path
+              Tech = e.Tech
+              Description = collaboratorDescription e
+              Components = xs |> List.map (snd >> componentRef) |> List.distinct })
+        |> List.sortBy (fun r -> r.Name.ToLowerInvariant(), r.Name)
 
     /// Every page of the site, in a fixed order: overview, owners, systems, apps, explorer.
     let build (index: Index.Index) : Route list =
@@ -279,9 +319,12 @@ module SiteModel =
                         x.UsedBy |> List.map (fun (l, e) -> connectionOf paths l e),
                         x.TypeCount
                     | None -> [], [], 0
+                let components = componentsIn index a
                 AppDetail
-                    { App = appInfo paths a; Types = types; Components = componentsOf index paths a; Uses = uses; UsedBy = usedBy
-                      ExplorerLink = explorerLink a } ]
+                    { App = appInfo paths a; Types = types
+                      Responsibilities = responsibilitiesOf components a
+                      Collaborators = collaboratorsOf index paths components
+                      Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a } ]
 
         [ overview; ownerList ]
         @ ownerDetails

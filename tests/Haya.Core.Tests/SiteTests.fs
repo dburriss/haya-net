@@ -121,6 +121,79 @@ let ``Names are escaped in html`` () =
     Assert.DoesNotContain("<b>", all)
     Assert.Contains("&lt;b&gt;&amp;&quot;&#39;", all)
 
+// ---------------------------------------------------------------- the CRC tables of an app page
+
+let private resp desc comp source : Descriptor =
+    Responsibility { Description = desc; ComponentName = comp; ComponentSource = source; Tags = []; App = "" }
+
+let private collab name system tech desc comp source : Descriptor =
+    Collaborator
+        { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = tech; Protocol = ""; DataDescription = ""
+          Description = desc; Name = name; System = system; Relationship = Relationship.External; ComponentName = comp
+          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = "" }
+
+let private appMeta name : Descriptor =
+    AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api
+              Lifecycle = ""; Tier = ""; Tags = [] }
+
+let private crcRoutes =
+    lazy (
+        let orders =
+            App.ofDescriptors
+                [ appMeta "Orders"
+                  resp "Takes orders" "OrderService" "src/OrderService.cs"
+                  resp "Charges cards" "PaymentClient" "src/PaymentClient.cs"
+                  resp "Charges cards" "OrderService" "src/OrderService.cs"
+                  collab "Billing" "Shop" "Go" "Bills customers" "PaymentClient" "src/PaymentClient.cs"
+                  collab "Billing" "Shop" "" "" "OrderService" "src/OrderService.cs"
+                  collab "Mailer" "<Mail>" "" "" "OrderService" "src/OrderService.cs" ]
+            |> App.withComponents []
+        let billing = App.ofDescriptors [ AppDecl { Name = "Billing"; Description = "Bills customers"; System = "Shop"; Repository = ""; Owner = ""; Tech = "Go"; Kind = AppKind.Api; Lifecycle = ""; Tier = ""; Tags = [] } ]
+        Site.routes (indexOf [ orders; billing ]))
+
+let private appHtml = lazy (html crcRoutes.Value "apps/shop/orders/index.html")
+
+[<Fact>]
+let ``The app page has a responsibilities table in CRC order`` () =
+    let h = appHtml.Value
+    Assert.Contains("<th>Responsibility</th><th>Component</th>", h)
+    Assert.True(h.IndexOf "Takes orders" < h.IndexOf "Charges cards")
+    // one row per description, listing every component that carries it
+    Assert.Equal(1, (h.Split "Charges cards").Length - 1)
+    Assert.Contains("OrderService <span class=\"muted\">src/OrderService.cs</span><br>PaymentClient", h)
+    Assert.Contains("<table class=\"sortable\">", h)
+
+[<Fact>]
+let ``The app page has a collaborators table with the collaborator's tech`` () =
+    let h = appHtml.Value
+    Assert.Contains("<th>Collaborator</th><th>Component</th><th>Tech</th><th>Description</th>", h)
+    Assert.Contains("<a href=\"../../../apps/shop/billing/index.html\">Billing</a></td><td>", h)
+    Assert.Contains("<td>Go</td><td>Bills customers</td>", h)
+    Assert.DoesNotContain("<h3>", h)
+
+[<Fact>]
+let ``A collaborator that is a system links to it, is escaped and has blank tech`` () =
+    let h = appHtml.Value
+    Assert.Contains("systems/", h.Substring(h.IndexOf "&lt;Mail&gt;" - 80))
+    Assert.Contains("&lt;Mail&gt;</a></td>", h)
+    Assert.DoesNotContain("<Mail>", h)
+    Assert.Contains("<td></td><td></td></tr>", h)
+
+[<Fact>]
+let ``The app json has responsibilities and collaborators`` () =
+    let json = Site.render explorer Site.Json (page crcRoutes.Value "apps/shop/orders/index.html")
+    Assert.Contains("\"responsibilities\"", json)
+    Assert.Contains("\"description\": \"Takes orders\"", json)
+    Assert.Contains("\"collaborators\"", json)
+    Assert.Contains("\"tech\": \"Go\"", json)
+    Assert.DoesNotContain("\"components\": [\n    {\n      \"name\": \"OrderService\",\n      \"responsibilities\"", json)
+
+[<Fact>]
+let ``An app with no responsibilities or collaborators has no CRC tables`` () =
+    let h = html shop.Value "apps/shop/mail/index.html"
+    Assert.DoesNotContain("<h2>Responsibilities</h2>", h)
+    Assert.DoesNotContain("<h2>Collaborators</h2>", h)
+
 [<Fact>]
 let ``Names that slug alike get a suffix and stay distinct`` () =
     let m = SiteModel.slugs [ "k2", "A B"; "k1", "a-b"; "k3", "a b" ]
