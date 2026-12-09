@@ -300,7 +300,7 @@ module Commands =
             |> Arg.help "Only apps that depend on no other app: uses is 0 (apps only)")
         |> Command.arg (
             Arg.create Ids.ListEdges |> Arg.long "edges" |> Arg.flag
-            |> Arg.help "Add the names each app uses, as `app uses` lists them (apps only)")
+            |> Arg.help "Add the names each app uses, as `app uses` lists them: one call for every listed app, instead of `app uses` per app (apps only)")
         |> Command.arg (repeatable Ids.FilterApp "app" "Only types in this app, App or System/App (types only)")
 
     let private lsVerb (noun: string) =

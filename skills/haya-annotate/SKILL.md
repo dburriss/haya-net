@@ -72,6 +72,7 @@ Every query command has an MCP tool of the same name; use the tool when you have
 | What does X depend on / who uses X? | `haya app uses X`, `haya app used-by X` | `relations` (`direction`, `depth=2`) |
 | Who uses the app (people, agents, mobile apps)? | `haya app used-by X` (rows of kind `user`) | `relations` with `direction=used-by` |
 | What breaks if X is down, and whose teams and users? | `haya app impact X --through-events` | `impact` with `throughEvents=true` |
+| What does each of many apps depend on (a kind, a system, all)? | `haya app ls --edges` (+ filters), not `app uses` once per app | `find entity=app edges=true` |
 | What does nothing depend on / depends on nothing? | `haya app ls --unused` / `--no-uses` | `find entity=app unused=true` / `noUses=true` |
 | An external service (Visa, a vendor)? | `haya system impact Visa` (a system, not an app) | `impact` with `entity=system` |
 
@@ -93,6 +94,8 @@ a responsibility or collaborator, then dig: `haya find <term>`, `haya type show 
 and read the code it points to. When a lead is missing, that is a hint to add an annotation.
 For "what does nothing depend on" or "what depends on nothing", `haya app ls --unused` and `--no-uses` answer in one call
 (each app row also shows `uses`, `used-by` and `users` counts; see `references/cli.md`).
+To see what many apps use, add `--edges` to `app ls` (MCP: `find` with `edges=true`): one call lists the names under
+each app, where per-app `app uses` / `relations` calls cost one call each.
 
 ## C4 and the explorer
 

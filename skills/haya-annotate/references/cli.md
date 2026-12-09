@@ -24,7 +24,8 @@ App rows of `ls` and `find` end with `uses N used-by N users N`: direct links, d
 `uses` counts apps and external services named only as a system, so `uses 1` does not mean it depends on another app;
 `haya app uses <name>` shows what. `used-by` excludes users (people, mobile apps, agents), who are counted in `users`.
 `haya app ls --unused` lists apps nothing depends on, `--no-uses` the apps that depend on nothing. Use these before
-running `used-by` once per app.
+running `used-by` once per app. `haya app ls --edges` (with the same filters) adds the names each app uses under its
+row, so one call replaces `app uses` per app; MCP `find` takes `edges=true`.
 
 ```sh
 haya app ls --ids                  # ids are app:<system>_<app>, e.g. app:payments_payments_api (types: t:Ns.Class)
@@ -43,7 +44,7 @@ shelling out: each is the CLI command of the same name with arguments instead of
 
 | Tool | Does | Arguments |
 | --- | --- | --- |
-| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `limit` |
+| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `edges`, `limit` |
 | `show` | one thing in detail | `name`, `entity`, `full` |
 | `relations` | what it uses / what uses it | `name`, `entity`, `direction` (`uses`/`used-by`/`both`), `depth` (1 or 2), `edges`, `expand` |
 | `impact` | what is affected when an app or system is down, and which teams | `name`, `entity` (`app`/`system`), `throughEvents` |
