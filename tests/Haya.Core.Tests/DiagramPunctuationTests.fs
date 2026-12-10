@@ -45,3 +45,17 @@ let ``Punctuation in names and descriptions leaves every element well formed`` (
         // element name, then arguments that are an id or a quoted string, optionally followed by the boundary brace
         let ok = Regex.IsMatch(skeleton line, @"^[A-Za-z_]+\(([a-z0-9_]+|""""|Enterprise)(, ([a-z0-9_]+|""""|Enterprise))*\)( \{)?$")
         Assert.True(ok, $"malformed: {line}")
+
+[<Theory>]
+[<InlineData(2)>] // Owned
+[<InlineData(3)>] // Internal
+[<InlineData(4)>] // External
+let ``The system context draws every system that a relationship names, whatever its relationship`` (relationship: int) =
+    let other = { collaborator "Vanessa" "Erp" Direction.Upstream with Relationship = enum<Relationship> relationship }
+    let app = { apps.Head with Collaborators = [ other ] }
+    let diagram = Diagram.sprintMermaidC4L1 [ app ]
+    let declared = Regex.Matches(diagram, @"^\s*System(_Ext)?\((\w+),", RegexOptions.Multiline) |> Seq.map (fun m -> m.Groups[2].Value) |> Seq.toList
+    let related = Regex.Matches(diagram, @"^Rel\((\w+), (\w+),", RegexOptions.Multiline) |> Seq.collect (fun m -> [ m.Groups[1].Value; m.Groups[2].Value ]) |> Seq.distinct |> Seq.toList
+    Assert.NotEmpty related
+    for id in related do Assert.True(List.contains id declared, $"{id} is related but not declared:\n{diagram}")
+    Assert.Equal<string list>(declared |> List.distinct, declared)

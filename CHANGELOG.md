@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `--depth` (CLI) and `depth` (MCP `relations`) take any whole number of 1 or more, or `all` to follow `uses`/`used-by` to the end of the chain (each entity once).
+- The system context diagram (`diagram`, `crc --c4`) declares a system that a collaborator with relationship `Owned` or `Shared` names; it was related to but never declared, so Mermaid failed to render the diagram.
   The JSON `depth` is the string `"all"` then. Apps and types only; systems and owners stay one level.
 - `find` (CLI, C# and TypeScript): terms are optional when a filter is given, as the MCP `find` already allowed. `haya find --kind database` lists the matching
   apps; with neither terms nor filters it is still an error.

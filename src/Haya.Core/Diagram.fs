@@ -54,8 +54,10 @@ module Diagram =
                               |> List.distinctBy (_.System)
                               |> List.map (fun x -> $"System_Ext({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
         let internalSystems = collaborators
-                              |> List.filter (fun x -> x.Relationship = Relationship.Internal && isOther x)
+                              |> List.filter (fun x -> x.Relationship <> Relationship.External && isOther x)
                               |> List.distinctBy (_.System)
+                              // a system named by an external and a non-external collaborator is drawn once, as external
+                              |> List.filter (fun x -> not (collaborators |> List.exists (fun e -> e.Relationship = Relationship.External && isOther e && e.System = x.System)))
                               |> List.map (fun x -> $"  System({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
         let thisSystems = ownSystems
                           |> List.map (fun system ->
