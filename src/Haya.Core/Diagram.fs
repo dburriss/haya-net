@@ -5,6 +5,10 @@ open Haya.Core.Analysis
 
 module Diagram =
 
+    /// A Mermaid string argument: quoted, with a `"` (which cannot be escaped in Mermaid C4) as its entity and
+    /// line breaks as spaces, so punctuation in a name or description cannot break the diagram.
+    let private q (text: string) = "\"" + Naming.mermaidText text + "\""
+
     /// The Mermaid C4 shape of a user (ADR027). A person is a `Person`; Mermaid C4 has no shape for an AI agent or a mobile
     /// app, so those are a `System` with the kind in the description. `External` users are the `_Ext` shapes.
     let private userShape (kind: AppKind) (relationship: Relationship) =
@@ -40,19 +44,19 @@ module Diagram =
         let users = usersOf collaborators
         let externalPersons = users
                               |> List.filter (fun x -> x.Relationship = Relationship.External)
-                              |> List.map (fun x -> $"{userShape x.Kind x.Relationship}({Naming.userId x.Name}, {x.Name}, \"{userDescription x.Kind x.Description}\")")
+                              |> List.map (fun x -> $"{userShape x.Kind x.Relationship}({Naming.userId x.Name}, {q x.Name}, {q (userDescription x.Kind x.Description)})")
         let internalPersons = users
                               |> List.filter (fun x -> x.Relationship <> Relationship.External)
-                              |> List.map (fun x -> $"  {userShape x.Kind x.Relationship}({Naming.userId x.Name}, {x.Name}, \"{userDescription x.Kind x.Description}\")")
+                              |> List.map (fun x -> $"  {userShape x.Kind x.Relationship}({Naming.userId x.Name}, {q x.Name}, {q (userDescription x.Kind x.Description)})")
 
         let externalSystems = collaborators
                               |> List.filter (fun x -> x.Relationship = Relationship.External && isOther x)
                               |> List.distinctBy (_.System)
-                              |> List.map (fun x -> $"System_Ext({String.toLower x.System}, {x.System}, \"{x.Description}\")")
+                              |> List.map (fun x -> $"System_Ext({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
         let internalSystems = collaborators
                               |> List.filter (fun x -> x.Relationship = Relationship.Internal && isOther x)
                               |> List.distinctBy (_.System)
-                              |> List.map (fun x -> $"  System({String.toLower x.System}, {x.System}, \"{x.Description}\")")
+                              |> List.map (fun x -> $"  System({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
         let thisSystems = ownSystems
                           |> List.map (fun system ->
                               let description =
@@ -61,7 +65,7 @@ module Diagram =
                                   |> List.tryHead
                                   |> Option.map (_.Description)
                                   |> Option.defaultValue ""
-                              $"  System({String.toLower system}, {system}, \"{description}\")")
+                              $"  System({Naming.mermaidId system}, {q system}, {q (description)})")
         let relationships = apps
                             |> List.collect (fun app ->
                                 let meta = App.info app
@@ -70,16 +74,16 @@ module Diagram =
                                     |> List.filter (fun x -> not x.User && x.System <> meta.System && x.System <> "")
                                     |> List.map (fun x ->
                                         if x.Direction = Direction.Upstream then
-                                            $"Rel({String.toLower x.System}, {String.toLower meta.System}, \"{x.DataDescription}\")"
-                                        else $"Rel({String.toLower meta.System}, {String.toLower x.System}, \"{x.DataDescription}\")")
+                                            $"Rel({Naming.mermaidId x.System}, {Naming.mermaidId meta.System}, {q (x.DataDescription)})"
+                                        else $"Rel({Naming.mermaidId meta.System}, {Naming.mermaidId x.System}, {q (x.DataDescription)})")
                                 let toPersons =
                                     app.Collaborators
                                     |> List.filter (fun x -> x.User && x.Name <> "" && meta.System <> "")
                                     |> List.map (fun x ->
                                         let person = Naming.userId x.Name
                                         if x.Direction = Direction.Upstream then
-                                            $"Rel({person}, {String.toLower meta.System}, \"{x.DataDescription}\")"
-                                        else $"Rel({String.toLower meta.System}, {person}, \"{x.DataDescription}\")")
+                                            $"Rel({person}, {Naming.mermaidId meta.System}, {q (x.DataDescription)})"
+                                        else $"Rel({Naming.mermaidId meta.System}, {person}, {q (x.DataDescription)})")
                                 toSystems @ toPersons)
                             |> List.distinct
 
@@ -117,7 +121,7 @@ module Diagram =
         let ownApps = apps |> List.choose (fun a -> a.Info |> Option.filter (fun m -> m.Name <> "") |> Option.map (fun m -> m, a))
         let ownSystems = ownApps |> List.map (fun (m, _) -> m.System) |> List.distinct
         let containerId (system: string) (appName: string) = Naming.mermaidId (Naming.createName system appName)
-        let sameKey (system: string) (appName: string) = String.toLower system + "/" + String.toLower appName
+        let sameKey (system: string) (appName: string) = Naming.mermaidId system + "/" + String.toLower appName
         let ownKeys = ownApps |> List.map (fun (m, _) -> sameKey m.System m.Name)
 
         // collaborators in one of our systems (or without any system) that name an app
@@ -142,7 +146,7 @@ module Diagram =
                 | AppKind.Database -> "ContainerDb"
                 | AppKind.Queue -> "ContainerQueue"
                 | _ -> "Container"
-            $"{shape}({containerId system name}, \"{name}\", \"{tech}\", \"{description}\")"
+            $"{shape}({containerId system name}, {q (name)}, {q (tech)}, {q (description)})"
 
         let containersOf (system: string) =
             let own = ownApps |> List.filter (fun (m, _) -> m.System = system) |> List.map (fun (m, _) -> element m.Kind m.System m.Name m.Tech m.Description)
@@ -155,18 +159,18 @@ module Diagram =
             |> List.collect (fun system ->
                 let inner = containersOf system
                 if system = "" then inner
-                else [ yield $"System_Boundary({Naming.mermaidId system}, \"{system}\") {{"; yield! inner |> List.map (fun x -> "  " + x); yield "}" ])
+                else [ yield $"System_Boundary({Naming.mermaidId system}, {q (system)}) {{"; yield! inner |> List.map (fun x -> "  " + x); yield "}" ])
 
         let otherSystemElements =
             otherSystems
             |> List.map (fun c ->
                 let shape = if c.Relationship = Relationship.External then "System_Ext" else "System"
-                $"{shape}({Naming.mermaidId c.System}, \"{c.System}\", \"{c.Description}\")")
+                $"{shape}({Naming.mermaidId c.System}, {q (c.System)}, {q (c.Description)})")
 
         let personElements =
             users
             |> List.map (fun c ->
-                $"{userShape c.Kind c.Relationship}({Naming.userId c.Name}, \"{c.Name}\", \"{userDescription c.Kind c.Description}\")")
+                $"{userShape c.Kind c.Relationship}({Naming.userId c.Name}, {q (c.Name)}, {q (userDescription c.Kind c.Description)})")
 
         // the id a collaborator is drawn as, if it is drawn at all
         let targetOf (c: CollaboratorDescriptor) =
@@ -184,8 +188,8 @@ module Diagram =
                     |> Option.filter (fun target -> target <> self)
                     |> Option.map (fun target ->
                         let from, to_ = if c.Direction = Direction.Upstream then target, self else self, target
-                        if c.Protocol = "" then $"Rel({from}, {to_}, \"{c.DataDescription}\")"
-                        else $"Rel({from}, {to_}, \"{c.DataDescription}\", \"{c.Protocol}\")")))
+                        if c.Protocol = "" then $"Rel({from}, {to_}, {q (c.DataDescription)})"
+                        else $"Rel({from}, {to_}, {q (c.DataDescription)}, {q (c.Protocol)})")))
             |> List.distinct
 
         let title = String.concat ", " (ownSystems |> List.filter (fun s -> s <> ""))
@@ -243,8 +247,8 @@ module Diagram =
         let relationships =
             ends
             |> List.map (fun (e, from, to_) ->
-                if e.Protocol = "" then $"Rel({from}, {to_}, \"{e.Label}\")"
-                else $"Rel({from}, {to_}, \"{e.Label}\", \"{e.Protocol}\")")
+                if e.Protocol = "" then $"Rel({from}, {to_}, {q (e.Label)})"
+                else $"Rel({from}, {to_}, {q (e.Label)}, {q (e.Protocol)})")
             |> List.distinct
         // only at members: the code dependencies between the classes of one app, in component order
         let dependencies =
@@ -264,15 +268,15 @@ module Diagram =
                 | AppKind.Database -> "ContainerDb"
                 | AppKind.Queue -> "ContainerQueue"
                 | _ -> "Container"
-            $"{shape}({n.Id}, \"{n.Name}\", \"{n.Tech}\", \"{n.Description}\")"
+            $"{shape}({n.Id}, {q (n.Name)}, {q (n.Tech)}, {q (n.Description)})"
         let appElements (n: Graph.Node) =
             if hasClasses n then
-                [ yield $"Container_Boundary({n.Id}, \"{n.Name}\") {{"
+                [ yield $"Container_Boundary({n.Id}, {q (n.Name)}) {{"
                   if List.contains (appContainerId n.Id) appContainers then
-                      yield $"  Container({appContainerId n.Id}, \"{n.Name}\", \"{n.Tech}\", \"{n.Description}\")"
+                      yield $"  Container({appContainerId n.Id}, {q (n.Name)}, {q (n.Tech)}, {q (n.Description)})"
                   for c in n.Components do
                       let responsibilities = String.concat "; " (c.Responsibilities @ c.Important)
-                      yield $"  Component({c.Id}, \"{c.Name}\", \"{componentTech c.Source}\", \"{responsibilities}\")"
+                      yield $"  Component({c.Id}, {q (c.Name)}, {q (componentTech c.Source)}, {q (responsibilities)})"
                   yield "}" ]
             else [ container n ]
         let appsIn (parent: string option) =
@@ -282,7 +286,7 @@ module Diagram =
         let boundaries =
             ownSystems
             |> List.collect (fun s ->
-                [ yield $"System_Boundary({s.Id}, \"{s.Name}\") {{"
+                [ yield $"System_Boundary({s.Id}, {q (s.Name)}) {{"
                   yield! appsIn (Some s.Id) |> List.map (fun x -> "  " + x)
                   yield "}" ])
         let otherSystems =
@@ -290,12 +294,12 @@ module Diagram =
             |> List.filter (fun n -> n.Kind = Graph.NodeKind.System && not n.OwnSystem)
             |> List.map (fun n ->
                 let shape = if n.Relationship = Relationship.External then "System_Ext" else "System"
-                $"{shape}({n.Id}, \"{n.Name}\", \"{n.Description}\")")
+                $"{shape}({n.Id}, {q (n.Name)}, {q (n.Description)})")
         let persons =
             g.Nodes
             |> List.filter (fun n -> n.Kind = Graph.NodeKind.User)
             |> List.map (fun n ->
-                $"{userShape n.AppKind n.Relationship}({n.Id}, \"{n.Name}\", \"{userDescription n.AppKind n.Description}\")")
+                $"{userShape n.AppKind n.Relationship}({n.Id}, {q (n.Name)}, {q (userDescription n.AppKind n.Description)})")
 
         // one app: its name; several: their systems, as in the container diagram
         let title =

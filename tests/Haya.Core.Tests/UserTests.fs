@@ -133,9 +133,9 @@ let ``C4 draws a person as a person and an agent or a mobile app as a system wit
 [<Fact>]
 let ``The context diagram draws the kinds inside or outside the enterprise boundary by relationship`` () =
     let text = Diagram.sprintMermaidC4L1 mixed
-    Assert.Contains("  System(user_support_agent, Support Agent, \"[AI agent] LLM agent\")", text) // internal: indented, in the boundary
-    Assert.Contains("System_Ext(user_shopper_app, Shopper App, \"[Mobile app] iOS and Android\")", text)
-    Assert.Contains("Person_Ext(user_customer, Customer, \"Pays for the cart\")", text)
+    Assert.Contains("  System(user_support_agent, \"Support Agent\", \"[AI agent] LLM agent\")", text) // internal: indented, in the boundary
+    Assert.Contains("System_Ext(user_shopper_app, \"Shopper App\", \"[Mobile app] iOS and Android\")", text)
+    Assert.Contains("Person_Ext(user_customer, \"Customer\", \"Pays for the cart\")", text)
 
 [<Fact>]
 let ``The component diagram draws the arrow from the class the user is on`` () =

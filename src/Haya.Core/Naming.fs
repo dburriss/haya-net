@@ -19,5 +19,9 @@ module Naming =
     let mermaidId (name: string) =
         Regex.Replace(toKebabCase name, "[^a-z0-9]+", "_")
 
+    /// Text that is safe inside a quoted Mermaid string: a double quote becomes its entity, line breaks become spaces.
+    let mermaidText (text: string) =
+        text.Replace("\"", "#quot;").Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ")
+
     /// The identifier of a user: just its name, as a Mermaid alias, prefixed so it cannot clash with a system or app.
     let userId (name: string) = mermaidId ("user " + name)

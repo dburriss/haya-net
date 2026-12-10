@@ -199,8 +199,8 @@ let ``Diagram declares each system once and relates them`` () =
     let web = app "Web" "Ordering" []
     let text =
         Haya.Core.Diagram.sprintMermaidC4L1 [ api; payments; web ]
-    Assert.Contains("System(ordering, Ordering,", text)
-    Assert.Contains("System(billing, Billing,", text)
+    Assert.Contains("System(ordering, \"Ordering\",", text)
+    Assert.Contains("System(billing, \"Billing\",", text)
     Assert.Contains("Rel(ordering, billing, \"uses\")", text)
     Assert.Equal(1, text.Split("System(ordering,").Length - 1)
 
@@ -257,7 +257,7 @@ let ``Backstage links an app to an in-catalog app that lists it as upstream`` ()
 let ``Diagram places a collaborator without a system in the owner system or External`` () =
     let api = app "Api" "Ordering" [ "Local", "", Relationship.Internal; "Stripe", "", Relationship.External ]
     let text = Haya.Core.Diagram.sprintMermaidC4L1 [ api ]
-    Assert.Contains("System_Ext(external, External,", text)
+    Assert.Contains("System_Ext(external, \"External\",", text)
     Assert.Contains("Rel(ordering, external,", text)
     Assert.DoesNotContain("Rel(ordering, ,", text)
     Assert.Equal(1, text.Split("Rel(").Length - 1) // Local is in Ordering: no relationship to itself
@@ -842,8 +842,8 @@ let ``Graph json marks a person with the person kind and no hasMeta`` () =
 let ``System diagram draws people inside or outside the enterprise and relates them to the system`` () =
     let web = appWithPeople "Web" "Shop" [ "Customer", Relationship.External, Direction.Upstream; "Support", Relationship.Internal, Direction.Upstream; "Pager", Relationship.Internal, Direction.Downstream ]
     let text = Haya.Core.Diagram.sprintMermaidC4L1 [ web ]
-    Assert.Contains("Person_Ext(user_customer, Customer, \"Customer description\")", text)
-    Assert.Contains("  Person(user_support, Support, \"Support description\")", text) // indented: inside the boundary
+    Assert.Contains("Person_Ext(user_customer, \"Customer\", \"Customer description\")", text)
+    Assert.Contains("  Person(user_support, \"Support\", \"Support description\")", text) // indented: inside the boundary
     Assert.Contains("Rel(user_customer, shop, \"uses\")", text)
     Assert.Contains("Rel(shop, user_pager, \"uses\")", text)
     Assert.DoesNotContain("System_Ext", text) // a person is not an external system

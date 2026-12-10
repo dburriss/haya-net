@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   apps; with neither terms nor filters it is still an error.
 
 ### Fixed
+- Mermaid diagrams (`diagram`, `crc --c4`) no longer break when a name, description, technology or protocol has punctuation: every text is a quoted string (the system and user names in the system context diagram were not), a `"` inside one is written as `#quot;`, line breaks become spaces, and system ids are plain `a-z0-9_`.
 - An invalid `--depth` now says what is valid and points to `impact` for the apps and teams a failure reaches.
 - MCP `find`: `app` combined with `appKind`, or `entity=app` with `app`, now explain that `app` filters types by their app (not an app name), and
   point to `system` and to the name as a term.
