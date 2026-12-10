@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 - The generated site offers the Backstage and Datadog catalogs for download: `catalog/backstage.yaml` and `catalog/datadog.yaml` (the same YAML as `haya backstage` and `haya datadog`), linked from the Overview page. `site serve` serves them too.
 - The generated site links each component to its source file on GitHub (`<repository>/blob/HEAD/<source>#L<line>`), as the CRC does. The repository is the app's `Repository`: a URL, or an `owner/name` slug (taken to be on github.com). The source is relative to the analysed root, so links are right when that is the repository root. Also `url` on components in the JSON.
