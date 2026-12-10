@@ -384,7 +384,7 @@ let ``an unknown or missing shell is a usage error`` () =
 [<Fact>]
 let ``each shell yields a script that calls back into haya for names`` () =
     for shell, parsedShell in Parse.shells do
-        let script = Completions.generate parsedShell (Commands.rootWith (fun _ _ -> []))
+        let script = Completions.generate parsedShell (App.ofCommand (Commands.rootWith (fun _ _ -> [])))
         Assert.False(System.String.IsNullOrWhiteSpace script, shell)
         Assert.Contains("HAYA_COMPLETE", script)
 

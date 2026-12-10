@@ -17,7 +17,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Flap" Version="0.0.2" />
+        <PackageReference Include="Flap" Version="0.1.0" />
     </ItemGroup>
 
 </Project>

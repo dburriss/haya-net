@@ -71,7 +71,7 @@ module Program =
             | _ -> UsageError(Commands.cache, "cache needs build or clear")
         | Some("completions", sub) ->
             match Matches.getWith Parse.shell Ids.Shell sub with
-            | Ok shell -> Answer(Ok(0, (Completions.generate shell root).TrimEnd('\n')))
+            | Ok shell -> Answer(Ok(0, (Completions.generate shell (App.ofCommand root)).TrimEnd('\n')))
             | Error msg -> UsageError(Commands.completions, msg)
         | Some("config", sub) ->
             match runConfig sub with
@@ -85,22 +85,23 @@ module Program =
         // help and errors are coloured by Flap on a terminal; --no-color is read up front because help is rendered
         // before any matches exist (NO_COLOR, TERM=dumb and pipes are handled by Flap)
         let noColour = args |> List.takeWhile (fun a -> a <> "--") |> List.contains "--no-color"
-        let root =
-            Commands.rootWith Completions.names
-            |> if noColour then Command.colour ColourChoice.Never else id
+        let root = Commands.rootWith Completions.names
+        let app = App.ofCommand root |> if noColour then App.colour ColourChoice.Never else id
         let env (name: string) = Option.ofObj (Environment.GetEnvironmentVariable name)
-        match Complete.respond env args root with
+        match Complete.respond env args app with
         | Some completions ->
             Console.Write completions
             0
         | None ->
-            match Command.tryParseWithTty (not Console.IsOutputRedirected) (not Console.IsErrorRedirected) env args root with
+            let outTty, errTty = not Console.IsOutputRedirected, not Console.IsErrorRedirected
+            let render = App.renderErrorWith env outTty errTty app
+            match App.tryParseWith env args app with
             | Error(DisplayHelp _ | DisplayVersion _ as e) ->
-                printfn "%s" (ParseError.render e)
+                printfn "%s" (render e)
                 0
             | Error e ->
                 // every usage mistake exits 1 (Flap's own code is clap's 2)
-                eprintfn "%s" (ParseError.render e)
+                eprintfn "%s" (render e)
                 1
             | Ok m ->
                 match dispatch root m with

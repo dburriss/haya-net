@@ -494,7 +494,7 @@ let ``a completion request is answered per noun from names.txt`` () =
         File.WriteAllText(IndexStore.namesFile dir, "app\tPaymentsApi\napp\tPayroll\nsystem\tPayments\nowner\tPay team\n")
         let root = Commands.rootWith (fun noun typed -> Completions.namesIn dir 0 noun typed)
         let env (name: string) = if name = "HAYA_COMPLETE" then Some "bash" else None
-        let ask (args: string list) = Complete.respond env args root |> Option.defaultWith (fun () -> failwith "expected a completion answer")
+        let ask (args: string list) = Complete.respond env args (App.ofCommand root) |> Option.defaultWith (fun () -> failwith "expected a completion answer")
         let apps = ask [ "app"; "show"; "Pay" ]
         Assert.Contains("PaymentsApi", apps)
         Assert.Contains("Payroll", apps)
