@@ -53,6 +53,13 @@ module SiteHtml =
                 "<li>" + linkOrText path c.Path c.Name + system + " <span class=\"muted\">" + esc c.Kind + "</span>" + note + "</li>"
             "<ul class=\"plain\">" + (cs |> List.map item |> String.concat "") + "</ul>"
 
+    /// A repository as a link when it is an http(s) address, otherwise as plain text.
+    let private repoLink (repository: string) =
+        let r = repository.Trim()
+        if RepositorySettings.isUrl r && not (r |> Seq.exists System.Char.IsWhiteSpace) then
+            "<a href=\"" + esc r + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc r + "</a>"
+        else esc repository
+
     let private appsTable (path: string) (apps: AppInfo list) =
         if apps.IsEmpty then ""
         else
@@ -65,7 +72,7 @@ module SiteHtml =
                       esc a.Kind
                       esc a.Tier
                       esc a.Lifecycle
-                      esc a.Repository ] ]
+                      repoLink a.Repository ] ]
 
     // ------------------------------------------------------------------------------------------ pages
 
@@ -150,7 +157,7 @@ module SiteHtml =
               "Kind", esc app.Kind
               "Tier", esc app.Tier
               "Lifecycle", esc app.Lifecycle
-              "Repository", esc app.Repository
+              "Repository", repoLink app.Repository
               "Tags", tags app.Tags
               "Explorer", link path a.ExplorerLink "Open in the explorer" ]
         + crc path a

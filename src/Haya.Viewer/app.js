@@ -660,6 +660,14 @@ const appMark = (id) => {
     : [n.appKind || "Unspecified", kindColor(n.appKind), (n.appKind || "App") + ":", n.appKind || "App"];
   return h("span", { class: "mark", title: tip }, h("span", { "aria-hidden": "true" }, glyphImg(glyph, color, 14)), h("span", { class: "sr-only" }, word));
 };
+/** The value as a link when it is a valid http(s) URL, otherwise as plain text. */
+const linkOrText = (v) => {
+  try {
+    const u = new URL(v);
+    if (u.protocol === "http:" || u.protocol === "https:") return h("a", { href: u.href, target: "_blank", rel: "noopener noreferrer" }, v);
+  } catch {}
+  return v;
+};
 const field = (term, value) => (value ? [h("dt", {}, term), h("dd", {}, value)] : []);
 const note = (e) => [e.label || "(no description)", e.protocol && ` [${e.protocol}]`].filter(Boolean).join("");
 /** A relationship seen from `id`: who is at the other end, then what it carries. */
@@ -694,7 +702,7 @@ function nodePanel(n) {
     if (!n.hasMeta) kids.push(h("p", { class: "note" }, "Known only from a collaborator declaration. The app has no [App] of its own, so these details come from the app that uses it."));
     if (n.description) kids.push(h("p", {}, n.description));
     kids.push(tagChips(n));
-    kids.push(h("dl", {}, field("System", n.parent && name(n.parent)), field("Tech", n.tech), field("Owner", n.owner), field("Repository", n.repository), field("Tier", n.tier), field("Lifecycle", n.lifecycle)));
+    kids.push(h("dl", {}, field("System", n.parent && name(n.parent)), field("Tech", n.tech), field("Owner", n.owner), field("Repository", n.repository && linkOrText(n.repository)), field("Tier", n.tier), field("Lifecycle", n.lifecycle)));
     const hidden = neighboursOf(n.id).length;
     const classes = (classesOf.get(n.id) || []).length;
     kids.push(h("div", { class: "actions" },
