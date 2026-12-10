@@ -20,6 +20,8 @@ Defaults for most flags can be set in [configuration](configuration.md) (`haya c
 
 Exit code is `0` on success and `1` on error. Warnings go to stderr.
 
+**Progress.** Commands that analyse code (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the first-load or `--refresh` build of the explore verbs, `site generate`, and the initial build of `site serve`) show a spinner with a short phase label (`Opening X`, `Analysing X`) on **stderr**, replaced by a `✔` or `✘` line when done. It appears only when stderr is a terminal; stdout is unchanged. Off a terminal (a pipe, a redirect, `TERM=dumb`) nothing animates, no control sequences are written, and the output is exactly as before: the two lines `Building cache for X ...` and `Cached N entities in S s` where they were already printed, and nothing extra for the render commands and `cache build`. `NO_COLOR` removes the colour only; the spinner still animates. The `--no-color` flag colours help and errors only and is not applied to the spinner on either CLI. Ctrl-C restores the cursor. No spinner for answers from an existing cache, `config`, help, completions, the `mcp` server, or the `site serve` rebuild-on-request. See [ADR035](../adr/ADR035-spinner-on-stderr.md).
+
 `haya completions <shell>` (`Haya.Tool` only) prints a shell completion script; see [Enable shell completion](../how-to/enable-shell-completion.md).
 
 ## Referenced assemblies (`Haya.Tool` only)

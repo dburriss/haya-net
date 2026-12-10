@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A spinner with a phase label (`Opening X`, `Analysing X`, then a `✔`/`✘` line) on stderr while `crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the explore verbs' cache build,
+  `site generate` and the initial build of `site serve` run (C# and TypeScript). Only on a terminal that is not `TERM=dumb`; stdout and the output off a terminal are unchanged. `NO_COLOR` removes the colour only.
+  The TypeScript analyser now runs in a Worker so the spinner can animate. See ADR035 and ADR036.
 - `haya site serve` (C# and TypeScript) serves the site over http from memory: html for browsers and json for tools from the same url, chosen by the `Accept` header, a `.json` suffix or `?format=json`
   (406 when neither is acceptable; `GET` and `HEAD` only). Flags: `--port` (default 8080), `--host` (default 127.0.0.1), `--cache`, `--input`, `--refresh`, and `--cors`, which is off by default and adds
   `Access-Control-Allow-Origin: *` and answers preflight requests. The site rebuilds itself on the next request after the sources change. See ADR034 and the site reference.
