@@ -34,8 +34,9 @@ module SiteModel =
           Count: int
           Path: string }
 
-    /// An annotated component (class) of an app, with the file it is in ("" when unknown).
-    type ComponentRef = { Name: string; Source: string }
+    /// An annotated component (class) of an app, with the file it is in ("" when unknown) and a link to that file in the app's
+    /// repository ("" when the repository or the file is unknown, or the type is from a compiled reference).
+    type ComponentRef = { Name: string; Source: string; Url: string }
 
     /// A responsibility of an app (a row of its CRC) and the components that carry it.
     type ResponsibilityRow = { Description: string; Components: ComponentRef list }
@@ -240,7 +241,20 @@ module SiteModel =
         |> List.filter (fun t -> t.Kind = Index.Type && t.Annotated && t.App = app.Name && t.System = app.System)
         |> List.sortBy (fun t -> t.Name, t.Id)
 
-    let private componentRef (t: Index.Entity) : ComponentRef = { Name = t.Name; Source = t.Source }
+    /// A link to a source file on GitHub (or any host with the same `blob/HEAD/path#Lnn` scheme). The repository is a url, or an
+    /// `owner/name` slug, which is taken to be on github.com. The source is relative to the analysed root, so the link is right
+    /// when that root is the repository root.
+    let internal sourceUrl (repository: string) (source: string) (line: int) : string =
+        let repo = repository.Trim().TrimEnd('/')
+        let repo = if repo.EndsWith ".git" then repo.Substring(0, repo.Length - 4) else repo
+        let isUrl = repo.StartsWith "https://" || repo.StartsWith "http://"
+        let isSlug = not isUrl && repo.Split('/').Length = 2 && not (repo.Contains " ") && not (repo.Contains ":") && not (repo.StartsWith "/") && not (repo.EndsWith "/")
+        if repo = "" || source = "" || source.Contains "::" || not (isUrl || isSlug) then ""
+        else
+            let root = if isSlug then "https://github.com/" + repo else repo
+            root + "/blob/HEAD/" + source.Replace('\\', '/').TrimStart('/') + (if line > 0 then "#L" + string line else "")
+
+    let private componentRef (t: Index.Entity) : ComponentRef = { Name = t.Name; Source = t.Source; Url = sourceUrl t.Repository t.Source t.Line }
 
     /// The responsibilities of an app in the order of its CRC (the app's own list), one row per description, with the components
     /// that carry it.

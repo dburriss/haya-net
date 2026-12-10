@@ -112,7 +112,9 @@ module SiteHtml =
 
     let private componentCells (cs: ComponentRef list) =
         cs
-        |> List.map (fun c -> esc c.Name + (if c.Source = "" then "" else " <span class=\"muted\">" + esc c.Source + "</span>"))
+        |> List.map (fun c ->
+            let name = if c.Url = "" then esc c.Name else "<a href=\"" + esc c.Url + "\">" + esc c.Name + "</a>"
+            name + (if c.Source = "" then "" else " <span class=\"muted\">" + esc c.Source + "</span>"))
         |> String.concat "<br>"
 
     let private crc (path: string) (a: AppDetail) =

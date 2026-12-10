@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The generated site links each component to its source file on GitHub (`<repository>/blob/HEAD/<source>#L<line>`), as the CRC does. The repository is the app's `Repository`: a URL, or an `owner/name` slug (taken to be on github.com). The source is relative to the analysed root, so links are right when that is the repository root. Also `url` on components in the JSON.
 - A spinner with a phase label (`Opening X`, `Analysing X`, then a `✔`/`✘` line) on stderr while `crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the explore verbs' cache build,
   `site generate` and the initial build of `site serve` run (C# and TypeScript). Only on a terminal that is not `TERM=dumb`; stdout and the output off a terminal are unchanged. `NO_COLOR` removes the colour only.
   The TypeScript analyser now runs in a Worker so the spinner can animate. See ADR035 and ADR036.

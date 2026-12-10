@@ -48,7 +48,7 @@ module SiteJson =
               if c.Count > 0 then yield "count", int c.Count
               yield! opt "url" c.Path ]
 
-    let private componentJson (c: ComponentRef) = record [ yield "name", str c.Name; yield! opt "source" c.Source ]
+    let private componentJson (c: ComponentRef) = record [ yield "name", str c.Name; yield! opt "source" c.Source; yield! opt "url" c.Url ]
 
     let private responsibilityJson (r: ResponsibilityRow) =
         record [ yield "description", str r.Description; yield "components", array componentJson r.Components ]
