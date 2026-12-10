@@ -80,6 +80,16 @@ module SiteHtml =
         + card CapabilitiesPath c.Capabilities (plural c.Capabilities "capability" "capabilities")
         + card ExplorerPath c.Types "components in the explorer"
         + "</div>"
+        + (if c.Apps = 0 then ""
+           else
+               let download (target: string) (label: string) =
+                   "<li><a href=\"" + esc (prefixOf path + target) + "\" download>" + esc label + "</a></li>"
+               section
+                   "Catalogs"
+                   ("<ul>"
+                    + download BackstageCatalogPath "Backstage catalog (backstage.yaml)"
+                    + download DatadogCatalogPath "Datadog catalog (datadog.yaml)"
+                    + "</ul>"))
 
     let private ownerList (path: string) (rows: OwnerRow list) =
         h1 "Owners"

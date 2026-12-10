@@ -35,13 +35,17 @@ module Serve =
     /// A snapshot of a persisted index, built like `Site.filesOfPersisted` (same explorer, same files).
     let prepare (viewer: ViewerSettings) (persisted: Index.Persisted) (index: Index.Index) : Result<Snapshot, string> =
         Index.apps persisted
-        |> Result.map (fun apps -> ofIndex (Explore.sprintHtml viewer Detail.Components apps) index)
+        |> Result.map (fun apps ->
+            let snapshot = ofIndex (Explore.sprintHtml viewer Detail.Components apps) index
+            { snapshot with Assets = Site.catalogFiles apps |> List.fold (fun m (p, c) -> Map.add p c m) snapshot.Assets })
 
     let private assetTypes =
         [ "assets/style.css", "text/css; charset=utf-8"
           "assets/app.js", "text/javascript; charset=utf-8"
           "assets/search.json", "application/json; charset=utf-8"
-          "assets/search.js", "text/javascript; charset=utf-8" ]
+          "assets/search.js", "text/javascript; charset=utf-8"
+          BackstageCatalogPath, "application/yaml; charset=utf-8"
+          DatadogCatalogPath, "application/yaml; charset=utf-8" ]
 
     let private cors (options: Options) (headers: (string * string) list) =
         if options.Cors then headers @ [ "Access-Control-Allow-Origin", "*" ] else headers
@@ -58,7 +62,7 @@ module Serve =
 
     let private get (options: Options) (snapshot: Snapshot) (path: string) (accept: string) : Response =
         let asset = assetPath path
-        if asset.StartsWith "assets/" then
+        if asset.StartsWith "assets/" || asset.StartsWith "catalog/" then
             match Map.tryFind asset snapshot.Assets, List.tryFind (fun (p, _) -> p = asset) assetTypes with
             | Some body, Some (_, contentType) -> { Status = 200; Headers = cors options [ "Content-Type", contentType ]; Body = body }
             | _ -> text options 404 [] "Not found\n"

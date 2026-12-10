@@ -410,3 +410,17 @@ let ``Capability rows in the page match the ids of the search urls`` () =
 let ``The css highlights the targeted row and the script reveals it`` () =
     Assert.Contains("tr:target", SiteTheme.css)
     Assert.Contains("hashchange", SiteTheme.js)
+
+[<Fact>]
+let ``The overview links the catalogs when there are apps, and the catalog files are the backstage and datadog output`` () =
+    let apps = [ appOf "Orders" "Shop" "Team" "" ]
+    let overviewHtml (rs: Route list) = html rs "index.html"
+    Assert.Contains("href=\"catalog/backstage.yaml\" download", overviewHtml (Site.routes (indexOf apps)))
+    Assert.Contains("href=\"catalog/datadog.yaml\" download", overviewHtml (Site.routes (indexOf apps)))
+    Assert.DoesNotContain("catalog/", overviewHtml (Site.routes (indexOf [])))
+    let bcmd: BackstageCommand = { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" }
+    let dcmd: DatadogCommand = { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" }
+    let files = Site.catalogFiles apps |> Map.ofList
+    Assert.Equal(Backstage.generateCatalog bcmd apps, files["catalog/backstage.yaml"])
+    Assert.Equal(Datadog.generateCatalog dcmd apps, files["catalog/datadog.yaml"])
+    Assert.Empty(Site.catalogFiles [])

@@ -13,6 +13,7 @@ apps/<system>/<app>/index.html
 capabilities/index.html
 explorer/index.html
 assets/style.css  assets/app.js  assets/search.json  assets/search.js
+catalog/backstage.yaml  catalog/datadog.yaml
 ```
 
 Every page except the explorer has an `index.json` beside its `index.html`. Links are relative, so the site works from `file://`
@@ -63,6 +64,7 @@ allows neither format is not acceptable (406).
 - **Methods.** `GET`, and `HEAD` (the `GET` status and headers with no body). Any other method is 405 with `Allow: GET, HEAD`. With `--cors`, `OPTIONS` is a preflight (below) and `Allow` is `GET, HEAD, OPTIONS`.
 - **Status codes.** 200 for a known page or asset; 404 for an unknown path; 406 when `Accept` allows neither html nor json; 405 as above. 404 and 406 have a short `text/plain; charset=utf-8` body.
 - **Page headers.** `Content-Type` is `text/html; charset=utf-8` or `application/json; charset=utf-8`, and `Vary: Accept`. The 404 and 406 of a page path also carry `Vary: Accept`.
+- **Catalogs.** `catalog/backstage.yaml` and `catalog/datadog.yaml` are the output of `haya backstage` and `haya datadog` (YAML) for the same apps, linked from the Overview page (shown when there is at least one app) and served as `application/yaml; charset=utf-8`.
 - **Assets.** `assets/style.css` is `text/css`, `assets/app.js` and `assets/search.js` are `text/javascript`, `assets/search.json` is `application/json`, all `; charset=utf-8`. Assets ignore `Accept` and send no `Vary`.
 - **Only known routes.** Pages and the four assets are served from memory, nothing is read from disk by path, so there is no path traversal.
 - **CORS (`--cors`).** Every response carries `Access-Control-Allow-Origin: *`. `OPTIONS` answers 204 with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, HEAD, OPTIONS`, `Access-Control-Allow-Headers: Accept` and `Access-Control-Max-Age: 600`. Without the flag there are no `Access-Control-*` headers.

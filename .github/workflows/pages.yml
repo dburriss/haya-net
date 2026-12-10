@@ -48,7 +48,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          for p in index.html owners/index.html systems/index.html capabilities/index.html explorer/index.html assets/search.json; do
+          for p in index.html owners/index.html systems/index.html capabilities/index.html explorer/index.html assets/search.json catalog/backstage.yaml catalog/datadog.yaml; do
             test -f "_site/$p" || { echo "_site/$p is missing"; exit 1; }
           done
           size=$(wc -c < _site/explorer/index.html)

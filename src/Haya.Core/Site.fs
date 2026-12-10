@@ -45,12 +45,22 @@ module Site =
           yield "assets/search.json", searchJson
           yield "assets/search.js", searchScript ]
 
+    /// The Backstage and Datadog catalogs of the apps (as `haya backstage` and `haya datadog` write them, yaml), which the
+    /// overview links for download. Empty when there are no apps.
+    let catalogFiles (apps: Analysis.App list) : (string * string) list =
+        if apps.IsEmpty then []
+        else
+            [ BackstageCatalogPath,
+              Backstage.generateCatalog { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" } apps
+              DatadogCatalogPath,
+              Datadog.generateCatalog { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" } apps ]
+
     /// Every file of the site of a persisted index: the explorer (at components detail, as `diagram -f html -d components`
     /// draws it) is built from the index's apps and the viewer settings, then `files`. Both CLIs call this so their output
     /// is the same.
     let filesOfPersisted (viewer: ViewerSettings) (persisted: Index.Persisted) (index: Index.Index) : Result<(string * string) list, string> =
         Index.apps persisted
-        |> Result.map (fun apps -> files (Explore.sprintHtml viewer Detail.Components apps) index)
+        |> Result.map (fun apps -> files (Explore.sprintHtml viewer Detail.Components apps) index @ catalogFiles apps)
 
     // ------------------------------------------------------------------------------------------ negotiation
 
