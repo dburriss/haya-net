@@ -47,9 +47,14 @@ module Busy =
               Succeed = fun _ plain -> plain |> Option.iter (fun line -> term.Write(line + newline))
               Fail = ignore }
 
+    /// Set from `--no-color` at startup (Program.main): the spinner then draws without colour. `NO_COLOR` is handled by Flap.
+    let mutable noColour = false
+
     /// The real one: stderr (so stdout stays data), 80 ms frames, cursor restored on Ctrl-C and exit.
     let stderr (plainStart: string option) (label: string) : Sink =
-        create (Terminal.stderr ()) (Driver.every 80) Driver.interruptGuard (Option.ofObj (Environment.GetEnvironmentVariable "TERM")) plainStart label
+        let term = Terminal.stderr ()
+        let term = if noColour then { term with SupportsColour = false; ColourLevel = ColourLevel.NoColour } else term
+        create term (Driver.every 80) Driver.interruptGuard (Option.ofObj (Environment.GetEnvironmentVariable "TERM")) plainStart label
 
     /// The cache build as the explore verbs and `site` show it: on a terminal a spinner labelled "Building cache for X ...",
     /// otherwise the two plain lines (`Building cache for X ...`, `Cached N entities in S s`) on stderr.

@@ -20,7 +20,7 @@ blocks the event loop, so a timer on the main thread cannot tick.
 - Slow commands (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the first-load or `--refresh` build of the explore verbs, `site generate`, the initial
   build of `site serve`) show a spinner and a phase label on **stderr**, ending in a `✔` or `✘` line. Only when stderr is a terminal and `TERM` is not `dumb`. Off a terminal:
   no animation, no control sequences, and exactly the lines printed before (`Building cache for X ...`, `Cached N entities in S s`; nothing extra for the render commands and `cache build`).
-- `NO_COLOR` removes colour only; the spinner still animates. `--no-color` colours help and errors and is not wired to the spinner on either CLI.
+- `NO_COLOR` removes colour only; the spinner still animates. `--no-color` (a .NET CLI flag; the Bun CLI has none) also removes the spinner colour.
 - Bun: the analyser runs in a Worker (`analyser/worker.ts`, wrapped by `analyseAllAsync`), one `Analysing <input>` phase per input. The main thread animates and handles Ctrl-C.
   The compiled binary embeds the worker as a second `bun build --compile` entry (`haya.ts analyser/worker.ts`) and resolves `/$bunfs/root/analyser/worker.ts`.
 - Not shown for answers from an existing cache, config, help, completions, the MCP server, or the `site serve` rebuild-on-request.

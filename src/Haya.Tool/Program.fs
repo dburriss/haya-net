@@ -85,6 +85,7 @@ module Program =
         // help and errors are coloured by Flap on a terminal; --no-color is read up front because help is rendered
         // before any matches exist (NO_COLOR, TERM=dumb and pipes are handled by Flap)
         let noColour = args |> List.takeWhile (fun a -> a <> "--") |> List.contains "--no-color"
+        Busy.noColour <- noColour
         let root = Commands.rootWith Completions.names
         let app = App.ofCommand root |> if noColour then App.colour ColourChoice.Never else id
         let env (name: string) = Option.ofObj (Environment.GetEnvironmentVariable name)
