@@ -43,6 +43,14 @@ module Cli =
             Ok cfg
         | Error m -> Error m
 
+    /// `loadApps` with the spinner on stderr (see `Busy`): a phase label while solutions open and projects are analysed, warnings
+    /// printed above it. Off a terminal it prints nothing extra, as before.
+    let private loadWithStatus (options: AnalysisOptions) (currentDirectory: string) (paths: string list) : Task<Result<Loaded, string>> =
+        let names = paths |> List.map IO.Path.GetFileName |> String.concat ", "
+        let sink = Busy.stderr None (Status.analysingLabel names)
+        let options = { options with Phase = sink.Phase; Warn = sink.Warn }
+        Busy.track sink (fun _ -> "Analysed " + names, None) ("Analysing " + names + " failed") (fun () -> loadApps options currentDirectory paths)
+
     /// Maps the `describe` matches (and the configuration) to the command; a bad value or configuration is a usage error.
     let mapDescribe (m: Matches) : Result<DescribeCommand * AnalysisOptions, string> =
         let currentDir = Environment.CurrentDirectory
@@ -74,7 +82,7 @@ module Cli =
            
     let execDescribeAsync (cmd: DescribeCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
-        match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok loaded ->
             let apps = loaded.Apps
@@ -106,7 +114,7 @@ module Cli =
 
     let execCrcAsync (cmd: CrcCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
-        match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok loaded ->
             let apps = loaded.Apps
@@ -140,7 +148,7 @@ module Cli =
         
     let execBackstageAsync (cmd: BackstageCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
-        match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok loaded ->
             let apps = loaded.Apps
@@ -175,7 +183,7 @@ module Cli =
 
     let execDatadogAsync (cmd: DatadogCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
-        match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok loaded ->
             let apps = loaded.Apps
@@ -217,7 +225,7 @@ module Cli =
         
     let execDiagramAsync (cmd: DiagramCommand, options: AnalysisOptions) = task {
         let pathToSln = String.concat ", " cmd.InputPaths
-        match! loadApps options cmd.CurrentDirectory cmd.InputPaths with
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
         | Error e -> return Error(1, e)
         | Ok loaded ->
             let apps = loaded.Apps
@@ -260,7 +268,13 @@ module Cli =
 
     let execCacheBuildAsync (cmd: CacheBuildCommand, options: AnalysisOptions) = task {
         let watch = Diagnostics.Stopwatch.StartNew()
-        match! IndexStore.build cmd.Dir options cmd.Search cmd.CurrentDirectory cmd.InputPaths with
+        let labels = cmd.InputPaths |> List.map IO.Path.GetFileName
+        // on a terminal the spinner; off one `cache build` prints nothing on stderr, as before
+        let sink = Busy.stderr None (Status.buildingLine labels)
+        let finish (store: IndexStore.Store, _: int) =
+            Status.cachedLine store.Index.Entities.Length (Status.seconds watch.Elapsed.TotalMilliseconds), None
+        let options = { options with Phase = sink.Phase; Warn = sink.Warn }
+        match! Busy.track sink finish "Building the cache failed" (fun () -> IndexStore.build cmd.Dir options cmd.Search cmd.CurrentDirectory cmd.InputPaths) with
         | Error e -> return Error(1, e)
         | Ok (store, docs) ->
             return Ok(0, $"Cached {store.Index.Entities.Length} entities, {store.Index.Links.Length} links, {docs} docs ({cmd.Search} search) in {watch.ElapsedMilliseconds} ms -> {cmd.Dir}")

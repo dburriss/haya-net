@@ -28,6 +28,10 @@ module Roslyn =
     let csharpProjects (solution: Solution) =
         solution.Projects |> Seq.filter (fun p -> p.SupportsCompilation && p.Language = LanguageNames.CSharp)
 
+    /// Like `csharpProjects`, and calls `report` with each project's name as the walk reaches it (the sequence is lazy).
+    let csharpProjectsReporting (report: string -> unit) (solution: Solution) =
+        csharpProjects solution |> Seq.map (fun p -> report p.Name; p)
+
     let rec ancestors (s:ISymbol) = 
         seq {   
                 yield s
@@ -109,10 +113,11 @@ module Roslyn =
             |> Seq.collect (fun a -> a.NamedArguments |> Seq.map (fun kv -> kv.Key, kv.Value))
             |> Seq.toList)
 
-    let findClassesWithAttribute (attributeFullName: string) (solution: Solution) =
+    /// `findClassesWithAttribute`, reporting each project's name to `report` as it is walked.
+    let findClassesWithAttributeReporting (report: string -> unit) (attributeFullName: string) (solution: Solution) =
         task {
             let results = ResizeArray<ISymbol>()
-            for project in csharpProjects solution do
+            for project in csharpProjectsReporting report solution do
                 for document in project.Documents do
                     let! syntaxTree = document.GetSyntaxTreeAsync()
                     let! semanticModel = document.GetSemanticModelAsync()
@@ -147,6 +152,9 @@ module Roslyn =
         let isActive (opts: ReferenceOptions) = opts.Include || not (List.isEmpty opts.AssemblyGlobs)
 
     /// Public classes (including public nested ones) declared in a namespace and its child namespaces.
+    let findClassesWithAttribute (attributeFullName: string) (solution: Solution) =
+        findClassesWithAttributeReporting ignore attributeFullName solution
+
     let rec private publicClasses (ns: INamespaceSymbol) : INamedTypeSymbol seq =
         let rec nested (t: INamedTypeSymbol) : INamedTypeSymbol seq =
             seq {
@@ -270,7 +278,7 @@ module Roslyn =
     /// used in it (parameters, returns, generic arguments, `new`, calls, member access, `typeof`, `nameof`). Attributes
     /// are left out. A nested type belongs to its enclosing type, unless it is annotated itself (`isAnnotated`). Edges to
     /// types that are not nodes (the framework, packages, referenced assemblies) are dropped by `Dependencies.attach`.
-    let typeGraph (isAnnotated: INamedTypeSymbol -> bool) (sourceOf: ISymbol -> string) (solution: Solution) =
+    let typeGraphReporting (report: string -> unit) (isAnnotated: INamedTypeSymbol -> bool) (sourceOf: ISymbol -> string) (solution: Solution) =
         // defined outside the `task` block: a `let rec` in resumable code makes the state machine non-static (FS3511)
         let key (t: INamedTypeSymbol) = t.ContainingAssembly.Name + "::" + t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
         let rec owner (t: INamedTypeSymbol) =
@@ -279,7 +287,7 @@ module Roslyn =
         task {
             let nodes = ResizeArray<TypeNode>()
             let edges = ResizeArray<TypeEdge>()
-            for project in csharpProjects solution do
+            for project in csharpProjectsReporting report solution do
                 for document in project.Documents do
                     let! root = document.GetSyntaxRootAsync()
                     if not (isGenerated document root) then
@@ -316,3 +324,6 @@ module Roslyn =
                                     symbol |> Option.bind referencedType |> Option.iter (edgeTo false)
             return List.ofSeq nodes, List.ofSeq edges
         }
+
+    let typeGraph (isAnnotated: INamedTypeSymbol -> bool) (sourceOf: ISymbol -> string) (solution: Solution) =
+        typeGraphReporting ignore isAnnotated sourceOf solution

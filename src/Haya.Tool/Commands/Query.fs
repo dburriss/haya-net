@@ -88,7 +88,7 @@ module QueryCommand =
 
     /// Loads (or first builds) the index, answers `req` and reports what to print. `say` takes the stderr notes (building,
     /// staleness). `redirected` is whether stdout is redirected (selects compact for `--format auto`).
-    let execute (say: string -> unit) (redirected: bool) (currentDirectory: string) (req: Request) : Task<QueryAnswer.Answer> = task {
+    let executeWith (start: Busy.Start) (say: string -> unit) (redirected: bool) (currentDirectory: string) (req: Request) : Task<QueryAnswer.Answer> = task {
         match Cli.configOf currentDirectory with
         | Error e -> return failure e
         | Ok cfg ->
@@ -96,7 +96,7 @@ module QueryCommand =
                 req.CacheDir |> Option.orElse (Config.text cfg "cache.path") |> Option.defaultValue IndexStore.defaultDir
             let includeRefs, globs = Cli.referenceSettings cfg false []
             let options = Inputs.analysisOptions includeRefs globs false
-            match! IndexStore.loadOrBuild dir req.Refresh options currentDirectory req.Inputs (Config.list cfg "cache.inputs") say with
+            match! IndexStore.loadOrBuildWith start dir req.Refresh options currentDirectory req.Inputs (Config.list cfg "cache.inputs") with
             | Error e -> return failure e
             | Ok store ->
                 // a note, never a rebuild: only the first build and --refresh build
@@ -106,3 +106,7 @@ module QueryCommand =
                 let header = QueryText.Compact.header (IndexStore.age store) store.Index.Entities.Length
                 return QueryAnswer.answer store.Index header (IndexStore.ranking store) format req.Ask
     }
+
+    /// `executeWith` with the build reported as plain lines to `say`, no spinner.
+    let execute (say: string -> unit) (redirected: bool) (currentDirectory: string) (req: Request) : Task<QueryAnswer.Answer> =
+        executeWith (Busy.saying say) say redirected currentDirectory req

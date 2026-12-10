@@ -35,6 +35,7 @@
 
     <ItemGroup>
         <Compile Include="Inputs.fs" />
+        <Compile Include="Busy.fs" />
         <Compile Include="IndexStore.fs" />
         <Compile Include="Completions.fs" />
         <Compile Include="Cli.fs" />

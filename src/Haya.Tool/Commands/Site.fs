@@ -29,7 +29,8 @@ module SiteCommand =
             let options = Inputs.analysisOptions includeRefs globs false
             let configured = Config.list cfg "cache.inputs"
             let load refresh = IndexStore.loadOrBuild dir refresh options currentDirectory inputs configured say
-            let! loaded = load refresh
+            // only the first build shows the spinner; a rebuild on request (`rebuild`) keeps the plain lines
+            let! loaded = IndexStore.loadOrBuildWith Busy.onStderr dir refresh options currentDirectory inputs configured
             match loaded with
             | Error e -> return Error e
             | Ok store ->

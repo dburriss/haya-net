@@ -298,14 +298,15 @@ module Descriptors =
             return List.ofSeq results
         }
 
-    /// Analyse the solution. With `depth.Members`, also collect each annotated class's constructors and public members
+    /// Analyse the solution, calling `report` with the name of each C# project as it is walked (progress for a spinner; may
+    /// repeat a name, one walk per search). With `depth.Members`, also collect each annotated class's constructors and public members
     /// (`Detail.Members`) and their dependencies; with `depth.TypeGraph` build the type graph; with neither, no extra work is done.
-    let getAnalysisWithOptions (depth: AnalysisDepth) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
+    let getAnalysisReporting (report: string -> unit) (depth: AnalysisDepth) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
         task {
             // One search after the other, never at the same time: the searches walk the same classes of one compilation and
             // ask each for its attributes, and run concurrently on a cold process one of them could be handed a symbol's
             // attributes before they were bound (a default `ImmutableArray`, which throws when enumerated).
-            let! classes = attributeNames |> sequentially (fun n -> Roslyn.findClassesWithAttribute n solution)
+            let! classes = attributeNames |> sequentially (fun n -> Roslyn.findClassesWithAttributeReporting report n solution)
             let! meta = attributeNames |> sequentially (fun n -> Roslyn.findAllAssembliesWithAttribute n solution)
             let! referenced = attributeNames |> sequentially (fun n -> Roslyn.findReferencedTypesWithAttribute n references solution)
             // the project a symbol is in: the assembly name (an assembly symbol is its own)
@@ -359,7 +360,7 @@ module Descriptors =
                 if not walk then Task.FromResult (components, None, None) else
                 task {
                     let watch = Diagnostics.Stopwatch.StartNew()
-                    let! nodes, edges = Roslyn.typeGraph (fun t -> isAnnotatedClass t) (componentSource rootPath) solution
+                    let! nodes, edges = Roslyn.typeGraphReporting report (fun t -> isAnnotatedClass t) (componentSource rootPath) solution
                     let result = if components.IsEmpty then components else Dependencies.attach nodes edges components
                     let stats = if depth.Members then Some {| Types = nodes.Length; Edges = edges.Length; Milliseconds = watch.ElapsedMilliseconds |} else None
                     let graph = if depth.Members || depth.TypeGraph then Some (nodes, edges) else None
@@ -401,6 +402,10 @@ module Descriptors =
                      Dependencies = stats
                      TypeGraph = graph }
         }
+
+    /// `getAnalysisReporting` with no progress callback.
+    let getAnalysisWithOptions (depth: AnalysisDepth) (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
+        getAnalysisReporting ignore depth references rootPath attributeNames solution
 
     let getAnalysisWith (references: Roslyn.ReferenceOptions) (rootPath: string) (attributeNames: string list) (solution: Solution) =
         getAnalysisWithOptions { Members = false; TypeGraph = false } references rootPath attributeNames solution

@@ -153,9 +153,9 @@ module IndexStore =
 
     /// Uses the index when there is one (and no refresh was asked for); otherwise builds it from `--input` paths, the
     /// inputs recorded in an earlier index (a refresh), `cache.inputs` from config, or the single `*.sln` in the current
-    /// directory. `say` receives the progress lines (the caller sends them to stderr). A refresh keeps the search mode
+    /// directory. `start` makes the `Busy.Sink` that reports the build (spinner or plain lines). A refresh keeps the search mode
     /// of the index it replaces.
-    let loadOrBuild (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) (say: string -> unit) : Task<Result<Store, string>> = task {
+    let loadOrBuildWith (start: Busy.Start) (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) : Task<Result<Store, string>> = task {
         let exists = IO.File.Exists(indexFile dir)
         if exists && not refresh then
             return load dir |> Result.map (fun s -> ensureNames s; s)
@@ -167,16 +167,21 @@ module IndexStore =
             match chooseInputs inputs recorded configured slns with
             | Error e -> return Error e
             | Ok paths ->
-                let label = paths |> List.map IO.Path.GetFileName |> String.concat ", "
-                say $"Building cache for {label} ..."
+                let labels = paths |> List.map IO.Path.GetFileName
+                let sink = start labels
+                let options = { options with Phase = sink.Phase; Warn = sink.Warn }
                 let watch = Diagnostics.Stopwatch.StartNew()
-                match! build dir options search currentDirectory paths with
-                | Ok (store, _) ->
-                    let seconds = watch.Elapsed.TotalSeconds.ToString("0.#", Globalization.CultureInfo.InvariantCulture)
-                    say $"Cached {store.Index.Entities.Length} entities in {seconds} s"
-                    return Ok store
-                | Error e -> return Error e
+                let finish (store: Store, _: int) =
+                    let line = Status.cachedLine store.Index.Entities.Length (Status.seconds watch.Elapsed.TotalMilliseconds)
+                    line, Some line
+                let! built = Busy.track sink finish "Building the cache failed" (fun () -> build dir options search currentDirectory paths)
+                return built |> Result.map fst
     }
+
+    /// `loadOrBuildWith` with plain progress lines: `say` receives `Building cache for X ...` and `Cached N entities in S s`
+    /// (the caller sends them to stderr, or into an answer for the MCP server). No spinner.
+    let loadOrBuild (dir: string) (refresh: bool) (options: AnalysisOptions) (currentDirectory: string) (inputs: string list) (configured: string list) (say: string -> unit) : Task<Result<Store, string>> =
+        loadOrBuildWith (Busy.saying say) dir refresh options currentDirectory inputs configured
 
     /// The files whose change makes a cache stale. A solution or project input stands for the source files under its
     /// directory (the annotations live there, and editing them never touches the solution file); any other input (a

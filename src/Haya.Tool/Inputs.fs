@@ -11,10 +11,12 @@ module Inputs =
     /// How a solution is analysed beyond its own source: which compiled references to read, whether to report them,
     /// whether to collect the constructors and members of the annotated classes (`Detail.Members`), and whether to
     /// keep the type graph.
-    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool }
+    /// `Phase` receives the label of what is being worked on (`Status.openingLabel`, `Status.analysingLabel`) for a spinner, and
+    /// `Warn` each warning line (with its "Warning: " prefix); the defaults ignore phases and print warnings to stderr.
+    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool; Phase: string -> unit; Warn: string -> unit }
 
     let analysisOptions (includeReferences: bool) (assemblyGlobs: string list) (verbose: bool) =
-        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false }
+        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false; Phase = ignore; Warn = fun line -> eprintfn "%s" line }
 
     /// The merged apps, and the type graph of each analysed solution as (app name, nodes, edges). The app name is the one
     /// in the app's `App`, or "" when it has none. A describe file has no type graph.
@@ -26,9 +28,10 @@ module Inputs =
         elif Decode.isDescribeFile path then
             return Decode.apps path (IO.readAllText path) |> Result.map (fun apps -> apps, [])
         else
+            options.Phase(Status.openingLabel (System.IO.Path.GetFileName path))
             let! sln = path |> Roslyn.openSolution
             let depth : Descriptors.AnalysisDepth = { Members = options.Members; TypeGraph = options.TypeGraph }
-            let! analysis = sln |> Descriptors.getAnalysisWithOptions depth options.References currentDirectory Descriptors.attributeNames
+            let! analysis = sln |> Descriptors.getAnalysisReporting (fun project -> options.Phase(Status.analysingLabel project)) depth options.References currentDirectory Descriptors.attributeNames
             if options.Verbose then
                 for (assembly, typeName) in analysis.Referenced do
                     printfn "Including %s: %s" assembly typeName
@@ -40,7 +43,7 @@ module Inputs =
             let diagnostics = analysis.Diagnostics @ partitionDiagnostics
             // errors are returned below and reported by the caller; only warnings are printed here
             for d in diagnostics |> List.filter (fun d -> not d.IsError) do
-                eprintfn "Warning: %s" (Diagnostic.show d)
+                options.Warn("Warning: " + Diagnostic.show d)
             if diagnostics |> List.exists (_.IsError) then
                 return Error (diagnostics |> List.filter (_.IsError) |> List.map Diagnostic.show |> String.concat "\n")
             else
@@ -75,6 +78,6 @@ module Inputs =
         | Some e -> return Error e
         | None ->
             let merged, warnings = Merge.apps apps.Value
-            for w in warnings do eprintfn "Warning: %s" w
+            for w in warnings do options.Warn("Warning: " + w)
             return Ok { Apps = merged; TypeGraphs = graphs.Value }
     }

@@ -26,7 +26,7 @@ module Program =
         | Ok req ->
             let say (line: string) = eprintfn "%s" line
             let answer =
-                QueryCommand.execute say Console.IsOutputRedirected Environment.CurrentDirectory req
+                QueryCommand.executeWith Busy.onStderr say Console.IsOutputRedirected Environment.CurrentDirectory req
                 |> Async.AwaitTask |> Async.RunSynchronously
             if answer.Out <> "" then printfn "%s" answer.Out
             if answer.Err <> "" then eprintfn "%s" answer.Err

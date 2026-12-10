@@ -40,6 +40,7 @@
         <Compile Include="QueryCommandTests.fs" />
         <Compile Include="McpServerTests.fs" />
         <Compile Include="StatusTests.fs" />
+        <Compile Include="BusyTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
