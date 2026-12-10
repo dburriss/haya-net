@@ -56,7 +56,18 @@ public class PaymentsController { }
   (a modelling choice, not an invented fact). It then shows as a system, so ask `system impact Visa`, not `app impact Visa`.
 - `Direction`: `Upstream` calls this app, `Downstream` is called by it. Impact follows "needs" edges, so a
   `Downstream` collaborator is a dependency: if it goes down, this app is affected.
-- `Relationship`: `Owned`, `Shared`, `Internal` (same system), `External` (other org).
+- `Relationship` says whether the other side is inside our organisation. A different `System` name never makes a link `External`.
+  - `Owned`: this team owns it.
+  - `Shared`: owned jointly with other teams. Drawn like `Owned`, with no distinct shape.
+  - `Internal` (the default when unset): inside our organisation, even when another team or domain owns it and even when its
+    `System` differs from this app's. Drawn inside the enterprise boundary.
+  - `External`: another organisation (vendor, SaaS, third party). Drawn outside the boundary as an external system.
+  - Decide: does our organisation own or operate it? Yes: `Internal` (or `Owned`). A vendor or third party: `External`.
+  - `Internal`: `[Collaborator(Name = "Billing API", System = "Finance", Relationship = Relationship.Internal)]`, another
+    domain's service. `External`: `[Collaborator(Name = "Stripe", System = "Stripe", Relationship = Relationship.External)]`,
+    a third-party payment provider.
+  - For a collaborator in another `System`, use `Internal` or `External`, not `Owned`/`Shared`: only those two get a node in the
+    C4 system context diagram (verified with `haya diagram -d systems`; `Owned`/`Shared` leave a link with no node).
 - Events: mark every link that carries events with `Interaction` (TypeScript `interaction: Interaction.Publishes`):
   `Interaction.Publishes` on the class that publishes, `Interaction.Consumes` on the class that consumes. Both name the **same**
   `Name` and `System` for the broker, topic, queue or app the events go through. The broker needs no `[App]` and no

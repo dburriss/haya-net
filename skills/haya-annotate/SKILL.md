@@ -22,7 +22,9 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
   **Important**: a class worth finding, with the reason. **CRC**: Component (the annotated class), Responsibilities,
   Collaborators.
 - **Collaborator**: another app, system or broker this app talks to. `Direction` says who calls whom, `Relationship`
-  says where it sits (`External` is drawn as an external system), `Interaction` marks event links.
+  says whether it is inside our organisation (`Internal`, the default, even for another team's system; `External` only for a
+  vendor or third party, drawn outside the boundary), `Interaction` marks event links. Another `System` name is not a
+  reason to use `External`: see the `Relationship` rule in `references/attributes.md`.
 - **User**: whoever uses an app: a person, an AI agent or a mobile app. A user is a collaborator that is always
   `Upstream` and has no app or system of its own, so it takes no `Interaction`. In C4 a person is drawn as a person,
   an agent or mobile app as a system tagged `[AI agent]` / `[Mobile app]`.
