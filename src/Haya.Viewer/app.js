@@ -533,7 +533,7 @@ filtersButton.addEventListener("click", () => {
 
 // ---------------------------------------------------------------- search
 const searchBox = document.getElementById("search"), resultsEl = document.getElementById("results");
-function closeResults() { resultsEl.hidden = true; resultsEl.replaceChildren(); }
+function closeResults() { resultsEl.hidden = true; resultsEl.replaceChildren(); searchBox.setAttribute("aria-expanded", "false"); searchBox.removeAttribute("aria-activedescendant"); }
 // Tags (ADR029): `#pci` or `tag:pci` looks only at tags, over apps and classes. Otherwise a tag is one more thing a
 // plain query can match, ranked below the name.
 const tagQuery = (q) => { const m = /^(?:#|tag:)\s*(.*)$/i.exec(q); return m ? m[1].trim().toLowerCase() : null; };
@@ -567,19 +567,36 @@ const matchedTag = (n, q) => {
 const searchTag = (t) => { searchBox.value = "#" + t; searchBox.dispatchEvent(new Event("input")); searchBox.focus(); };
 const tagChips = (n) => ((n.tags || []).length > 0 ? h("div", { class: "tags" }, ...n.tags.map((t) => h("button", { type: "button", class: "tag", title: "Search for this tag", onclick: () => searchTag(t) }, "#" + t))) : null);
 const pick = (id) => { closeResults(); searchBox.value = ""; searchBox.blur(); reveal(id); };
+// Combobox: focus stays in the input; Up/Down move a highlight (aria-activedescendant), Enter picks it, so typing carries on.
+let active = -1;
+const options = () => [...resultsEl.querySelectorAll("button")];
+function setActive(i) {
+  const bs = options();
+  active = bs.length === 0 ? -1 : (i + bs.length) % bs.length;
+  bs.forEach((b, j) => { b.classList.toggle("active", j === active); b.setAttribute("aria-selected", String(j === active)); });
+  if (active >= 0) { searchBox.setAttribute("aria-activedescendant", bs[active].id); bs[active].scrollIntoView({ block: "nearest" }); }
+  else searchBox.removeAttribute("aria-activedescendant");
+}
+searchBox.setAttribute("role", "combobox");
+searchBox.setAttribute("aria-controls", "results");
+searchBox.setAttribute("aria-expanded", "false");
+resultsEl.setAttribute("role", "listbox");
 searchBox.addEventListener("input", () => {
   const found = searchFor(searchBox.value);
-  resultsEl.replaceChildren(...found.map((n) => h("li", {}, h("button", { type: "button", onclick: () => pick(n.id), onkeydown: (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.parentElement.nextElementSibling?.firstChild.focus(); }
-    if (e.key === "ArrowUp") { e.preventDefault(); (e.currentTarget.parentElement.previousElementSibling?.firstChild || searchBox).focus(); }
-    if (e.key === "Escape") { e.stopPropagation(); closeResults(); searchBox.focus(); } // not also a deselect
-  } }, name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "component" ? " · class in " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "user" ? " · " + USER_WORD[userKind(n)] : ""),
+  resultsEl.replaceChildren(...found.map((n, i) => h("li", { role: "presentation" }, h("button", { type: "button", id: "result-" + i, role: "option", tabindex: "-1", onclick: () => pick(n.id), onmousemove: () => { if (active !== i) setActive(i); } },
+    name(n.id) + (n.kind === "app" && n.parent ? " · " + name(n.parent) : n.kind === "component" ? " · class in " + name(n.parent) : n.kind === "system" ? " · system" : n.kind === "user" ? " · " + USER_WORD[userKind(n)] : ""),
     matchedTag(n, searchBox.value) && h("span", { class: "muted" }, " #" + matchedTag(n, searchBox.value))))));
   resultsEl.hidden = found.length === 0;
+  searchBox.setAttribute("aria-expanded", String(!resultsEl.hidden));
+  setActive(found.length > 0 ? 0 : -1);
 });
 searchBox.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowDown") { e.preventDefault(); resultsEl.querySelector("button")?.focus(); }
-  if (e.key === "Enter") { const f = searchFor(searchBox.value)[0]; if (f) pick(f.id); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (resultsEl.hidden) searchBox.dispatchEvent(new Event("input"));
+    else setActive(active + (e.key === "ArrowDown" ? 1 : -1));
+  }
+  if (e.key === "Enter") { const b = options()[active]; if (b) { e.preventDefault(); b.click(); } else { const f = searchFor(searchBox.value)[0]; if (f) pick(f.id); } }
   if (e.key === "Escape") { closeResults(); searchBox.value = ""; searchBox.blur(); }
 });
 // Esc lets go of the selection. Unlike the keys below it works with a button or link focused (Esc does nothing there), but not in

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An app's own `Repository` wins. A warning is printed when the owner of a slug is also the last segment of the base. See ADR037 and the configuration reference.
 
 ### Changed
+- The html explorer's search box is a combobox: Up/Down move a highlight through the results while focus stays in the input, and Enter opens the highlighted one (the first by default).
 - A repository slug is resolved to a full URL when the apps are built, so describe output and the cache hold URLs and render the same without the config file. After changing the settings, rebuild the cache (`haya cache build`).
 - The describe format is version 0.12. No key changed; `repository` values are full URLs. Older files are still read, and the site still expands their slugs against github.com.
 - Datadog `codeLocations` includes apps that gave a slug (it is a URL by then).
