@@ -5,6 +5,7 @@
 // Exit codes: 0 answered (including `find` with no results); 1 usage error, unreadable input, internal error; 2 a name did not
 // resolve or was ambiguous. Stdout carries only the answer; every note (building, staleness, warnings) goes to stderr.
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import type { Argv } from "yargs";
 import * as Config from "../fable_output/Haya.Core/Config.ts";
 import * as Index from "../fable_output/Haya.Core/Index.ts";
@@ -17,6 +18,8 @@ import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Cache from "./cache.ts";
+import * as Status from "../fable_output/Haya.Core/Status.ts";
+import { busyOn, onBusy, saying, track, type Busy, type Start } from "../status.ts";
 import { listen } from "./serve.ts";
 
 // ------------------------------------------------------------------------------------------ definitions
@@ -156,7 +159,7 @@ export const parsePort = (v: unknown): { ok: true; value: number } | { ok: false
 };
 
 /** The `site` command group: `generate` and `serve`; `run` gets the subcommand name and what yargs parsed. */
-export const siteCommand = (run: (sub: "generate" | "serve", argv: Flags) => void) => ({
+export const siteCommand = (run: (sub: "generate" | "serve", argv: Flags) => void | Promise<void>) => ({
   command: "site",
   describe: "Browse owners, systems and apps as a site",
   builder: (y: Builder): Builder =>
@@ -177,7 +180,7 @@ export const allFlagNames = (probe: () => Builder): Set<string> => {
 };
 
 /** The full command tree here. `run` is called with the noun (none for find), the verb and what yargs parsed. */
-export const registerExplore = (y: Builder, run: (noun: string | undefined, verb: string, argv: Flags) => void): Builder => {
+export const registerExplore = (y: Builder, run: (noun: string | undefined, verb: string, argv: Flags) => void | Promise<void>): Builder => {
   let root = y;
   for (const n of nouns) {
     root = root.command(
@@ -345,13 +348,19 @@ export const configOf = (cwd: string, say: (line: string) => void): Result<Confi
 
 /**
  * Loads (or first builds) the index, answers `req` and reports what to print. `say` takes the stderr notes (building,
- * staleness). `redirected` is whether stdout is redirected (selects compact for `--format auto`).
+ * staleness); `start` shows the build (the spinner on a terminal; plain `say` lines by default). `redirected` is whether stdout is redirected (selects compact for `--format auto`).
  */
-export const execute = (say: (line: string) => void, redirected: boolean, cwd: string, req: ExploreRequest): Answer => {
+export const execute = async (
+  say: (line: string) => void,
+  redirected: boolean,
+  cwd: string,
+  req: ExploreRequest,
+  start: Start = saying(say),
+): Promise<Answer> => {
   const cfg = configOf(cwd, say);
   if (!cfg.ok) return failure(cfg.error);
   const dir = req.cacheDir ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
-  const store = Cache.loadOrBuild(dir, req.refresh, cwd, req.inputs, Array.from(Config.list(cfg.value, "cache.inputs")), say);
+  const store = await Cache.loadOrBuild(dir, req.refresh, cwd, req.inputs, Array.from(Config.list(cfg.value, "cache.inputs")), say, start);
   if (!store.ok) return failure(store.error);
   const s = store.value;
   // a note, never a rebuild: only the first build and --refresh build
@@ -380,7 +389,7 @@ const print = (a: Answer) => {
 const say = (line: string) => process.stderr.write(line + "\n");
 
 /** `haya cache build`: the inputs, else `cache.inputs`, else the single tsconfig.json in the current directory. */
-export const cacheBuild = (f: Flags, cwd: string): Answer => {
+export const cacheBuild = async (f: Flags, cwd: string, busy: Busy = busyOn()): Promise<Answer> => {
   const cfg = configOf(cwd, say);
   if (!cfg.ok) return failure(cfg.error);
   const search = (str(f, "search") ?? "lexical").toLowerCase();
@@ -395,7 +404,14 @@ export const cacheBuild = (f: Flags, cwd: string): Answer => {
     return failure("No inputs: pass tsconfig.json files or describe files, set cache.inputs, or run in a directory with a tsconfig.json");
   }
   const started = performance.now();
-  const built = Cache.build(dir, cwd, inputs, say, search);
+  // on a terminal the spinner; off one `cache build` prints nothing on stderr (but the analysis warnings), as before
+  const sink = busy(undefined, Status.buildingLine(ofArray(inputs.map((p) => basename(p)))));
+  const built = await track(
+    sink,
+    (store: Cache.Store): [string, string | undefined] => [Status.cachedLine(Cache.entityCount(store), Status.seconds(performance.now() - started)), undefined],
+    "Building the cache failed",
+    () => Cache.build(dir, cwd, inputs, sink.warn, search, sink.phase),
+  );
   if (!built.ok) return failure(built.error);
   const links = Array.from(built.value.index.Links).length;
   return { code: 0, out: `Cached ${Cache.entityCount(built.value)} entities, ${links} links (${search} search) in ${Math.round(performance.now() - started)} ms -> ${dir}`, err: "" };
@@ -415,12 +431,12 @@ export const cacheClear = (f: Flags, cwd: string): Answer => {
 };
 
 /** What `site generate` and `site serve` start from: the config, the cache as the explore commands load it, and how to rebuild it. */
-const openSiteSource = (f: { cache?: string; inputs: string[]; refresh: boolean }, cwd: string) => {
+const openSiteSource = async (f: { cache?: string; inputs: string[]; refresh: boolean }, cwd: string, start: Start) => {
   const cfg = configOf(cwd, say);
   if (!cfg.ok) return failure(cfg.error);
   const dir = f.cache ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
   const configured = Array.from(Config.list(cfg.value, "cache.inputs"));
-  const store = Cache.loadOrBuild(dir, f.refresh, cwd, f.inputs, configured, say);
+  const store = await Cache.loadOrBuild(dir, f.refresh, cwd, f.inputs, configured, say, start);
   if (!store.ok) return failure(store.error);
   const s = store.value;
   if (!s.built) {
@@ -432,13 +448,14 @@ const openSiteSource = (f: { cache?: string; inputs: string[]; refresh: boolean 
   return {
     config: cfg.value,
     store: s,
+    // the rebuild-on-request path has no spinner: plain lines, and the analysis runs in a Worker so the server stays responsive
     rebuild: () => Cache.loadOrBuild(dir, true, cwd, f.inputs, configured, say),
   };
 };
 
 /** `haya site generate`: the cache as the explore commands load it, then every file of the site under the output folder. */
-export const siteGenerate = (f: Flags, cwd: string): Answer => {
-  const src = openSiteSource({ cache: str(f, "cache"), inputs: many(f, "input"), refresh: isOn(f, "refresh") }, cwd);
+export const siteGenerate = async (f: Flags, cwd: string, start: Start = saying(say)): Promise<Answer> => {
+  const src = await openSiteSource({ cache: str(f, "cache"), inputs: many(f, "input"), refresh: isOn(f, "refresh") }, cwd, start);
   if ("code" in src) return src;
   const made = filesOfPersisted(Config.viewer(src.config), src.store.persisted, src.store.index);
   if (made.tag === 1) return failure(made.fields[0]);
@@ -459,6 +476,8 @@ export interface ServeArgs {
   cors: boolean;
   /** Called with the URL once listening. */
   onListening?: (url: string) => void;
+  /** How the first build reports (default: plain lines on stderr). */
+  start?: Start;
 }
 
 export interface ServeHandle {
@@ -474,10 +493,10 @@ export interface ServeHandle {
  * Opens the cache and starts serving the site (`haya site serve`). Notes go to stderr. Does not block: the returned handle
  * is stopped with `stop()`. A failure to start has `code` 1, a message in `err` and a no-op `stop`.
  */
-export const serveSite = (a: ServeArgs): ServeHandle => {
+export const serveSite = async (a: ServeArgs): Promise<ServeHandle> => {
   const failed = (message: string): ServeHandle => ({ code: 1, err: `Error: ${message}`, url: "", port: 0, stop: () => {} });
   try {
-    const src = openSiteSource({ cache: a.cache, inputs: a.inputs, refresh: a.refresh }, a.cwd);
+    const src = await openSiteSource({ cache: a.cache, inputs: a.inputs, refresh: a.refresh }, a.cwd, a.start ?? saying(say));
     if ("code" in src) return { code: 1, err: src.err, url: "", port: 0, stop: () => {} };
     let serving;
     try {
@@ -493,24 +512,25 @@ export const serveSite = (a: ServeArgs): ServeHandle => {
 };
 
 /** Runs whatever `registerExplore` was asked for and sets the exit code. */
-export const dispatch = (noun: string | undefined, verb: string, f: Flags): void => {
+export const dispatch = async (noun: string | undefined, verb: string, f: Flags): Promise<void> => {
   try {
     const cwd = process.cwd();
-    if (noun === "cache") return print(verb === "build" ? cacheBuild(f, cwd) : cacheClear(f, cwd));
+    if (noun === "cache") return print(verb === "build" ? await cacheBuild(f, cwd) : cacheClear(f, cwd));
     const req = mapRequest(noun as keyof typeof nounOf | undefined, verb, f);
     if (!req.ok) return print(failure(req.error));
-    print(execute(say, !process.stdout.isTTY, cwd, req.value));
+    print(await execute(say, !process.stdout.isTTY, cwd, req.value, onBusy()));
   } catch (e) {
     print(failure(e instanceof Error ? e.message : String(e)));
   }
 };
 
 /** Runs `site generate` or `site serve` and sets the exit code. */
-export const dispatchSite = (sub: "generate" | "serve", f: Flags): void => {
+export const dispatchSite = async (sub: "generate" | "serve", f: Flags): Promise<void> => {
   if (sub === "serve") {
     const port = parsePort(f["port"]);
     if (!port.ok) return print(failure(port.error));
-    const handle = serveSite({
+    const handle = await serveSite({
+      start: onBusy(),
       cwd: process.cwd(),
       cache: str(f, "cache"),
       inputs: many(f, "input"),
@@ -531,7 +551,7 @@ export const dispatchSite = (sub: "generate" | "serve", f: Flags): void => {
     return;
   }
   try {
-    print(siteGenerate(f, process.cwd()));
+    print(await siteGenerate(f, process.cwd(), onBusy()));
   } catch (e) {
     print(failure(e instanceof Error ? e.message : String(e)));
   }

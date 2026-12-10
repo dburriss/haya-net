@@ -88,56 +88,56 @@ describe("mapRequest", () => {
 
 describe("execute", () => {
   const cwd = mkdtempSync(join(root, "cwd-"));
-  const run = (noun: Parameters<typeof mapRequest>[0], verb: string, flags: Record<string, unknown>, redirected = true) => {
+  const run = async (noun: Parameters<typeof mapRequest>[0], verb: string, flags: Record<string, unknown>, redirected = true) => {
     const notes: string[] = [];
-    const answer = execute((l) => notes.push(l), redirected, cwd, requestOf(noun, verb, { cache: join(cwd, "cache"), input: [ordering], ...flags }));
+    const answer = await execute((l) => notes.push(l), redirected, cwd, requestOf(noun, verb, { cache: join(cwd, "cache"), input: [ordering], ...flags }));
     return { answer, notes };
   };
-  test("the first question builds the cache (notes on stderr) and answers", () => {
-    const { answer, notes } = run("app", "ls", { format: "compact" });
+  test("the first question builds the cache (notes on stderr) and answers", async () => {
+    const { answer, notes } = await run("app", "ls", { format: "compact" });
     expect(answer.code).toBe(0);
     expect(answer.out).toMatch(/^haya index · just now · \d+ entities\n/);
     expect(notes[0]).toBe("Building cache for ordering.json ...");
     expect(notes[1]).toMatch(/^Cached \d+ entities in /);
   });
-  test("the second reads the cache and prints no note; auto is compact when redirected and text on a terminal", () => {
-    const piped = run("app", "ls", {});
+  test("the second reads the cache and prints no note; auto is compact when redirected and text on a terminal", async () => {
+    const piped = await run("app", "ls", {});
     expect(piped.notes).toEqual([]);
     expect(piped.answer.out.startsWith("haya index")).toBe(true);
-    const tty = run("app", "ls", {}, false);
+    const tty = await run("app", "ls", {}, false);
     expect(tty.answer.out.startsWith("haya index")).toBe(false);
   });
-  test("an unknown name is exit 2 with the message for stderr; with json the resolution is on stdout", () => {
-    const text = run("app", "show", { name: "NoSuchApp", format: "text" }).answer;
+  test("an unknown name is exit 2 with the message for stderr; with json the resolution is on stdout", async () => {
+    const text = (await run("app", "show", { name: "NoSuchApp", format: "text" })).answer;
     expect(text.code).toBe(2);
     expect(text.out).toBe("");
     expect(text.err).toContain("NoSuchApp");
-    const json = run("app", "show", { name: "NoSuchApp", json: true }).answer;
+    const json = (await run("app", "show", { name: "NoSuchApp", json: true })).answer;
     expect(json.code).toBe(2);
     expect(JSON.parse(json.out)).toBeTruthy();
   });
-  test("find without terms lists what the filters select; with neither it is an error", () => {
-    const listed = run(undefined, "find", { terms: [], kind: ["api"], json: true }).answer;
+  test("find without terms lists what the filters select; with neither it is an error", async () => {
+    const listed = (await run(undefined, "find", { terms: [], kind: ["api"], json: true })).answer;
     expect(listed.code).toBe(0);
-    const bare = run(undefined, "find", { terms: [] }).answer;
+    const bare = (await run(undefined, "find", { terms: [] })).answer;
     expect(bare.code).toBe(1);
     expect(bare.err).toContain("find needs terms or a filter to list");
-    const mixed = run(undefined, "find", { terms: [], kind: ["api"], app: ["X"] }).answer;
+    const mixed = (await run(undefined, "find", { terms: [], kind: ["api"], app: ["X"] })).answer;
     expect(mixed.err).toContain("No kind takes all of these filters together: kind, app");
   });
-  test("find with no match is still exit 0", () => {
-    expect(run(undefined, "find", { terms: ["zzzzqqqq"], json: true }).answer.code).toBe(0);
+  test("find with no match is still exit 0", async () => {
+    expect((await run(undefined, "find", { terms: ["zzzzqqqq"], json: true })).answer.code).toBe(0);
   });
-  test("an empty cache says so on stderr", () => {
+  test("an empty cache says so on stderr", async () => {
     const empty = join(cwd, "empty.json");
     writeFileSync(empty, JSON.stringify({ version: "0.10", apps: [] }));
     const notes: string[] = [];
-    const r = execute((l) => notes.push(l), true, cwd, requestOf("app", "ls", { cache: join(cwd, "empty-cache"), input: [empty] }));
+    const r = await execute((l) => notes.push(l), true, cwd, requestOf("app", "ls", { cache: join(cwd, "empty-cache"), input: [empty] }));
     expect(r.code === 0 || r.code === 1).toBe(true);
     if (r.code === 0) expect(notes.some((n) => n.startsWith("cache has 0 entities"))).toBe(true);
   });
-  test("a broken input is exit 1 with an Error: line", () => {
-    const r = execute(() => {}, true, cwd, requestOf("app", "ls", { cache: join(cwd, "bad-cache"), input: [join(cwd, "missing.json")] }));
+  test("a broken input is exit 1 with an Error: line", async () => {
+    const r = await execute(() => {}, true, cwd, requestOf("app", "ls", { cache: join(cwd, "bad-cache"), input: [join(cwd, "missing.json")] }));
     expect(r.code).toBe(1);
     expect(r.err).toStartWith("Error: Input not found");
   });
@@ -146,7 +146,7 @@ describe("execute", () => {
 describe("site serve flags", () => {
   const parseServe = (args: string[]) => {
     let seen: { sub: string; argv: Record<string, unknown> } | undefined;
-    yargs(["site", "serve", ...args]).command(siteCommand((sub, argv) => (seen = { sub, argv }))).exitProcess(false).parse();
+    yargs(["site", "serve", ...args]).command(siteCommand((sub, argv) => { seen = { sub, argv }; })).exitProcess(false).parse();
     return seen!;
   };
   test("all flags parse", () => {

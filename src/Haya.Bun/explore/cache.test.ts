@@ -88,9 +88,9 @@ describe("notes", () => {
 
 describe("cache", () => {
   const warn = () => {};
-  test("build writes index.json and names.txt, and load reads the same index back", () => {
+  test("build writes index.json and names.txt, and load reads the same index back", async () => {
     const dir = join(scratch("build"), "cache");
-    const built = Cache.build(dir, repo, [ordering, billing], warn);
+    const built = await Cache.build(dir, repo, [ordering, billing], warn);
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(existsSync(join(dir, "index.json"))).toBe(true);
@@ -104,9 +104,9 @@ describe("cache", () => {
     expect(Array.from(loaded.value.persisted.Inputs)).toEqual([ordering, billing]);
     expect(loaded.value.built).toBe(false);
   });
-  test("an index in the .NET writer's shape (seven fractional digits, absolute inputs) loads", () => {
+  test("an index in the .NET writer's shape (seven fractional digits, absolute inputs) loads", async () => {
     const dir = scratch("dotnet-written");
-    const built = Cache.build(join(dir, "first"), repo, [ordering], warn);
+    const built = await Cache.build(join(dir, "first"), repo, [ordering], warn);
     if (!built.ok) throw new Error(built.error);
     const p = built.value.persisted;
     const apps = Index.apps(p);
@@ -118,32 +118,32 @@ describe("cache", () => {
     expect(loaded.ok).toBe(true);
     if (loaded.ok) expect(Cache.entityCount(loaded.value)).toBe(Cache.entityCount(built.value));
   });
-  test("loadOrBuild builds once, says so, and then reads the cache", () => {
+  test("loadOrBuild builds once, says so, and then reads the cache", async () => {
     const cwd = scratch("lob");
     const dir = join(cwd, "cache");
     const said: string[] = [];
-    const first = Cache.loadOrBuild(dir, false, cwd, [ordering], [], (l) => said.push(l));
+    const first = await Cache.loadOrBuild(dir, false, cwd, [ordering], [], (l) => said.push(l));
     expect(first.ok && first.value.built).toBe(true);
     expect(said[0]).toBe("Building cache for ordering.json ...");
     expect(said[1]).toMatch(/^Cached \d+ entities in [\d.]+ s$/);
-    const second = Cache.loadOrBuild(dir, false, cwd, [], [], (l) => said.push(l));
+    const second = await Cache.loadOrBuild(dir, false, cwd, [], [], (l) => said.push(l));
     expect(second.ok && !second.value.built).toBe(true);
     expect(said.length).toBe(2);
     // a refresh rebuilds from the recorded inputs
-    const third = Cache.loadOrBuild(dir, true, cwd, [], [], (l) => said.push(l));
+    const third = await Cache.loadOrBuild(dir, true, cwd, [], [], (l) => said.push(l));
     expect(third.ok && third.value.built).toBe(true);
     expect(said.length).toBe(4);
   });
-  test("loadOrBuild with no cache and no inputs fails", () => {
+  test("loadOrBuild with no cache and no inputs fails", async () => {
     const cwd = scratch("nothing");
-    const r = Cache.loadOrBuild(join(cwd, "cache"), false, cwd, [], [], () => {});
+    const r = await Cache.loadOrBuild(join(cwd, "cache"), false, cwd, [], [], () => {});
     expect(r.ok).toBe(false);
   });
-  test("a missing input is an error", () => {
-    const r = Cache.build(join(scratch("missing"), "cache"), repo, [join(root, "nope.json")], warn);
+  test("a missing input is an error", async () => {
+    const r = await Cache.build(join(scratch("missing"), "cache"), repo, [join(root, "nope.json")], warn);
     expect(r).toEqual({ ok: false, error: `Input not found: ${join(root, "nope.json")}` });
   });
-  test("clear refuses a folder with no index.json and clears a cache", () => {
+  test("clear refuses a folder with no index.json and clears a cache", async () => {
     const other = scratch("not-a-cache");
     writeFileSync(join(other, "precious.txt"), "keep");
     const refused = Cache.clear(other);
@@ -151,13 +151,13 @@ describe("cache", () => {
     expect(existsSync(join(other, "precious.txt"))).toBe(true);
     expect(Cache.clear(join(root, "does-not-exist")).tag).toBe("nothing");
     const dir = join(scratch("clearable"), "cache");
-    Cache.build(dir, repo, [ordering], warn);
+    await Cache.build(dir, repo, [ordering], warn);
     expect(Cache.clear(dir).tag).toBe("cleared");
     expect(existsSync(dir)).toBe(false);
   });
-  test("a TypeScript project is analysed into an index with its type graphs", () => {
+  test("a TypeScript project is analysed into an index with its type graphs", async () => {
     const example = join(repo, "examples/typescript/example");
-    const built = Cache.build(join(scratch("ts"), "cache"), example, [join(example, "tsconfig.json")], warn);
+    const built = await Cache.build(join(scratch("ts"), "cache"), example, [join(example, "tsconfig.json")], warn);
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(Array.from(built.value.persisted.TypeGraphs).length).toBe(2);

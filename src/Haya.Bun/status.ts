@@ -1,7 +1,8 @@
 // The status shown on stderr while a slow command runs: a spinner with a phase label on a terminal, plain lines
 // otherwise. Mirrors src/Haya.Tool/Busy.fs (same semantics, same bytes); the pure text comes from Haya.Core Status
-// (compiled by Fable). Never touches stdout. NOT wired into any command yet.
+// (compiled by Fable). Never touches stdout.
 import * as Status from "./fable_output/Haya.Core/Status.ts";
+import { ofArray } from "./fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 
 /** Everything the spinner needs from a terminal: a record of values and functions, so tests can fake it. */
 export interface Terminal {
@@ -228,3 +229,54 @@ export function track<T>(
     return crash(e);
   }
 }
+
+/** What a busy sink needs from its surroundings: a terminal, a ticker, a guard and TERM. Tests inject fakes. */
+export interface BusyDeps {
+  terminal: Terminal;
+  ticker: Ticker;
+  guard: Guard;
+  term: string | undefined;
+}
+
+/** The real surroundings: stderr, 80 ms frames, cursor restored on Ctrl-C and exit. */
+export const realDeps = (): BusyDeps => ({
+  terminal: stderrTerminal(process.env, process.stderr),
+  ticker: every(80),
+  guard: interruptGuard,
+  term: process.env.TERM,
+});
+
+/** Makes the sink for one piece of work: `plainStart` is the line printed off a terminal when it begins, `label` the first label. */
+export type Busy = (plainStart: string | undefined, label: string) => Sink;
+
+/** A `Busy` over the given surroundings (the real ones by default, taken when the sink is made). */
+export const busyOn =
+  (deps: () => BusyDeps = realDeps): Busy =>
+  (plainStart, label) =>
+    createBusy({ ...deps(), plainStart, label });
+
+/** How a cache build reports: given the input labels, returns the sink for it. */
+export type Start = (labels: string[]) => Sink;
+
+/** The cache build as the explore verbs and `site` show it: a spinner on a terminal, otherwise `Building cache for X ...` on stderr. */
+export const onBusy =
+  (busy: Busy = busyOn()): Start =>
+  (labels) => {
+    const line = Status.buildingLine(ofArray(labels));
+    return busy(line, line);
+  };
+
+/** No spinner: progress and warnings go to `say` as plain lines (the rebuild-on-request path, tests). */
+export const saying =
+  (say: (line: string) => void): Start =>
+  (labels) => {
+    say(Status.buildingLine(ofArray(labels)));
+    return {
+      phase: () => {},
+      warn: say,
+      succeed: (_tty, plain) => {
+        if (plain !== undefined) say(plain);
+      },
+      fail: () => {},
+    };
+  };

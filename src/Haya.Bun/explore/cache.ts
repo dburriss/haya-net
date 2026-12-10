@@ -4,7 +4,10 @@
 // .NET tool does the same for a cache that has no `docs.json`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
-import { analyseAll, AnalysisError } from "../analyser/analyser.ts";
+import { AnalysisError } from "../analyser/analyser.ts";
+import { analyseAllAsync } from "../analyser/analyseAsync.ts";
+import * as Status from "../fable_output/Haya.Core/Status.ts";
+import { saying, track, type Start } from "../status.ts";
 import { toFableApps } from "../analyser/bridge.ts";
 import { Detail } from "../fable_output/Haya.Core/Types.ts";
 import type { App } from "../fable_output/Haya.Core/Model.ts";
@@ -52,7 +55,7 @@ export interface Loaded {
 }
 
 /** Loads every input (a describe file, or an analysed tsconfig.json or directory, with members and the type graph) and merges them. */
-export const loadApps = (paths: string[], cwd: string, warn: (line: string) => void): Result<Loaded> => {
+export const loadApps = async (paths: string[], cwd: string, warn: (line: string) => void, phase: (label: string) => void = () => {}): Promise<Result<Loaded>> => {
   const apps: App[] = [];
   const typeGraphs: Index.TypeGraph[] = [];
   try {
@@ -63,7 +66,7 @@ export const loadApps = (paths: string[], cwd: string, warn: (line: string) => v
         if (decoded.tag === 1) return fail(decoded.fields[0]);
         apps.push(...decoded.fields[0]);
       } else {
-        const loaded = toFableApps(analyseAll(path, cwd, true));
+        const loaded = toFableApps(await analyseAllAsync(path, cwd, true, phase));
         for (const d of loaded.diagnostics.filter((d) => !d.isError)) warn(`Warning: ${d.message}`);
         const errors = loaded.diagnostics.filter((d) => d.isError);
         if (errors.length > 0) return fail(errors.map((d) => d.message).join("\n"));
@@ -79,9 +82,19 @@ export const loadApps = (paths: string[], cwd: string, warn: (line: string) => v
   return ok({ apps: Array.from(merged), typeGraphs });
 };
 
-/** Analyses `paths` (members and type graph) and writes the index and the names file. Only the lexical search exists here. */
-export const build = (dir: string, cwd: string, paths: string[], warn: (line: string) => void, search = "lexical"): Result<Store> => {
-  const loaded = loadApps(paths, cwd, warn);
+/**
+ * Analyses `paths` (members and type graph, each in a Worker) and writes the index and the names file. Only the lexical search
+ * exists here. `warn` gets the analysis warnings, `phase` the label of each analysis phase.
+ */
+export const build = async (
+  dir: string,
+  cwd: string,
+  paths: string[],
+  warn: (line: string) => void,
+  search = "lexical",
+  phase: (label: string) => void = () => {},
+): Promise<Result<Store>> => {
+  const loaded = await loadApps(paths, cwd, warn, phase);
   if (!loaded.ok) return loaded;
   const { apps, typeGraphs } = loaded.value;
   const inputs = paths.map((p) => resolve(cwd, p));
@@ -157,16 +170,17 @@ const ensureNames = (store: Store) => {
 /**
  * Uses the index when there is one (and no refresh was asked for); otherwise builds it from `--input` paths, the inputs
  * recorded in an earlier index (a refresh), `cache.inputs` from config, or the single tsconfig.json in the current directory.
- * `say` receives the progress lines (the caller sends them to stderr).
+ * `say` receives the progress lines (the caller sends them to stderr); `start` replaces it with a sink (the spinner on a terminal).
  */
-export const loadOrBuild = (
+export const loadOrBuild = async (
   dir: string,
   refresh: boolean,
   cwd: string,
   inputs: string[],
   configured: string[],
   say: (line: string) => void,
-): Result<Store> => {
+  start: Start = saying(say),
+): Promise<Result<Store>> => {
   const exists = existsSync(indexFile(dir));
   if (exists && !refresh) {
     const loaded = load(dir);
@@ -179,12 +193,18 @@ export const loadOrBuild = (
   const chosen = chooseInputs(inputs, recorded, configured, existsSync(tsconfig) ? [tsconfig] : []);
   if (!chosen.ok) return chosen;
   const paths = chosen.value;
-  say(`Building cache for ${paths.map((p) => basename(p)).join(", ")} ...`);
+  const sink = start(paths.map((p) => basename(p)));
   const started = performance.now();
   // a describe file or a cache written by .NET may record a search mode this CLI cannot build: it is lexical here
-  const built = build(dir, cwd, paths, (line) => say(line));
-  if (!built.ok) return built;
-  say(`Cached ${entityCount(built.value)} entities in ${(Math.round(((performance.now() - started) / 1000) * 10) / 10).toString()} s`);
+  const built = await track(
+    sink,
+    (store: Store): [string, string | undefined] => {
+      const line = Status.cachedLine(entityCount(store), Status.seconds(performance.now() - started));
+      return [line, line];
+    },
+    "Building the cache failed",
+    () => build(dir, cwd, paths, sink.warn, "lexical", sink.phase),
+  );
   return built;
 };
 

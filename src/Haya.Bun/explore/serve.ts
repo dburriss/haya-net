@@ -12,7 +12,7 @@ export interface ServeSource {
   viewer: ViewerSettings;
   store: Cache.Store;
   /** Rebuilds the cache from its inputs (what `--refresh` does). */
-  rebuild: () => Cache.Result<Cache.Store>;
+  rebuild: () => Cache.Result<Cache.Store> | Promise<Cache.Result<Cache.Store>>;
   host: string;
   port: number;
   cors: boolean;
@@ -51,7 +51,7 @@ export const listen = (src: ServeSource): Serving => {
       const started = performance.now();
       let next: { store: Cache.Store; snapshot: Serve.Snapshot } | string;
       try {
-        const rebuilt = src.rebuild();
+        const rebuilt = await src.rebuild();
         if (!rebuilt.ok) next = rebuilt.error;
         else {
           const snap = Serve.prepare(src.viewer, rebuilt.value.persisted, rebuilt.value.index);

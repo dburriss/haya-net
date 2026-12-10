@@ -6,7 +6,7 @@
     "fable": "dotnet fable --lang ts --outDir fable_output",
     "typecheck": "tsc --noEmit",
     "start": "bun run haya.ts",
-    "build": "bun run fable && bun run typecheck && bun build --compile haya.ts --outfile dist/haya",
+    "build": "bun run fable && bun run typecheck && bun build --compile haya.ts analyser/worker.ts --outfile dist/haya",
     "test": "bun test",
     "parity": "bun run scripts/parity.ts"
   },

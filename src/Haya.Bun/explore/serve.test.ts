@@ -29,7 +29,7 @@ const withServer = async (cors: boolean, body: (s: { url: string; input: string;
   Bun.spawnSync(["mkdir", "-p", dir]);
   const input = join(dir, "system.json");
   writeFileSync(input, describeJson("Api"));
-  const handle = serveSite({ cwd: dir, cache: join(dir, "cache"), inputs: [input], refresh: false, host: "127.0.0.1", port: 0, cors });
+  const handle = await serveSite({ cwd: dir, cache: join(dir, "cache"), inputs: [input], refresh: false, host: "127.0.0.1", port: 0, cors });
   expect(handle.err).toBe("");
   expect(handle.code).toBe(0);
   try {
