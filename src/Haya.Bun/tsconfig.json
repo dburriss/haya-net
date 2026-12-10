@@ -16,6 +16,8 @@
   },
   "include": [
     "haya.ts",
+    "status.ts",
+    "status.test.ts",
     "analyser/**/*.ts",
     "explore/**/*.ts",
     "scripts/**/*.ts",

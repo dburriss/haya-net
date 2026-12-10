@@ -72,6 +72,28 @@ let ``a terminal gets hide, frames, a phase change and a final line that restore
     Assert.True m.TickerDisposed
     Assert.True m.GuardDisposed
 
+// The same bytes src/Haya.Bun/status.test.ts pins for the Bun shell, so both stacks print identical output.
+[<Fact>]
+let ``the exact bytes of a terminal run are the golden string the Bun shell also asserts`` () =
+    let term, log = fake true
+    let m = Manual()
+    let sink = Busy.create term m.Ticker m.Guard None None "Building cache for Example.sln ..."
+    m.Tick ()
+    sink.Phase "Opening Example.sln"
+    m.Tick ()
+    sink.Phase "Analysing Example"
+    m.Tick ()
+    sink.Succeed "Cached 28 entities in 1.4 s" None
+    let golden =
+        "\u001b[?25l"
+        + "\r\u001b[2K⠋ Building cache for Example.sln ..."
+        + "\r\u001b[2K⠙ Building cache for Example.sln ..."
+        + "\r\u001b[2K⠹ Opening Example.sln"
+        + "\r\u001b[2K⠸ Analysing Example"
+        + "\r\u001b[2K✔ Cached 28 entities in 1.4 s\n"
+        + "\u001b[?25h"
+    Assert.Equal(golden, String.concat "" log)
+
 [<Fact>]
 let ``a warning clears the spinner line and is printed above the next frame`` () =
     let term, log = fake true
