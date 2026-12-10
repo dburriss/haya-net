@@ -396,7 +396,9 @@ for (const e of exploreExamples) {
   const net = join(out, `site-net-${e.prefix}`), bun = join(out, `site-bun-${e.prefix}`);
   run([...["dotnet", "run", "--no-build", "--project", tool, "--"], "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${e.prefix}`), "--input", e.sln], e.dotnetDir);
   run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${e.prefix}`)], e.tsDir);
-  compareSite(e.prefix, net, bun, (t) => withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t)))), withoutNamespaces);
+  // the C# and TypeScript twins are different files, so a component's line in its source link (`#L124`) differs by design
+  const withoutLines = (t: string) => t.replace(/(blob\/HEAD\/[^"#\s]*)#L\d+/g, "$1#L");
+  compareSite(e.prefix, net, bun, (t) => withoutLines(withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t))))), (t) => withoutLines(withoutNamespaces(t)));
 }
 
 // `site serve`: both servers answer the same requests over HTTP from the same describe-file fixture (two starts per tool: one
