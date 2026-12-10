@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 - `repository.baseUrl` (default `https://github.com`) and `repository.default` settings, and the `HAYA_REPOSITORY__BASEURL` and `HAYA_REPOSITORY__DEFAULT` variables. The base URL
   is where a slug `owner/name` lives (GitHub Enterprise, a self-hosted server with a prefix); the default is the repository of an app that names none (never a collaborator).

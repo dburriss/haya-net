@@ -2,12 +2,13 @@
 <Project>
   <PropertyGroup>
     <!-- One version for every package; scripts/publish.fsx rewrites these two. The release tag overrides Version in CI. -->
-    <Version>0.4.0</Version>
-    <PackageReleaseNotes>The generated site offers the Backstage and Datadog catalogs for download: `catalog/backstage.yaml` and `catalog/datadog.yaml` (the same YAML as `haya backstage` and `haya datadog`), linked from the Overview page. `site serve` serves them too.
-The generated site links each component to its source file on GitHub (`&lt;repository&gt;/blob/HEAD/&lt;source&gt;#L&lt;line&gt;`), as the CRC does. The repository is the app's `Repository`: a URL, or an `owner/name` slug (taken to be on github.com). The source is relative to the analysed root, so links are right when that is the repository root. Also `url` on components in the JSON.
-A spinner with a phase label (`Opening X`, `Analysing X`, then a `✔`/`✘` line) on stderr while `crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the explore verbs' cache build,
-`haya site serve` (C# and TypeScript) serves the site over http from memory: html for browsers and json for tools from the same url, chosen by the `Accept` header, a `.json` suffix or `?format=json`
-`haya site generate` (C# and TypeScript) writes a static site: owners, systems, apps and capabilities pages (every responsibility with the apps that provide it) with navigation and search, the explorer, and the
-The html explorer tells a system known only from collaborators apart from an external one: a collaborator system inside the organisation is drawn solid with the plain system glyph (no app count) and labelled "collaborator system", and only a system with the `External` relationship is dashed with the external glyph, as for users. The legend and panel text say which is which.</PackageReleaseNotes>
+    <Version>0.5.0</Version>
+    <PackageReleaseNotes>`repository.baseUrl` (default `https://github.com`) and `repository.default` settings, and the `HAYA_REPOSITORY__BASEURL` and `HAYA_REPOSITORY__DEFAULT` variables. The base URL
+The html explorer's search box is a combobox: Up/Down move a highlight through the results while focus stays in the input, and Enter opens the highlighted one (the first by default).
+A repository slug is resolved to a full URL when the apps are built, so describe output and the cache hold URLs and render the same without the config file. After changing the settings, rebuild the cache (`haya cache build`).
+The describe format is version 0.12. No key changed; `repository` values are full URLs. Older files are still read, and the site still expands their slugs against github.com.
+Datadog `codeLocations` includes apps that gave a slug (it is a URL by then).
+`Merge` compares repositories after resolution, so a slug and its full URL are no longer reported as a conflict.
+Source links on the site are relative to the analysed root, so with a default repository, analysing a subfolder of a monorepo gives wrong links.</PackageReleaseNotes>
   </PropertyGroup>
 </Project>
