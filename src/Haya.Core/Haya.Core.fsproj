@@ -30,6 +30,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="Status.fs" />
         <Compile Include="Types.fs" />
         <Compile Include="Model.fs" />
         <Compile Include="Dependencies.fs" />

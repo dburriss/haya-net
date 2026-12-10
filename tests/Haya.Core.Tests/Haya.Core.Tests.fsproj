@@ -39,6 +39,7 @@
         <Compile Include="McpToolsTests.fs" />
         <Compile Include="QueryCommandTests.fs" />
         <Compile Include="McpServerTests.fs" />
+        <Compile Include="StatusTests.fs" />
     </ItemGroup>
 
     <ItemGroup>
