@@ -210,7 +210,7 @@ const nodeImage = (n) => {
   const parts = [];
   if (n.kind === "system") {
     const count = (appsOf.get(n.id) || []).length;
-    parts.push(glyphG(n.ownSystem ? "System" : "External", GREY, 9, (HEIGHT - 12) / 2));
+    parts.push(glyphG(n.ownSystem || n.relationship !== "External" ? "System" : "External", GREY, 9, (HEIGHT - 12) / 2));
     if (n.ownSystem && count) {
       const t = String(count), w = Math.max(18, t.length * 7 + 10);
       parts.push(`<rect x="${W - w - 7}" y="${(HEIGHT - 16) / 2}" width="${w}" height="16" rx="8" fill="${GREY}"/><text x="${W - 7 - w / 2}" y="${HEIGHT / 2 + 3.7}" font-size="10.5" font-family="system-ui,sans-serif" font-weight="600" fill="#fff" text-anchor="middle">${t}</text>`);
@@ -238,7 +238,7 @@ const factPills = (n) => {
   const pill = (text, color, glyph) => h("span", { class: "pill" }, glyph, text);
   if (n.kind === "component") return out; // a class says what it is in its panel
   if (n.kind === "system") {
-    out.push(pill(n.ownSystem ? `${(appsOf.get(n.id) || []).length} apps` : n.relationship === "External" ? "external" : "other system", GREY, glyphImg(n.ownSystem ? "System" : "External", GREY, 12)));
+    out.push(pill(n.ownSystem ? `${(appsOf.get(n.id) || []).length} apps` : n.relationship === "External" ? "external" : "collaborator system", GREY, glyphImg(n.ownSystem || n.relationship !== "External" ? "System" : "External", GREY, 12)));
   } else if (n.kind === "user") {
     out.push(pill((n.relationship === "External" ? "external " : "") + USER_WORD[userKind(n)], kindColor(userKind(n)), glyphImg(userKind(n), kindColor(userKind(n)), 12)));
   } else {
@@ -339,7 +339,7 @@ const nodeData = (n, includeParent) => {
   return d;
 };
 const classOf = (n) =>
-  n.kind === "system" ? "system" + (n.ownSystem ? "" : " external")
+  n.kind === "system" ? "system" + (n.relationship === "External" && !n.ownSystem ? " external" : "")
   : n.kind === "component" ? "component"
   : n.kind === "user" ? "user" + (n.relationship === "External" ? " external" : "")
   : "app" + (n.hasMeta ? "" : " undoc");
@@ -733,7 +733,7 @@ function nodePanel(n) {
     }
     const members = [...(appsOf.get(n.id) || [])].sort((x, y) => kindOf(x).localeCompare(kindOf(y)) || name(x).localeCompare(name(y)));
     if (n.description) kids.push(h("p", {}, n.description));
-    if (!n.ownSystem) kids.push(h("p", { class: "muted" }, "A system outside the apps documented here, known from collaborators."));
+    if (!n.ownSystem) kids.push(h("p", { class: "muted" }, n.relationship === "External" ? "A system outside the organisation, known from collaborators." : "A system in the organisation with no apps documented here, known from collaborators."));
     if (members.length) {
       const open = isOpen(n.id), all = members.every((a) => shown.has(a));
       kids.push(h("div", { class: "actions" }, !all && act(open ? "Show all apps" : "Open", () => openSystem(n.id)), open && act("Collapse", () => collapseSystem(n.id))));
@@ -790,7 +790,8 @@ function renderPanel() {
 (() => {
   const items = [
     [glyphImg("System", GREY), "System, with its number of apps"],
-    [glyphImg("External", GREY), "Outside the documented systems"],
+    [glyphImg("System", GREY), "Undocumented collaborator system"],
+    [glyphImg("External", GREY), "External system, dashed"],
     [glyphImg("Undocumented", AMBER), "Undocumented: no [App] of its own"],
     ...["Person", "Agent", "MobileApp"]
       .filter((k) => data.nodes.some((n) => n.kind === "user" && userKind(n) === k))

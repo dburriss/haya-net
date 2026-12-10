@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same data as json beside each page. Owners with no apps get no page. The folder comes from `-o`, `site.output` or `output.path`.
   See ADR033 and the site reference.
 
+### Changed
+- The html explorer tells a system known only from collaborators apart from an external one: a collaborator system inside the organisation is drawn solid with the plain system glyph (no app count) and labelled "collaborator system", and only a system with the `External` relationship is dashed with the external glyph, as for users. The legend and panel text say which is which.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
