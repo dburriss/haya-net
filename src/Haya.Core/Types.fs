@@ -34,6 +34,50 @@ type ViewerSettings = { Detail: Detail option; Systems: int list option; Links: 
 module ViewerSettings =
     let none : ViewerSettings = { Detail = None; Systems = None; Links = None }
 
+/// Where repositories live and the repository of an app that names none (ADR037, `repository.baseUrl` and `repository.default`).
+/// An empty `BaseUrl` means slugs are left as written.
+type RepositorySettings = { BaseUrl: string; Default: string }
+
+module RepositorySettings =
+    let defaultBaseUrl = "https://github.com"
+
+    /// Nothing is resolved: a repository stays as written.
+    let none : RepositorySettings = { BaseUrl = ""; Default = "" }
+
+    /// The built-in settings: slugs are on github.com and there is no default repository.
+    let builtIn : RepositorySettings = { BaseUrl = defaultBaseUrl; Default = "" }
+
+    let isUrl (repository: string) = repository.StartsWith "https://" || repository.StartsWith "http://"
+
+    /// An `owner/name` slug: two non-empty parts, no spaces, no scheme.
+    let isSlug (repository: string) =
+        not (isUrl repository)
+        && repository.Split('/').Length = 2
+        && not (repository.Contains " ")
+        && not (repository.Contains ":")
+        && not (repository.StartsWith "/")
+        && not (repository.EndsWith "/")
+
+    /// A slug as `<baseUrl>/owner/name`; a URL or anything else is kept as written. The second part is a warning when the owner of
+    /// the slug is also the last segment of the base, which means the base probably holds the owner (it must not).
+    let expand (settings: RepositorySettings) (repository: string) : string * string list =
+        let repo = repository.Trim()
+        if settings.BaseUrl.Trim() = "" || not (isSlug repo) then repository, []
+        else
+            let baseUrl = settings.BaseUrl.Trim().TrimEnd('/')
+            let url = baseUrl + "/" + repo
+            let owner = repo.Split('/').[0]
+            let last = baseUrl.Substring(baseUrl.LastIndexOf '/' + 1)
+            let warnings =
+                if owner.ToLowerInvariant() = last.ToLowerInvariant() then
+                    [ $"The repository '{repo}' resolved against '{baseUrl}' gives '{url}'; repository.baseUrl should not include the owner" ]
+                else []
+            url, warnings
+
+    /// The repository of an app: its own, else the default, with a slug expanded.
+    let forApp (settings: RepositorySettings) (repository: string) : string * string list =
+        expand settings (if repository.Trim() = "" then settings.Default else repository)
+
 type DescribeCommand = {
     InputPaths: string list
     OutputPath: string

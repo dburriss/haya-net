@@ -29,7 +29,7 @@ Apps that live in one project (a monorepo) are not a case for this page: declare
 
 Apps with the same system and app name (case-insensitive) become one: responsibilities and collaborators are combined
 without duplicates and the first `App` wins. A conflict in description, owner or repository prints
-`Warning: ...` on stderr. Apps without an `App` are never merged. Background: [ADR006](../adr/ADR006-multi-app-system-model.md).
+`Warning: ...` on stderr. Repositories are compared after resolution, so `org/repo` and `https://github.com/org/repo` are not a conflict. Apps without an `App` are never merged. Background: [ADR006](../adr/ADR006-multi-app-system-model.md).
 
 ## Working example
 

@@ -98,7 +98,7 @@ let private describe format apps =
 let ``Describe writes importants only when there are some, and they round-trip`` () =
     let json = describe DataFormat.Json [ withImportant ]
     Assert.Contains("\"importants\"", json)
-    Assert.Contains("\"version\": \"0.11\"", json)
+    Assert.Contains("\"version\": \"0.12\"", json)
     match Decode.apps "x.json" json with
     | Ok [ a ] -> Assert.Equal<ImportantDescriptor list>(withImportant.Importants, a.Importants)
     | other -> failwith $"%A{other}"

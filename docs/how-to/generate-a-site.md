@@ -26,6 +26,11 @@ Open `site/index.html` in a browser. It needs no server.
 - **Capabilities**: every responsibility of every app, once per distinct text, with the apps that provide it and the components that carry it; filter the table as you type, and the nav search finds capabilities too.
 - **Explorer**: the same page as `haya diagram -f html -d components`, under the site's nav bar and search.
 
+Each component links to its source file at `<repository>/blob/HEAD/<path>#L<line>`. The repository is the app's `Repository` (a slug is
+expanded against `repository.baseUrl`) or `repository.default`; see [Configure Haya](configure-haya.md). The path is relative to the folder you
+analysed, so the links are right only when that folder is the repository root. With a default repository this holds for every app, and analysing
+a subfolder of a monorepo gives wrong links.
+
 The pages are built from the attributes, so what shows up is what you annotated. Metadata you left out is left blank. An owner is a
 name written on an app, so an owner that only appears on an external system has no page of its own.
 

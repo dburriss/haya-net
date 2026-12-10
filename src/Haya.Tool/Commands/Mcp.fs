@@ -54,7 +54,7 @@ module McpCommand =
             | Ok cfg ->
                 let d = cacheDir |> Option.orElse (Config.text cfg "cache.path") |> Option.defaultValue IndexStore.defaultDir
                 let includeRefs, globs = Cli.referenceSettings cfg false []
-                Ok (d, Inputs.analysisOptions includeRefs globs false, Config.list cfg "cache.inputs")
+                Ok (d, Inputs.analysisOptions includeRefs globs false |> Inputs.withRepository (Config.repository cfg), Config.list cfg "cache.inputs")
 
         /// What the model reads when a build is running past the wait.
         let buildingText (started: DateTime) =

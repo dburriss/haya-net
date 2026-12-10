@@ -141,7 +141,7 @@ let private sample : App =
 let ``Describe writes the interaction only when there is one, and reads it back`` (file: string) =
     let format = if file.EndsWith ".yaml" then DataFormat.Yaml else DataFormat.Json
     let text = Describe.serialize { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Apps; CurrentDirectory = "" } [ sample ]
-    Assert.Contains("0.11", text)
+    Assert.Contains("0.12", text)
     Assert.Equal(2, text.Split("nteraction").Length - 1)
     Assert.Contains("Publishes", text)
     Assert.Contains("Consumes", text)

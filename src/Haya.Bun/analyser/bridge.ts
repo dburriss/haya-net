@@ -2,7 +2,7 @@
 // Enums are ints in Fable output (see Haya.Core/Model.fs) and lists are fable-library lists.
 import {
   AppModule_ofDescriptors,
-  Partition_apps,
+  Partition_appsWith,
   ProjectContent,
   AppClass,
   ClassUse,
@@ -22,6 +22,7 @@ import {
   ImportantDescriptor,
   type Descriptor_$union,
 } from "../fable_output/Haya.Core/Model.ts";
+import { RepositorySettingsModule_none, type RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
 import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Core/Dependencies.ts";
 import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import { TypeGraph } from "../fable_output/Haya.Core/Index.ts";
@@ -141,7 +142,7 @@ export interface PartitionResult {
  * class reaches the annotated classes behind it whichever package they are in; the partition then drops a dependency
  * that crosses to another app.
  */
-export const toFableApps = (analysis: Analysis): PartitionResult => {
+export const toFableApps = (analysis: Analysis, repository: RepositorySettings = RepositorySettingsModule_none): PartitionResult => {
   // what each annotated class reaches: the dependencies are walked over bare components when the analysis holds no members
   const identities = analysis.annotated.map((c) => ({ name: c.name, source: c.source, constructors: [], members: [] }) satisfies ComponentInfo);
   const walked = Array.from(withDependencies(identities, analysis.typeGraph));
@@ -159,7 +160,7 @@ export const toFableApps = (analysis: Analysis): PartitionResult => {
         ),
       ),
   );
-  const [partitioned, diagnostics] = Partition_apps(ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
+  const [partitioned, diagnostics] = Partition_appsWith(repository, ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
   const graph = analysis.typeGraph;
   const typeGraphs =
     graph.nodes.length === 0

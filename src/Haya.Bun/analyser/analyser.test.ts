@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { AnalysisError, analyse, analyseAll, analyseWithMembers, type CollaboratorInfo, type DescriptorInfo } from "./analyser.ts";
 import { toFableApp, toFableApps } from "./bridge.ts";
+import { RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
 import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 
 const annotations = resolve(import.meta.dir, "../../Haya.TypeScript");
@@ -941,5 +942,25 @@ export class Handler {}`,
     const byName = (n: string) => apps.find((a) => unwrapOption(a.Info!).Name === n)!;
     expect(Array.from(byName("Pub").Collaborators).map((c) => [c.Interaction, c.Direction])).toEqual([[1, 2]]);
     expect(Array.from(byName("Sub").Collaborators).map((c) => [c.Interaction, c.Direction])).toEqual([[2, 1]]);
+  });
+});
+
+describe("repository settings (ADR037)", () => {
+  const imports = `import { App, Responsibility } from "@haya/annotations";\n`;
+  const repositories = (root: string, settings?: RepositorySettings) =>
+    (settings === undefined ? toFableApps(analyseAll(root, root, false)) : toFableApps(analyseAll(root, root, false), settings)).apps.map((a) =>
+      a.Info === undefined ? "" : unwrapOption(a.Info).Repository,
+    );
+  const root = () =>
+    project({
+      "src/main.ts": imports + `@App({ name: "Shop", repository: "org/shop" })\nexport class Main {}\n@Responsibility({ description: "Sells" })\nexport class Sales {}`,
+    });
+
+  test("without settings a slug stays as written", () => {
+    expect(repositories(root())).toEqual(["org/shop"]);
+  });
+
+  test("a base URL expands a slug", () => {
+    expect(repositories(root(), new RepositorySettings("https://ghe.example.com/", ""))).toEqual(["https://ghe.example.com/org/shop"]);
   });
 });

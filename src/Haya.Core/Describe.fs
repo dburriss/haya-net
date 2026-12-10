@@ -18,8 +18,10 @@ module Describe =
     /// 0.9 added the optional per-app `importants` array: the classes marked `[Important]` (ADR028).
     /// 0.10 added the optional `tags` array on responsibilities, collaborators, importants and the app block (ADR029).
     /// 0.11 added the optional `interaction` of a collaborator, `Publishes` or `Consumes` (ADR030).
+    /// 0.12 changed no key: a repository is a full URL (a slug is expanded with `repository.baseUrl`, and an app with none takes
+    /// `repository.default`) when the describe file is made (ADR037).
     [<Literal>]
-    let Version = "0.11"
+    let Version = "0.12"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

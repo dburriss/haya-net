@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `repository.baseUrl` (default `https://github.com`) and `repository.default` settings, and the `HAYA_REPOSITORY__BASEURL` and `HAYA_REPOSITORY__DEFAULT` variables. The base URL
+  is where a slug `owner/name` lives (GitHub Enterprise, a self-hosted server with a prefix); the default is the repository of an app that names none (never a collaborator).
+  An app's own `Repository` wins. A warning is printed when the owner of a slug is also the last segment of the base. See ADR037 and the configuration reference.
+
+### Changed
+- A repository slug is resolved to a full URL when the apps are built, so describe output and the cache hold URLs and render the same without the config file. After changing the settings, rebuild the cache (`haya cache build`).
+- The describe format is version 0.12. No key changed; `repository` values are full URLs. Older files are still read, and the site still expands their slugs against github.com.
+- Datadog `codeLocations` includes apps that gave a slug (it is a URL by then).
+- `Merge` compares repositories after resolution, so a slug and its full URL are no longer reported as a conflict.
+- Source links on the site are relative to the analysed root, so with a default repository, analysing a subfolder of a monorepo gives wrong links.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added

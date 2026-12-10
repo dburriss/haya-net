@@ -26,7 +26,7 @@ module SiteCommand =
         | Ok cfg ->
             let dir = cacheDir |> Option.orElse (Config.text cfg "cache.path") |> Option.defaultValue IndexStore.defaultDir
             let includeRefs, globs = Cli.referenceSettings cfg false []
-            let options = Inputs.analysisOptions includeRefs globs false
+            let options = Inputs.analysisOptions includeRefs globs false |> Inputs.withRepository (Config.repository cfg)
             let configured = Config.list cfg "cache.inputs"
             let load refresh = IndexStore.loadOrBuild dir refresh options currentDirectory inputs configured say
             // only the first build shows the spinner; a rebuild on request (`rebuild`) keeps the plain lines

@@ -95,7 +95,7 @@ module QueryCommand =
             let dir =
                 req.CacheDir |> Option.orElse (Config.text cfg "cache.path") |> Option.defaultValue IndexStore.defaultDir
             let includeRefs, globs = Cli.referenceSettings cfg false []
-            let options = Inputs.analysisOptions includeRefs globs false
+            let options = Inputs.analysisOptions includeRefs globs false |> Inputs.withRepository (Config.repository cfg)
             match! IndexStore.loadOrBuildWith start dir req.Refresh options currentDirectory req.Inputs (Config.list cfg "cache.inputs") with
             | Error e -> return failure e
             | Ok store ->

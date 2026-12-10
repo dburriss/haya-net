@@ -30,6 +30,7 @@ that names the file.
 {
   "dotnet": { "references": { "include": true, "assemblies": ["MyCo.*"] } },
   "output": { "path": "docs/haya", "formats": ["yaml"] },
+  "repository": { "baseUrl": "https://git.example.com", "default": "org/orders" },
   "crc": { "diagram": "apps" },
   "diagram": { "format": "html", "detail": "components" },
   "viewer": { "detail": "apps", "complexity": { "systems": [7, 9, 13, 20], "links": [3, 4, 6, 9] } }
@@ -56,10 +57,26 @@ Environment variable names are `HAYA_`, then the key in upper case with `.` writ
 | `site.output` | directory | Output folder of `site generate`. Beats `output.path` (which gives `<output.path>/site`) |
 | `cache.path` | directory | Directory of the agent query cache built by `haya cache build` (default `.haya/cache`) |
 | `cache.inputs` | list | Solutions or describe files `haya cache build` reads when none are given |
+| `repository.baseUrl` | `http(s)` URL | Where repositories live (default `https://github.com`). A repository written as a slug (`owner/name`) becomes `<baseUrl>/owner/name`. Give the host, plus the install prefix of a self-hosted server (`https://example.com/git`); never the owner. A trailing `/` is trimmed. Anything that is not an `http(s)` URL is an error |
+| `repository.default` | `owner/name` slug or `http(s)` URL | The repository of an app whose `App` names none. An app's own `Repository` wins. Never applied to collaborators, whose `Repository` describes another app |
 | `completion.max` | whole number, 0 or more | Shell completion offers names only when at most this many match what was typed (default `20`; `0` means no cap). An invalid value is read as `20`. See [Enable shell completion](../how-to/enable-shell-completion.md) |
 | `viewer.detail` | `systems`, `apps`, `components`, `members` | How deep the html explorer opens when its address has no view of its own: `systems` collapsed, `apps` every app shown, `components` and `members` also every app opened into its classes (there are classes only if `diagram.detail` includes them) |
 | `viewer.complexity.systems` | four ascending numbers | The stops of the colour ramp for a system's border: apps + relationships. See [Complexity colours](../explanation/complexity-colours.md) |
 | `viewer.complexity.links` | four ascending numbers | The stops of the colour ramp for a line between two systems: relationships |
+
+### Repository resolution
+
+`repository.baseUrl` and `repository.default` are applied when the apps are built, before describe files are merged or written, so a describe
+file holds a full URL for every app that has a repository and renders the same on a machine without your config. They are independent:
+the base URL works without a default, and the default works on `github.com` without a base URL. Order for an app: its own `Repository`, then
+`repository.default`, else none. A slug is expanded against the base URL; a value that is already a URL, or is not a slug, is kept as written.
+The join is literal: if the owner of a slug equals the last path segment of the base (`https://github.com/dburriss` with `dburriss/haya-net`),
+a warning says `repository.baseUrl should not include the owner`, and nothing is rewritten. Environment variables:
+`HAYA_REPOSITORY__BASEURL` and `HAYA_REPOSITORY__DEFAULT`. Decision: [ADR037](../adr/ADR037-repository-base-url.md).
+
+Describe files written before [version 0.12](describe-format.md) keep their slugs; the site still reads those against `github.com`. Changing
+either setting affects describe files and caches built from then on: the cache stores the resolved URL, so after a change rebuild it with
+`haya cache build` (or `--refresh` on a query or `site` command; see [cli-query](cli-query.md#cache)).
 
 The viewer settings are embedded in the page as the optional `viewer` object of the [graph format](graph-format.md).
 

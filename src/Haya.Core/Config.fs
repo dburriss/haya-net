@@ -15,6 +15,10 @@ module Config =
         | KInt
         | KInts
         | KChoice of string list
+        /// An `http://` or `https://` address.
+        | KUrl
+        /// A repository: an `owner/name` slug or an `http(s)` address.
+        | KRepository
 
     type Value =
         | VText of string
@@ -50,6 +54,8 @@ module Config =
           { Key = "datadog.output"; Kind = KText; Doc = "Output file of datadog" }
           { Key = "cache.path"; Kind = KText; Doc = "Directory of the agent query cache (default .haya/cache)" }
           { Key = "cache.inputs"; Kind = KList; Doc = "Solutions or describe files `haya cache build` reads when none are given" }
+          { Key = "repository.baseUrl"; Kind = KUrl; Doc = "Where repositories live (default https://github.com): an owner/name slug is expanded against it. Do not include the owner" }
+          { Key = "repository.default"; Kind = KRepository; Doc = "Repository of an app that names none: owner/name or a URL" }
           { Key = "completion.max"; Kind = KInt; Doc = "Shell completion offers names only when at most this many match what was typed (default 20; 0 means no cap)" }
           { Key = "viewer.detail"; Kind = KChoice detailsAll; Doc = "How deep the html explorer opens at first" }
           { Key = "viewer.complexity.systems"; Kind = KInts; Doc = "Four thresholds colouring a system border by apps + relationships" }
@@ -67,6 +73,8 @@ module Config =
         | KInt -> "a whole number, 0 or more"
         | KInts -> "four comma-separated whole numbers"
         | KChoice xs -> "one of " + String.concat ", " xs
+        | KUrl -> "an http:// or https:// address"
+        | KRepository -> "an owner/name slug or an http:// or https:// address"
 
     let private checkInts (key: string) (xs: int list) =
         // the viewer ramps have exactly four stops, rising
@@ -76,12 +84,24 @@ module Config =
             else Ok (VInts xs)
         else Ok (VInts xs)
 
+    let private checkUrl (info: KeyInfo) (raw: string) : Result<Value, string> =
+        let raw = raw.Trim()
+        if RepositorySettings.isUrl raw && raw.Length > (raw.IndexOf "://") + 3 then Ok (VText (raw.TrimEnd('/')))
+        else Error $"'{raw}' is not valid for {info.Key}: expected {kindName info.Kind}"
+
+    let private checkRepository (info: KeyInfo) (raw: string) : Result<Value, string> =
+        let raw = raw.Trim()
+        if RepositorySettings.isSlug raw || (RepositorySettings.isUrl raw && raw.Length > (raw.IndexOf "://") + 3) then Ok (VText raw)
+        else Error $"'{raw}' is not valid for {info.Key}: expected {kindName info.Kind}"
+
     /// Parses text typed by a person (command line or environment variable) for the key's kind.
     let parseValue (info: KeyInfo) (raw: string) : Result<Value, string> =
         let raw = raw.Trim()
         let bad () = Error $"'{raw}' is not valid for {info.Key}: expected {kindName info.Kind}"
         match info.Kind with
         | KText -> Ok (VText raw)
+        | KUrl -> checkUrl info raw
+        | KRepository -> checkRepository info raw
         | KBool ->
             match raw.ToLowerInvariant() with
             | "true" -> Ok (VBool true)
@@ -137,6 +157,7 @@ module Config =
                     | _ -> None)
             if nums.Length = xs.Length then checkInts info.Key (Array.toList nums) else bad ()
         | KChoice _, JsonValue.String s -> parseValue info s
+        | (KUrl | KRepository), JsonValue.String s -> parseValue info s
         | _ -> bad ()
 
     // ------------------------------------------------------------ layers
@@ -394,6 +415,11 @@ module Config =
         { Detail = detail cfg "viewer.detail"
           Systems = ints cfg "viewer.complexity.systems"
           Links = ints cfg "viewer.complexity.links" }
+
+    /// The repository settings: `repository.baseUrl` (default https://github.com) and `repository.default` (none).
+    let repository (cfg: Resolved) : RepositorySettings =
+        { BaseUrl = text cfg "repository.baseUrl" |> Option.defaultValue RepositorySettings.defaultBaseUrl
+          Default = text cfg "repository.default" |> Option.defaultValue "" }
 
     /// `crc.diagram` as the (L1, L2) flags of the crc command, or None when unset.
     let crcDiagrams (cfg: Resolved) : (bool * bool) option =

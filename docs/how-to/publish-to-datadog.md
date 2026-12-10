@@ -22,8 +22,10 @@ repository or any folder, and only the default branch, is not something Haya has
   and `spec.lifecycle` and `spec.tier` come from `App.Lifecycle` and `App.Tier` when set.
 - `spec.languages` is `dotnet` for a codebase analysed by `Haya.Tool` and `js` for one analysed by `Haya.Bun`. It is
   left out for describe files that do not say, and for entities that are not a `service`.
-- `datadog.codeLocations` holds `App.Repository` only when it is a URL (`https://...`). A slug such as `org/repo` is
-  left out.
+- `datadog.codeLocations` holds the app's repository URL. A slug such as `org/repo` is expanded to a URL when the describe file is built
+  (against `repository.baseUrl`, `https://github.com` by default), and an app with no `Repository` gets `repository.default`, so both appear
+  here. A describe file written before version 0.12 keeps its slug, and a slug is left out of `codeLocations`: regenerate it with `haya describe`.
+  See the [configuration reference](../reference/configuration.md#repository-resolution).
 - A `kind: system` per system, with `spec.components` listing its applications.
 - `spec.dependsOn` lists what an application calls, as `kind:name`. A `service` has no `dependencyOf`, so a relation is
   always written on the caller: an `Upstream` collaborator (which calls this application) depends on it.

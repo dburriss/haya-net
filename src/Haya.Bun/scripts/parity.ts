@@ -195,6 +195,19 @@ compareExamples(
   "Checkout/Checkout.cs",
 );
 
+// Repository settings (ADR037): a base URL and a default repository from the environment expand slugs and fill an app that names none.
+// Only the describe output is compared; both tools resolve in Haya.Core when the descriptors are built.
+{
+  const env = { HAYA_REPOSITORY__BASEURL: "https://ghe.example.com", HAYA_REPOSITORY__DEFAULT: "org/default" };
+  const net = join(out, "net-repository-describe.json");
+  const bun = join(out, "bun-repository-describe.json");
+  run(["dotnet", "run", "--no-build", "--project", tool, "--", "describe", "-o", net, dotnetSln], dotnetCwd, env);
+  run(["bun", "run", hayaTs, "describe", "-o", bun, "."], tsCwd, env);
+  const resolved = readFileSync(net, "utf8");
+  if (!resolved.includes("https://ghe.example.com/org/")) { failed++; console.log("FAIL  repository-describe.json (no slug was expanded)"); }
+  else check("repository-describe.json", net, sameMembers(sameLanguage(readFileSync(bun, "utf8").replaceAll("src/ecomm.ts", "HayaEcomm.cs").replaceAll("src/worker/worker.ts", "../Example.Worker/Worker.cs"))));
+}
+
 // Configuration (ADR020): a local .haya/config.json, a global one and an environment variable, no flags. Both tools run in
 // their own directory with the same files and must write the same files with the same content.
 const configJson = {

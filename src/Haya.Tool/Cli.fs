@@ -72,7 +72,7 @@ module Cli =
                 | Some d -> d
                 | None -> Config.detail cfg "describe.detail" |> Option.defaultValue Detail.Apps
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = sln
                       OutputPath = outputPath
                       Format = format
@@ -105,7 +105,7 @@ module Cli =
             let includeL1Diagram, includeL2Diagram =
                 if c4 > 0 then true, c4 > 1 else Config.crcDiagrams cfg |> Option.defaultValue (false, false)
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = sln; OutputPath = outputPath
                       IncludeL1Diagram = includeL1Diagram
                       IncludeL2Diagram = includeL2Diagram
@@ -139,7 +139,7 @@ module Cli =
                 Matches.tryString Ids.Output m
                 |> Option.defaultWith (fun () -> Config.outputPath cfg "backstage" (defaultFile format "backstage"))
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = sln
                       OutputPath = outputPath
                       Format = format
@@ -174,7 +174,7 @@ module Cli =
                 Matches.tryString Ids.Output m
                 |> Option.defaultWith (fun () -> Config.outputPath cfg "datadog" (defaultFile format "entity.datadog"))
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = sln
                       OutputPath = outputPath
                       Format = format
@@ -214,7 +214,7 @@ module Cli =
             let outputPath: string =
                 Matches.tryString Ids.Output m |> Option.defaultWith (fun () -> Config.outputPath cfg "diagram" defaultOutput)
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = sln
                       OutputPath = outputPath
                       Detail = detail
@@ -262,7 +262,7 @@ module Cli =
                     | [ sln ] -> Ok [ sln ]
                     | _ -> Error "No inputs: pass solutions or describe files, set cache.inputs, or run in a directory with a single *.sln"
             let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
-            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
             return ({ InputPaths = inputs; Dir = dir; Search = search; CurrentDirectory = currentDir }, options)
         }
 

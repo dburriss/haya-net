@@ -1,5 +1,7 @@
 namespace Haya.Core.Analysis
 
+open Haya.Core
+
 /// Direction of a collaboration relative to the component. Mirrors `Haya.Direction`.
 type Direction =
     | Upstream = 1
@@ -358,7 +360,11 @@ module Partition =
     /// - two apps with the same name are an error: the second is ignored.
     /// `components` are the details of the annotated classes; each goes to the app that owns its class, and a class's
     /// dependencies on classes of another app are dropped (a dependency is within one app). Apps come out ordered by name.
-    let apps (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
+    ///
+    /// `repository` (ADR037) resolves repositories as the apps are made, so that what is written out holds full URLs: an app with no
+    /// repository gets `settings.Default`, and a slug (an app's or a collaborator's) is expanded against `settings.BaseUrl`. The default
+    /// is never given to a collaborator, whose repository is that of another app.
+    let appsWith (repository: RepositorySettings) (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
         let declared =
             [ for p in projects do
                 for d in p.Descriptors do
@@ -494,11 +500,23 @@ module Partition =
                 components
                 |> List.filter (fun c -> ownedBy.Contains (c.Name, c.Source))
                 |> List.map (fun c -> { c with Dependencies = c.Dependencies |> List.filter (fun d -> ownedBy.Contains (d.Name, d.Source)) })
+            let note (warnings: string list) =
+                for w in warnings do
+                    if not (diagnostics |> Seq.exists (fun d -> d.Message = w)) then diagnostics.Add (warning w)
+            let resolvedInfo =
+                info |> Option.map (fun i ->
+                    let r, ws = RepositorySettings.forApp repository i.Repository
+                    note ws
+                    { i with Repository = r })
+            let resolvedCollaborator (c: CollaboratorDescriptor) =
+                let r, ws = RepositorySettings.expand repository c.Repository
+                note ws
+                { c with App = ""; Repository = r }
             let app =
-                { Info = info
+                { Info = resolvedInfo
                   // the explicit `App` has done its work: the descriptor sits in its app now, and is not written out
                   Responsibilities = mine |> List.choose (function Responsibility r -> Some { r with App = "" } | _ -> None)
-                  Collaborators = mine |> List.choose (function Collaborator c -> Some { c with App = "" } | _ -> None)
+                  Collaborators = mine |> List.choose (function Collaborator c -> Some (resolvedCollaborator c) | _ -> None)
                   Importants = mine |> List.choose (function Important i -> Some { i with App = "" } | _ -> None)
                   Language = Language.Unknown
                   Components = [] }
@@ -511,3 +529,7 @@ module Partition =
         let result = appList |> List.map build
         let sorted = result |> List.sortBy (fun x -> match x.App.Info with Some i -> lower i.Name, i.System | None -> "", "")
         sorted, List.ofSeq diagnostics
+
+    /// `appsWith` with nothing resolved: repositories stay as the analysers found them.
+    let apps (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
+        appsWith RepositorySettings.none projects components

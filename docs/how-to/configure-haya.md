@@ -38,6 +38,31 @@ haya config set viewer.complexity.links 4,6,9,14
 haya diagram -f html -o diagram.html Example.sln
 ```
 
+## Point source links at GitHub Enterprise or another server
+
+A repository written as `org/repo` is taken to be on `github.com`. Set the base URL once instead of writing the full URL in every `App`:
+
+```bash
+haya config set repository.baseUrl https://git.example.com
+```
+
+`Repository = "org/orders"` now means `https://git.example.com/org/orders`. Give only the host, and the install prefix if the server has one
+(`https://example.com/git`); do not add the owner. Haya warns if the base ends in the same name as the slug's owner.
+
+## Use one repository for every app
+
+When the codebase is a single repository, set it once and leave `Repository` off each `App`:
+
+```bash
+haya config set repository.default org/orders
+```
+
+An app that names its own `Repository` keeps it, and collaborators never get the default. Source links on the site are relative to the folder
+you analyse, so run from the repository root; analysing a subfolder of a monorepo gives wrong links.
+
+These settings apply when the describe file is built. After changing them, rebuild any cache with `haya cache build` and regenerate describe files.
+See the [reference](../reference/configuration.md#repository-resolution).
+
 ## Use an environment variable in CI
 
 ```bash

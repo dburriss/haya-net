@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.11\"", apps)
+    Assert.Contains("\"version\": \"0.12\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]

@@ -17,6 +17,7 @@
         <Compile Include="InMemoryAnalysis.fs" />
         <Compile Include="CustomAttributeTests.fs" />
         <Compile Include="MultiAppTests.fs" />
+        <Compile Include="RepositoryTests.fs" />
         <Compile Include="ImportantTests.fs" />
         <Compile Include="TagTests.fs" />
         <Compile Include="UserTests.fs" />

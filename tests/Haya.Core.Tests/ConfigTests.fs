@@ -190,3 +190,41 @@ let ``The explorer page carries the viewer settings only when set`` () =
     Assert.Contains("\"viewer\"", withViewer)
     Assert.Contains("\"detail\": \"apps\"", withViewer)
     Assert.Contains("\"links\"", withViewer)
+
+[<Fact>]
+let ``Repository settings default to github.com and no default repository`` () =
+    withDirs (fun project _ ->
+        let r = Config.load project |> ok |> Config.repository
+        Assert.Equal("https://github.com", r.BaseUrl)
+        Assert.Equal("", r.Default))
+
+[<Fact>]
+let ``Repository settings are read from the file and the environment beats it`` () =
+    withDirs (fun project _ ->
+        write (Path.Combine(project, ".haya", "config.json")) """{ "repository": { "baseUrl": "https://ghe.example.com/", "default": "org/shop" } }"""
+        let r = Config.load project |> ok |> Config.repository
+        Assert.Equal("https://ghe.example.com", r.BaseUrl) // a trailing / is trimmed
+        Assert.Equal("org/shop", r.Default)
+        Environment.SetEnvironmentVariable("HAYA_REPOSITORY__BASEURL", "https://git.example.org/git")
+        try Assert.Equal("https://git.example.org/git", (Config.load project |> ok |> Config.repository).BaseUrl)
+        finally Environment.SetEnvironmentVariable("HAYA_REPOSITORY__BASEURL", null))
+
+[<Fact>]
+let ``A repository.baseUrl that is not an http address, or a default that is neither slug nor address, is refused`` () =
+    withDirs (fun project _ ->
+        let file = Path.Combine(project, ".haya", "config.json")
+        write file """{ "repository": { "baseUrl": "ftp://example.com" } }"""
+        match Config.load project with
+        | Error m ->
+            Assert.Contains("config.json", m)
+            Assert.Contains("repository.baseUrl", m)
+        | Ok _ -> failwith "expected an error"
+        write file """{ "repository": { "default": "not a slug" } }"""
+        Assert.True(Config.load project |> Result.isError)
+        File.Delete file
+        let target = Config.targetFile project false
+        Assert.True(Config.set target "repository.baseUrl" "github.com" |> Result.isError)
+        Assert.True(Config.set target "repository.baseUrl" "https://" |> Result.isError)
+        Assert.True(Config.set target "repository.default" "a/b/c" |> Result.isError)
+        Config.set target "repository.default" "org/shop" |> ok |> ignore
+        Assert.Equal(Some "org/shop", Config.getFrom target "repository.default" |> ok))

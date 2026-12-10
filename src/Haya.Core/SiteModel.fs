@@ -250,11 +250,12 @@ module SiteModel =
     let internal sourceUrl (repository: string) (source: string) (line: int) : string =
         let repo = repository.Trim().TrimEnd('/')
         let repo = if repo.EndsWith ".git" then repo.Substring(0, repo.Length - 4) else repo
-        let isUrl = repo.StartsWith "https://" || repo.StartsWith "http://"
-        let isSlug = not isUrl && repo.Split('/').Length = 2 && not (repo.Contains " ") && not (repo.Contains ":") && not (repo.StartsWith "/") && not (repo.EndsWith "/")
+        let isUrl = RepositorySettings.isUrl repo
+        let isSlug = RepositorySettings.isSlug repo
         if repo = "" || source = "" || source.Contains "::" || not (isUrl || isSlug) then ""
         else
-            let root = if isSlug then "https://github.com/" + repo else repo
+            // a slug only reaches here from a describe file written before ADR037, which resolves slugs when it is made
+            let root = if isSlug then RepositorySettings.defaultBaseUrl + "/" + repo else repo
             root + "/blob/HEAD/" + source.Replace('\\', '/').TrimStart('/') + (if line > 0 then "#L" + string line else "")
 
     let private componentRef (t: Index.Entity) : ComponentRef = { Name = t.Name; Source = t.Source; Url = sourceUrl t.Repository t.Source t.Line }

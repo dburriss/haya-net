@@ -34,6 +34,7 @@ import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.C
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Config from "./fable_output/Haya.Core/Config.ts";
 import type { Resolved } from "./fable_output/Haya.Core/Config.ts";
+import type { RepositorySettings } from "./fable_output/Haya.Core/Types.ts";
 import { dispatch as dispatchExplore, dispatchSite, registerExplore, siteCommand } from "./explore/commands.ts";
 
 type Format = "json" | "yaml";
@@ -67,14 +68,14 @@ const defaultFile = (format: Format, name: string) => `./${name}.${format}`;
  * `members`, the analyser also collects each annotated class's constructors and public members. The analysis runs in a Worker; the
  * sink shows its phase and gets the diagnostics (printed above the spinner on a terminal).
  */
-const loadOne = async (inputPath: string, members: boolean, sink: Sink): Promise<App[]> => {
+const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings): Promise<App[]> => {
   if (isDescribeFile(inputPath)) {
     if (!existsSync(inputPath)) throw new Error(`File not found: ${inputPath}`);
     const decoded = decodeApps(inputPath, IO_readAllText(inputPath));
     if (decoded.tag === 1) throw new Error(decoded.fields[0]);
     return Array.from(decoded.fields[0]);
   }
-  const { apps, diagnostics } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members, sink.phase));
+  const { apps, diagnostics } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members, sink.phase), repository);
   for (const d of diagnostics) sink.warn(`${d.isError ? "Error" : "Warning"}: ${d.message}`);
   const errors = diagnostics.filter((d) => d.isError);
   if (errors.length > 0) throw new Error(errors.map((d) => d.message).join("\n"));
@@ -82,9 +83,9 @@ const loadOne = async (inputPath: string, members: boolean, sink: Sink): Promise
 };
 
 /** Loads every input and merges them into one system; conflicts between inputs are warned about through the sink. */
-const load = async (inputPaths: string[], members: boolean, sink: Sink) => {
+const load = async (inputPaths: string[], members: boolean, sink: Sink, repository: RepositorySettings) => {
   const loaded: App[] = [];
-  for (const p of inputPaths) loaded.push(...(await loadOne(p, members, sink)));
+  for (const p of inputPaths) loaded.push(...(await loadOne(p, members, sink, repository)));
   const [merged, warnings] = mergeApps(ofArray(loaded));
   for (const w of warnings) sink.warn(`Warning: ${w}`);
   return merged;
@@ -96,6 +97,7 @@ const exec = async (
   inputPaths: string[],
   outputPath: string,
   render: (apps: Awaited<ReturnType<typeof load>>) => string,
+  repository: RepositorySettings,
   members = false,
   busy: Busy = busyOn(),
 ) => {
@@ -105,7 +107,7 @@ const exec = async (
     const sink = busy(undefined, Status.analysingLabel(names));
     const loaded = await track(sink, () => ["Analysed " + names, undefined], `Analysing ${names} failed`, async () => ({
       ok: true as const,
-      value: await load(inputPaths, members, sink),
+      value: await load(inputPaths, members, sink, repository),
     }));
     if (!loaded.ok) return;
     const result = IO_write(outputPath, render(loaded.value));
@@ -178,7 +180,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       // -c decides when given; without it crc.diagram does
       const [l1, l2] = argv.c4 > 0 ? [true, argv.c4 > 1] : (opt(Config.crcDiagrams(cfg)) ?? [false, false]);
       const cmd = new CrcCommand(ofArray(argv.inputPaths), out, l1, l2, process.cwd());
-      return exec("CRC", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => sprintMarkdown(cmd, ds));
+      return exec("CRC", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => sprintMarkdown(cmd, ds), Config.repository(cfg));
     },
   )
   .command(
@@ -195,7 +197,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const detail = pick<"apps" | "components" | "members">(argv.detail, opt(Config.text(cfg, "describe.detail")), "apps");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "describe", defaultFile(format, "haya"));
       const cmd = new DescribeCommand(ofArray(argv.inputPaths), out, dataFormat(format), details[detail], process.cwd());
-      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), detail === "members");
+      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), Config.repository(cfg), detail === "members");
     },
   )
   .command(
@@ -210,7 +212,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const format = pick<Format>(argv.format, opt(Config.format(cfg, "backstage", ofArray(["json", "yaml"]))), "yaml");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "backstage", defaultFile(format, "backstage"));
       const cmd = new BackstageCommand(ofArray(argv.inputPaths), out, dataFormat(format), process.cwd());
-      return exec("Backstage", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateCatalog(cmd, ds));
+      return exec("Backstage", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateCatalog(cmd, ds), Config.repository(cfg));
     },
   )
   .command(
@@ -225,7 +227,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const format = pick<Format>(argv.format, opt(Config.format(cfg, "datadog", ofArray(["json", "yaml"]))), "yaml");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "datadog", defaultFile(format, "entity.datadog"));
       const cmd = new DatadogCommand(ofArray(argv.inputPaths), out, dataFormat(format), process.cwd());
-      return exec("Datadog", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDatadogCatalog(cmd, ds));
+      return exec("Datadog", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDatadogCatalog(cmd, ds), Config.repository(cfg));
     },
   )
   .command(
@@ -243,7 +245,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const html = format === "html";
       const out = argv["output-path"] ?? Config.outputPath(cfg, "diagram", html ? "./diagram.html" : "./c4-system-context.mermaid");
       const cmd = new DiagramCommand(ofArray(argv.inputPaths), out, details[detail], html ? DiagramFormat.Html : DiagramFormat.Mermaid, Config.viewer(cfg), process.cwd());
-      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), detail === "members");
+      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members");
     },
   )
   .command(siteCommand(dispatchSite))
