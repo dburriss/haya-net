@@ -4,7 +4,7 @@ Nine systems of an imaginary company (Storefront, Ordering, Billing, Catalog, Wa
 and Analytics) shown as one graph, with the users of its apps (`user: true`, as `User` declares them): people (a customer of
 the storefront, a picker in the warehouse, an analyst), a mobile app (the shopper app), and AI agents (a support agent that
 issues refunds, a reporting agent, and a partner's shopping assistant), each with its own `kind` (`Person`, `MobileApp`, `Agent`). It is too big for a readable level 2 Mermaid diagram, which is what the
-[interactive explorer](https://dburriss.github.io/haya-net/) is for.
+[interactive explorer](https://dburriss.github.io/haya-net/explorer/) is for.
 
 Each team publishes the describe file for its own system (`haya describe -o describe/orders.yaml Orders/Orders.sln` in its
 repository). Someone merges them centrally: [describe/](describe) holds one file per system, and a single `haya diagram`
@@ -15,7 +15,7 @@ constructors, public members and dependencies on the app's other classes (a `com
 Every app's code is C# (`.cs`) or TypeScript (`.ts`), the two languages Haya analyses, and the member types are written in
 the class's own language (`Task<…>` or `Promise<…>`).
 
-The live page is built in CI from this folder (`.github/workflows/pages.yml`) on every push to `main` that touches `src/` or
+The live site (`haya site generate`, with the explorer at `/explorer/`) is built in CI from this folder (`.github/workflows/pages.yml`) on every push to `main` that touches `src/` or
 here. For the how-to, see [Document several systems together](../../docs/how-to/document-multiple-systems.md).
 
 ## Run it

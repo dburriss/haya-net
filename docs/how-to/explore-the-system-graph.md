@@ -38,7 +38,7 @@ happens at `members`, and the page is a snapshot: a page made with `--detail com
 between them, and the browser cannot add them. If classes you expect to be connected look unrelated, export again with
 `--detail members`. Lines only join classes of the same app, so a class shared by two apps shows its own lines inside each one.
 
-To see one first, open the [live example](https://dburriss.github.io/haya-net/), built in CI from [examples/org-explorer](../../examples/org-explorer).
+To see one first, open the [live example](https://dburriss.github.io/haya-net/explorer/), built in CI (the live example is the whole [generated site](https://dburriss.github.io/haya-net/)) from [examples/org-explorer](../../examples/org-explorer).
 
 ## Read the page
 

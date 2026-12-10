@@ -1,6 +1,6 @@
-name: Publish explorer to GitHub Pages
+name: Publish site to GitHub Pages
 
-# Builds the interactive explorer from examples/org-explorer and publishes it at
+# Builds the site (owners, systems, apps, capabilities and the interactive explorer) from examples/org-explorer and publishes it at
 # https://dburriss.github.io/haya-net/. No HTML is committed. One-time setup: Settings, Pages, Source: GitHub Actions.
 on:
   push:
@@ -38,18 +38,23 @@ jobs:
       - name: Build
         run: dotnet build src/Haya.Tool --configuration Release
 
-      # The input paths go last. ViewerAssets.fs is committed, so Bun is not needed.
-      - name: Generate explorer
+      # `site generate` takes no positional inputs: each describe file is an --input, and the cache is built from them.
+      # ViewerAssets.fs is committed, so Bun is not needed.
+      - name: Generate site
         run: |
-          mkdir -p _site
-          dotnet run --no-build --configuration Release --project src/Haya.Tool -- diagram -f html --detail members -o _site/index.html examples/org-explorer/describe/*
+          inputs=()
+          for f in examples/org-explorer/describe/*; do inputs+=(--input "$f"); done
+          dotnet run --no-build --configuration Release --project src/Haya.Tool -- site generate -o _site --cache "$RUNNER_TEMP/haya-cache" "${inputs[@]}"
 
       - name: Smoke test
         run: |
-          test -f _site/index.html || { echo "_site/index.html is missing"; exit 1; }
-          size=$(wc -c < _site/index.html)
-          [ "$size" -ge 100000 ] || { echo "_site/index.html is only $size bytes"; exit 1; }
-          grep -q 'id="haya-data"' _site/index.html || { echo 'no id="haya-data" in _site/index.html'; exit 1; }
+          for p in index.html owners/index.html systems/index.html capabilities/index.html explorer/index.html assets/search.json; do
+            test -f "_site/$p" || { echo "_site/$p is missing"; exit 1; }
+          done
+          size=$(wc -c < _site/explorer/index.html)
+          [ "$size" -ge 100000 ] || { echo "_site/explorer/index.html is only $size bytes"; exit 1; }
+          grep -q 'id="haya-data"' _site/explorer/index.html || { echo 'no id="haya-data" in _site/explorer/index.html'; exit 1; }
+          ls _site/apps/*/*/index.html > /dev/null || { echo "no app pages"; exit 1; }
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
