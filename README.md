@@ -84,12 +84,12 @@ so it stays current and a new joiner has somewhere to start exploring.
 
 ## Documentation
 
-Organised by [Diataxis](https://diataxis.fr/), starting at the [docs index](docs/index.md):
+Organised by [Diataxis](https://diataxis.fr/), starting at the [docs](docs/README.md):
 
 | I want to... | Go to |
 | --- | --- |
 | Learn Haya by doing | [Tutorials](docs/tutorials/getting-started-csharp.md) |
-| Get a specific job done | [How-to guides](docs/index.md#how-to-guides-get-a-specific-job-done) |
+| Get a specific job done | [How-to guides](docs/README.md#how-to-guides-get-a-specific-job-done) |
 | Look up a flag or attribute | [CLI](docs/reference/cli.md), [Attributes](docs/reference/attributes.md) |
 | Give a coding agent the architecture | [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md), [MCP tools](docs/reference/mcp-tools.md) |
 | Understand why it works this way | [Concepts](docs/explanation/concepts.md), [ADRs](docs/adr/README.md) |
