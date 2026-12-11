@@ -26,6 +26,19 @@ registered but wrapped by nothing), put it on the class that calls the SDK; if t
 - Publishing events: the publisher (or the service that calls the broker), `Interaction.Publishes`.
 - Consuming events: the handler or consumer that receives the message, `Interaction.Consumes`.
 
+## Shared adapter projects
+
+When the client lives in a library several apps reference (a shared `Payments.Client` project), put the `Collaborator` on
+the client implementation, once for each app that actually calls it, each with its own `App =`. Do not put one on the
+library for "everyone", and do not add one for an app that only references the project but never calls it.
+
+## Controllers with the same caller share one DataDescription
+
+Each distinct `DataDescription` on a `User` or an `Upstream` `Collaborator` draws its own arrow in the diagram. When
+several controllers are called by the same caller, give them the same `DataDescription` (describe what the caller does
+with the app, not which controller it hits), or the diagram shows one arrow per controller. Write a different one only
+when the caller really sends different data.
+
 ## Where Responsibility goes: thin edges, orchestrating core
 
 A controller or message handler is usually a thin layer: it translates a request into a call. Find who does the work.
