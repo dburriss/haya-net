@@ -71,6 +71,36 @@
       ]
     },
     {
+      "id": 10,
+      "name": "placement-startup-vs-clients",
+      "scenario": "s6",
+      "prompt": "this is an orders service for our web shop that I just inherited: an API, a worker and a shared core library. can you get Haya set up on it so I can see the architecture and click around? I want to know who uses it, what it depends on, and what each app is responsible for.",
+      "expected_output": "Two apps (API, worker) with App on Program/Startup only; User on OrdersController; Collaborators on PaymentsClient, WarehouseClient, NotificationsClient, PaymentSettledHandler (queue consumer) and not on Startup; Responsibility on PlaceOrderUseCase/ConfirmOrderUseCase (once per app) and not on the thin controller or handler; Important on OrderPricing.",
+      "assertions": [
+        "Program/Startup carry only App",
+        "collaborators sit on clients, handlers and stores, not Startup",
+        "Responsibility is on the orchestrating use cases, not the thin controller or handler",
+        "User sits on the controller",
+        "the shared core use cases name their app",
+        "OrderPricing carries Important"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "placement-layered-choices",
+      "scenario": "s7",
+      "prompt": "this is the shipping service for our web shop, split into api, application, domain and infrastructure projects, and I need to understand how it works. can you get Haya set up on it so I can see the architecture and click around? I want to know who uses it, what it depends on, and what it is responsible for.",
+      "expected_output": "One app, App on Program/Startup only. Collaborators on the class that does the call: ParcelCo on CarrierApiClient, the database on PostgresShipmentStore, shipment-events on KafkaShipmentEvents (Publishes), carrier.status-updated on ShipmentStatusHandler (Consumes), the Postcode service on AddressLookupService; none on Startup or InfrastructureModule. Responsibility on CreateShipmentUseCase and UpdateShipmentStatusUseCase (behind thin edges) and on RatesController (fat, no use case), not on ShipmentsController, ShipmentStatusHandler or the ShipmentService facade. User on ShipmentsController. Important on CarrierSelectionPolicy only.",
+      "assertions": [
+        "Startup, Program and the DI module hold only App",
+        "each collaborator is on the class that makes the call",
+        "Responsibility is on the orchestrating use cases, and on the fat RatesController",
+        "no Responsibility on thin controller, thin handler or pass-through facade",
+        "User on ShipmentsController",
+        "Important on CarrierSelectionPolicy, not the plain validator"
+      ]
+    },
+    {
       "id": 6,
       "name": "explore-impact-events",
       "scenario": "x1",

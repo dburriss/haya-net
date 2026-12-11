@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a throwaway copy of an eval scenario with every Haya annotation stripped out.
 
-    python3 build_scenario.py <s1|s2|s3|s4|s5|x1|x2|x3|x4> <name> <workdir>
+    python3 build_scenario.py <s1|s2|s3|s4|s5|s6|s7|x1|x2|x3|x4> <name> <workdir>
 
 s* scenarios strip the annotations and ask the agent to add them. x* scenarios keep the annotations (the repo already
 uses Haya) and ask questions: the agent reads the architecture and writes its answer to out/answer.md.
@@ -26,7 +26,7 @@ S = WORK / f"{SCN}-{NAME}"
 # where each scenario's project lives, relative to the scenario root
 LAYOUT = {
     "s1": "examples/dotnet", "s2": "examples/monorepo/dotnet", "s3": "examples/dotnet",
-    "s4": "examples/typescript/example", "s5": "examples/inventory",
+    "s4": "examples/typescript/example", "s5": "examples/inventory", "s6": "examples/orders", "s7": "examples/shipping",
     "x1": "examples/dotnet", "x2": "examples/monorepo/dotnet", "x3": "examples/dotnet", "x4": "examples/dotnet",
 }
 
@@ -87,6 +87,18 @@ elif SCN == "s5":
     subprocess.run(["dotnet", "new", "sln", "-n", "Inventory", "--format", "sln"], cwd=D, check=True, capture_output=True)
     subprocess.run(["dotnet", "sln", "Inventory.sln", "add", "Inventory.Api/Inventory.Api.csproj",
                     "Inventory.Sync/Inventory.Sync.csproj"], cwd=D, check=True, capture_output=True)
+
+elif SCN == "s6":  # three projects: two apps and a shared core library; Startup classes hold only wiring
+    rsync(HERE / "fixtures/s6", D)
+    subprocess.run(["dotnet", "new", "sln", "-n", "Orders", "--format", "sln"], cwd=D, check=True, capture_output=True)
+    subprocess.run(["dotnet", "sln", "Orders.sln", "add", "Orders.Api/Orders.Api.csproj", "Orders.Core/Orders.Core.csproj",
+                    "Orders.Worker/Orders.Worker.csproj"], cwd=D, check=True, capture_output=True)
+
+elif SCN == "s7":  # one app over four layers; every attribute has several plausible classes (see grade.py PLACEMENT)
+    rsync(HERE / "fixtures/s7", D)
+    subprocess.run(["dotnet", "new", "sln", "-n", "Shipping", "--format", "sln"], cwd=D, check=True, capture_output=True)
+    subprocess.run(["dotnet", "sln", "Shipping.sln", "add", *[f"Shipping.{x}/Shipping.{x}.csproj" for x in ("Api", "Application", "Domain", "Infrastructure")]],
+                   cwd=D, check=True, capture_output=True)
 
 if SCN == "s1":  # add a broker, a publisher and a consumer
     with open(D / "Example/HayaEcomm.cs", "a") as f:

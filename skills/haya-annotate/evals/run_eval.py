@@ -28,7 +28,7 @@ name = f"{a.arm}{a.rep}"
 S = Path(subprocess.run([sys.executable, HERE / "build_scenario.py", a.scenario, name, work], check=True,
                         capture_output=True, text=True).stdout.strip().splitlines()[-1])
 D = {"s1": "examples/dotnet", "s2": "examples/monorepo/dotnet", "s3": "examples/dotnet", "s4": "examples/typescript/example",
-     "s5": "examples/inventory", "x1": "examples/dotnet", "x2": "examples/monorepo/dotnet", "x3": "examples/dotnet", "x4": "examples/dotnet"}[a.scenario]
+     "s5": "examples/inventory", "s6": "examples/orders", "s7": "examples/shipping", "x1": "examples/dotnet", "x2": "examples/monorepo/dotnet", "x3": "examples/dotnet", "x4": "examples/dotnet"}[a.scenario]
 if a.skill_dir:
     dst = S / ".claude/skills/haya-annotate"; dst.mkdir(parents=True)
     shutil.copy(Path(a.skill_dir) / "SKILL.md", dst / "SKILL.md")

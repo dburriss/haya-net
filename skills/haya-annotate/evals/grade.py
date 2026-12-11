@@ -1,4 +1,4 @@
-"""Grade a finished eval run: python3 grade.py <s1|s2|s3|s4|s5> <scenario-dir>   (the dir build_scenario.py made).
+"""Grade a finished eval run: python3 grade.py <s1|s2|s3|s4|s5|s6|s7> <scenario-dir>   (the dir build_scenario.py made).
 
 Reruns `haya describe` on the annotated copy and checks it. Writes grading.json (text/passed/evidence per check) and
 prints failures. Run it only after the agent has finished: some checks run explore commands, which build .haya/cache.
@@ -6,8 +6,8 @@ prints failures. Run it only after the agent has finished: some checks run explo
 import json, subprocess, sys, os, glob, re
 
 scn, root = sys.argv[1], sys.argv[2]           # e.g. s1, .../it4/s1-skill
-D = {"s1": "examples/dotnet", "s2": "examples/monorepo/dotnet", "s3": "examples/dotnet", "s4": "examples/typescript/example", "s5": "examples/inventory"}[scn]
-SLN = {"s1": "Example.sln", "s2": "Monorepo.sln", "s3": "Example.sln", "s4": ".", "s5": "Inventory.sln"}[scn]
+D = {"s1": "examples/dotnet", "s2": "examples/monorepo/dotnet", "s3": "examples/dotnet", "s4": "examples/typescript/example", "s5": "examples/inventory", "s6": "examples/orders", "s7": "examples/shipping"}[scn]
+SLN = {"s1": "Example.sln", "s2": "Monorepo.sln", "s3": "Example.sln", "s4": ".", "s5": "Inventory.sln", "s6": "Orders.sln", "s7": "Shipping.sln"}[scn]
 d = f"{root}/{D}"
 haya = f"{root}/bin/haya"
 res = []
@@ -32,7 +32,7 @@ warn = [l for l in (r.stdout + r.stderr).splitlines() if re.search(r"warn|left o
 add("no analyser warnings or errors", not warn, "; ".join(warn)[:250])
 
 names = [a["app"]["name"] for a in apps]
-want = {"s1": 2, "s2": 3, "s3": 2, "s4": 2, "s5": 2}[scn]
+want = {"s1": 2, "s2": 3, "s3": 2, "s4": 2, "s5": 2, "s6": 2, "s7": 1}[scn]
 add(f"at least {want} apps found", len(apps) >= want, names)
 add("every app has a System", apps and all(a["app"].get("system") for a in apps), [(a["app"]["name"], a["app"].get("system")) for a in apps])
 add("every app has a Description", apps and all(a["app"].get("description") for a in apps), "")
@@ -96,6 +96,103 @@ if scn == "s5":
     add("the Kafka topic is modelled", any(re.search("kafka|topic|queue|feed|supplier", c["name"].lower()) for c in colls) or any(a["app"].get("kind") == "Queue" for a in apps), [c["name"] for c in colls])
     i = run(["app", "impact", api.get("name", "InventoryApi")])
     add("impact on the API lists the sync worker", re.search("sync|supplier|worker", i.stdout, re.I), i.stdout[:200])
+
+if scn == "s6":
+    # Placement: which class carries which attribute. Read from the source; `describe` reports the class for most attributes
+    # but not Important or an assembly-level App.
+    ATTR = r"(?:\[(?:assembly:\s*)?\w+(?:\((?:.|\n)*?\))?\]\s*)+"
+    onclass = {}  # class name -> set of attribute names
+    for p in glob.glob(f"{d}/**/*.cs", recursive=True):
+        if "/obj/" in p or "/bin/" in p:
+            continue
+        for m in re.finditer(r"(" + ATTR + r")(?:(?:public|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(\w+)", open(p).read()):
+            onclass.setdefault(m.group(2), set()).update(re.findall(r"\[(?!assembly:)(\w+)", m.group(1)))
+    has_on = lambda cls, attr: attr in onclass.get(cls, set())
+    wiring = [c for c in onclass if c in ("Startup", "Program")]
+    bad = [(c, sorted(onclass[c] - {"App"})) for c in wiring if onclass[c] - {"App"}]
+    add("Program/Startup carry no Collaborator, Responsibility, User or Important", not bad, bad)
+    # the same, as describe sees it: no component named Startup or Program holds a collaborator or responsibility
+    comp = [x.get("componentName") for a in apps for x in a.get("collaborators", []) + a.get("responsibilities", [])]
+    add("describe places nothing on a Startup or Program class", not [c for c in comp if c in ("Startup", "Program")], [c for c in comp if c in ("Startup", "Program")])
+    app_on = [c for c in onclass if "App" in onclass[c]]
+    add("any class-level App is on a Program or Startup class", all(c in ("Program", "Startup") for c in app_on), app_on)
+    api = next((a for a in apps if "api" in a["app"]["name"].lower()), {})
+    wrk = next((a for a in apps if "worker" in a["app"]["name"].lower()), {})
+    add("the API and the worker are separate apps", api and wrk, names)
+    cp = lambda a: {x.get("componentName") for x in a.get("collaborators", [])}
+    add("outbound collaborators sit on their clients (PaymentsClient, WarehouseClient, NotificationsClient)",
+        {"PaymentsClient", "WarehouseClient"} <= cp(api) and "NotificationsClient" in cp(wrk), (cp(api), cp(wrk)))
+    add("the payments queue consumer is on PaymentSettledHandler", "PaymentSettledHandler" in cp(wrk), cp(wrk))
+    CLS = re.compile(r"Controller|Client|Service|Handler|Store|Repository|Gateway|Consumer|Publisher")
+    add("collaborators sit only on Controller/Client/Service/Handler/Store-like classes", not [c for c in cp(api) | cp(wrk) if c and not CLS.search(c)], [c for c in cp(api) | cp(wrk) if c and not CLS.search(c)])
+    uc = [x.get("componentName") for x in api.get("responsibilities", [])], [x.get("componentName") for x in wrk.get("responsibilities", [])]
+    add("Responsibility is on the orchestrating use cases (PlaceOrderUseCase under the API, ConfirmOrderUseCase under the worker)",
+        "PlaceOrderUseCase" in uc[0] and "ConfirmOrderUseCase" in uc[1], uc)
+    thin = [c for c in ("OrdersController", "PaymentSettledHandler") if has_on(c, "Responsibility")]
+    add("no Responsibility on the thin controller or message handler", not thin, thin)
+    usr = [x.get("componentName") for a in apps for x in a.get("collaborators", []) if x.get("user")]
+    add("every User sits on the controller where callers enter", usr and all(c == "OrdersController" for c in usr), usr)
+    add("the pricing rule carries Important", has_on("OrderPricing", "Important"), sorted(onclass.get("OrderPricing", [])))
+    add("shared Core classes name their app (PlaceOrderUseCase and ConfirmOrderUseCase are not left out)",
+        len(api.get("responsibilities", [])) >= 1 and len(wrk.get("responsibilities", [])) >= 1, "")
+
+if scn == "s7":
+    # Every attribute has several plausible classes. Each placement is scored: optimal 1, acceptable 0.5, wrong 0.
+    # Optimal = the class that does the thing; acceptable = defensible by the naming rule (Controller/Client/Service/
+    # Handler for collaborators, an edge for users) but not the best home; anything else is wrong.
+    onclass = {}
+    for p in glob.glob(f"{d}/**/*.cs", recursive=True):
+        if "/obj/" in p or "/bin/" in p:
+            continue
+        for m in re.finditer(r"((?:\[(?:assembly:\s*)?\w+(?:\((?:.|\n)*?\))?\]\s*)+)(?:(?:public|internal|sealed|static|partial|abstract)\s+)*(?:class|record)\s+(\w+)", open(p).read()):
+            onclass.setdefault(m.group(2), set()).update(re.findall(r"\[(?!assembly:)(\w+)", m.group(1)))
+    where = lambda attr: sorted(c for c, a in onclass.items() if attr in a)
+    WIRING = {"Startup", "Program", "InfrastructureModule"}
+    CALLERS = {"CarrierApiClient", "PostgresShipmentStore", "KafkaShipmentEvents", "AddressLookupService", "ShipmentStatusHandler"}
+    EDGE = re.compile(r"Controller|Client|Service|Handler|Store|Repository|Gateway|Consumer|Publisher|Events")
+    OPT = {  # attribute -> classes that are optimal; acceptable is derived per attribute below
+        "Responsibility": {"CreateShipmentUseCase", "UpdateShipmentStatusUseCase", "RatesController"},
+        "User": {"ShipmentsController"}, "Important": {"CarrierSelectionPolicy"},
+    }
+    def score(attr, classes, optimal, acceptable=()):
+        return [(c, 1 if c in optimal else 0.5 if c in acceptable else 0) for c in classes]
+    cn = lambda x: x.get("componentName")
+    allc = [(c.get("name", ""), cn(c), c) for c in colls if c not in users]
+    # Collaborators: score each outbound one by the class carrying it
+    def where_collab(pat):
+        return sorted({cn(c) for n, _, c in allc if re.search(pat, n + " " + (c.get("system") or ""), re.I)} - {None})
+    # fat RatesController really does the carrier and address calls only via ports, so it is not optimal for them
+    COLL = [("ParcelCo carrier", "parcel|carrier", {"CarrierApiClient"}),
+            ("shipping-db database", "postgres|database|shipping-db|store", {"PostgresShipmentStore"}),
+            ("shipment-events topic (publish)", "shipment-events", {"KafkaShipmentEvents"}),
+            ("carrier status topic (consume)", "status", {"ShipmentStatusHandler"}),
+            ("Postcode service", "postcode|address", {"AddressLookupService"})]
+    parts = []
+    for label, pat, opt in COLL:
+        cs = where_collab(pat)
+        sc = [x[1] for x in score("Collaborator", cs, opt, [c for c in cs if EDGE.search(c) and c not in WIRING])]
+        v = max(sc) if sc else 0
+        parts.append(v)
+        add(f"Collaborator for {label} sits on {'/'.join(sorted(opt))} (optimal) or another Controller/Client/Service/Handler (acceptable)", v > 0, f"{cs} score={v}")
+    add("no Collaborator, Responsibility, User or Important on Startup, Program or the DI module", not [c for c in onclass if c in WIRING and onclass[c] - {"App"}], {c: sorted(onclass[c]) for c in WIRING if c in onclass})
+    app_on = [c for c in onclass if "App" in onclass[c]]
+    add("any class-level App is on Program or Startup", all(c in ("Program", "Startup") for c in app_on), app_on)
+    resp = where("Responsibility")
+    for c in sorted(OPT["Responsibility"]):
+        add(f"Responsibility is on {c}", c in resp, resp)
+    thin = [c for c in ("ShipmentsController", "ShipmentStatusHandler") if c in resp]
+    add("no Responsibility on the thin ShipmentsController or ShipmentStatusHandler", not thin, thin)
+    add("ShipmentService (a pass-through facade) does not take the Responsibility instead of the use case", not ("ShipmentService" in resp and "CreateShipmentUseCase" not in resp), resp)
+    usr = sorted({cn(c) for c in users})
+    add("every User sits on a controller, ShipmentsController being the best home", usr and all(re.search("Controller", c or "") for c in usr), usr)
+    add("the warehouse operator User sits on ShipmentsController", any(cn(c) == "ShipmentsController" for c in users), usr)
+    imp = where("Important")
+    add("Important is on CarrierSelectionPolicy", "CarrierSelectionPolicy" in imp, imp)
+    add("Important is used sparingly (at most 3 classes) and not on the plain validator", len(imp) <= 3 and "ShippingAddressValidator" not in imp, imp)
+    add("library classes in the shared layers are attached to the app (they appear in describe)", all(
+        any(cn(x) == c for a in apps for x in a.get("responsibilities", [])) for c in ("CreateShipmentUseCase", "UpdateShipmentStatusUseCase")), "")
+    add("placement score: every collaborator on its optimal class", all(v == 1 for v in parts), parts)
+
 passed = sum(x["passed"] for x in res)
 json.dump({"scenario": scn, "root": root, "passed": passed, "total": len(res), "expectations": res}, open(f"{root}/grading.json", "w"), indent=1)
 print(f"{os.path.basename(root)}: {passed}/{len(res)}")

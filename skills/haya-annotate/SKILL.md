@@ -49,6 +49,9 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
    property you can source (see step 1). A person, agent or mobile app that calls the system is a `User` (declare
    each once); another app or system is a `Collaborator`. Names and enum values are in `references/attributes.md`:
    use those, never guess. "Sparingly" is about classes: a class shared by several apps still gets one per app.
+   Which class gets which attribute matters as much as which attributes: `App` on `Program`/`Startup`, `User` and
+   `Collaborator` on the controllers, clients and handlers that do the talking (never on `Startup`), `Responsibility` on the
+   class that does the work, often a use case behind a thin controller. See `references/placement-csharp.md`.
    Run the build before `haya`: a wrong enum or property name is an error naming the attribute, property and
    file:line, so read it and fix that line.
 4. **Generate and look**: run `haya crc -cc <solution>` first, then open the explorer
