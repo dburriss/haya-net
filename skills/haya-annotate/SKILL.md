@@ -45,7 +45,7 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
    `dotnet add package Haya --prerelease` in each project. TypeScript: `@haya/annotations` and the Bun CLI are not
    on npm yet; the TypeScript tutorial below builds them from a clone of the repo.
 3. **Annotate** in this order, stopping when the picture is useful: `App` on each entry point, then
-   `User`/`Collaborator` at the edges, then `Responsibility` on use cases, then `Important` sparingly. Fill every
+   `User`/`Collaborator` at the edges, then `Responsibility` on use cases, then `Important` sparingly (never on a class that already has a `Collaborator` or `Responsibility`). Fill every
    property you can source (see step 1). A person, agent or mobile app that calls the system is a `User` (declare
    each once); another app or system is a `Collaborator`. Names and enum values are in `references/attributes.md`:
    use those, never guess. "Sparingly" is about classes: a class shared by several apps still gets one per app.

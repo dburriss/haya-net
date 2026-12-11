@@ -10,7 +10,7 @@ signal.
 | `User` | Where outside callers enter: controllers, minimal-API endpoint classes, message or MCP tool entry points. | `Startup`, `Program`, anything callers never reach directly. |
 | `Collaborator` | The class that talks to the other side: names containing `Controller`, `Client`, `Service`, `Handler`, plus `Gateway`, `Store`, `Repository`, `Publisher`, `Consumer`. | `Startup` or `Program`. They register the clients and read the base URLs, but they do not interact with the collaborator. |
 | `Responsibility` | The class that does the work (see below). | Wiring, DTOs, entities, one per method. |
-| `Important` | The one class holding a rule or decision someone must find (pricing, retry policy, a legacy parser). | Anything merely central or large. |
+| `Important` | The one class holding a rule or decision someone must find (pricing, retry policy, a legacy parser). | Anything merely central or large, and any class that already carries a `Collaborator` or `Responsibility` (it is findable already). |
 
 ## Startup and Program are wiring
 

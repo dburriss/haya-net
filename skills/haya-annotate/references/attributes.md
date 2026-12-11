@@ -81,5 +81,9 @@ public class PaymentsController { }
 
 ## Judgement
 
+`Important` marks a class that is *only* worth finding for its rule or decision. A class that already carries a `Collaborator` or
+`Responsibility` is already findable, so do not add `Important` to it: it just repeats what the card shows. If a class has both a
+rule worth flagging and a collaborator or responsibility, keep the `Collaborator`/`Responsibility` and drop the `Important`.
+
 Annotate the few classes that carry meaning, a handful per app. Describe intent ("Handles refunds"), not the
 class name. Do not annotate every class; that recreates the class diagram Haya is meant to avoid.
