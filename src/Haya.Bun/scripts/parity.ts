@@ -14,6 +14,9 @@ const tsCwd = join(repo, "examples/typescript/example");
 const hayaTs = join(repo, "src/Haya.Bun/haya.ts");
 const dotnetSln = join(repo, "examples/dotnet/Example.sln");
 const tool = join(repo, "src/Haya.Tool");
+// The built tool is run as a DLL: `dotnet run --no-build` re-resolves the project on every call (about 0.3s of 0.45s).
+const netDll = join(tool, "bin/Debug/net10.0/Haya.Tool.dll");
+const netCmd = ["dotnet", netDll];
 const out = mkdtempSync(join(tmpdir(), "haya-parity-"));
 
 // Each case: output file name and the CLI arguments (without the input path, which goes last for Argu).
@@ -208,7 +211,7 @@ const compareFiles = (list: { file: string; args: string[] }[], files: string[])
     const net = join(out, "net-" + file);
     const bun = join(out, "bun-" + file);
     const withOut = (a: string[], o: string) => a.map((x) => (x === file ? o : x));
-    run(["dotnet", "run", "--no-build", "--project", tool, "--", ...withOut(args, net), ...files], dotnetCwd);
+    run([...netCmd, ...withOut(args, net), ...files], dotnetCwd);
     run(["bun", "run", hayaTs, ...withOut(args, bun), ...files], tsCwd);
     check(file, net, readFileSync(bun, "utf8"));
   }
@@ -258,7 +261,7 @@ const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: 
     const net = join(out, "net-" + label);
     const bun = join(out, "bun-" + label);
     const withOut = (a: string[], o: string) => a.map((x) => (x === file ? o : x));
-    run(["dotnet", "run", "--no-build", "--project", tool, "--", ...withOut(args, net), sln], dotnetDir);
+    run([...netCmd, ...withOut(args, net), sln], dotnetDir);
     run(["bun", "run", hayaTs, ...withOut(args, bun), "."], tsDir);
     const mapped = [[tsPath, netPath], ...more].reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(bun, "utf8"));
     check(label, net, sameMembers(sameLanguage(mapped)));
@@ -307,7 +310,7 @@ section("repository config");
   const env = { HAYA_REPOSITORY__BASEURL: "https://ghe.example.com", HAYA_REPOSITORY__DEFAULT: "org/default" };
   const net = join(out, "net-repository-describe.json");
   const bun = join(out, "bun-repository-describe.json");
-  run(["dotnet", "run", "--no-build", "--project", tool, "--", "describe", "-o", net, dotnetSln], dotnetCwd, env);
+  run([...netCmd, "describe", "-o", net, dotnetSln], dotnetCwd, env);
   run(["bun", "run", hayaTs, "describe", "-o", bun, "."], tsCwd, env);
   const resolved = readFileSync(net, "utf8");
   if (!resolved.includes("https://ghe.example.com/org/")) { failed++; console.log("FAIL  repository-describe.json (no slug was expanded)"); }
@@ -331,7 +334,7 @@ const configResult = (cwd: string, env: Record<string, string>) => {
   mkdirSync(process.env.HAYA_CONFIG_DIR!, { recursive: true });
   writeFileSync(join(process.env.HAYA_CONFIG_DIR!, "config.json"), JSON.stringify({ output: { path: "overridden" }, backstage: { output: "generated/catalog.json" } }));
   for (const c of configCommands) {
-    run(cwd === join(out, "config-net") ? ["dotnet", "run", "--no-build", "--project", tool, "--", ...c, ...orgFiles] : ["bun", "run", hayaTs, ...c, ...orgFiles], cwd, env);
+    run(cwd === join(out, "config-net") ? [...netCmd, ...c, ...orgFiles] : ["bun", "run", hayaTs, ...c, ...orgFiles], cwd, env);
   }
   const dir = join(cwd, "generated");
   return Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")]));
@@ -449,7 +452,7 @@ const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: 
 section("explore");
 for (const e of exploreExamples) {
   const netCache = join(out, `cache-net-${e.prefix}`), bunCache = join(out, `cache-bun-${e.prefix}`);
-  const netBase = ["dotnet", "run", "--no-build", "--project", tool, "--"];
+  const netBase = [...netCmd];
   const ask = (q: string[], format: string[]) => {
     const net = exploreRun([...netBase, ...q, ...format, "--cache", netCache, "--input", e.sln], e.dotnetDir);
     const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCache], e.tsDir);
@@ -542,7 +545,7 @@ const compareSite = (label: string, netDir: string, bunDir: string, mapBun: (tex
 };
 const siteDescribe = (label: string, inputs: string[]) => {
   const net = join(out, `site-net-${label}`), bun = join(out, `site-bun-${label}`);
-  run(["dotnet", "run", "--no-build", "--project", tool, "--", "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${label}`), ...inputs.flatMap((i) => ["--input", i])], dotnetCwd);
+  run([...netCmd, "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${label}`), ...inputs.flatMap((i) => ["--input", i])], dotnetCwd);
   run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${label}`), ...inputs.flatMap((i) => ["--input", i])], tsCwd);
   compareSite(label, net, bun, (t) => t);
 };
@@ -551,7 +554,7 @@ siteDescribe("multi", fixtures);
 siteDescribe("org", orgFiles);
 for (const e of exploreExamples) {
   const net = join(out, `site-net-${e.prefix}`), bun = join(out, `site-bun-${e.prefix}`);
-  run([...["dotnet", "run", "--no-build", "--project", tool, "--"], "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${e.prefix}`), "--input", e.sln], e.dotnetDir);
+  run([...[...netCmd], "site", "generate", "-o", net, "--cache", join(out, `site-cache-net-${e.prefix}`), "--input", e.sln], e.dotnetDir);
   run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${e.prefix}`)], e.tsDir);
   // the C# and TypeScript twins are different files, so a component's line in its source link (`#L124`) differs by design
   const withoutLines = (t: string) => t.replace(/(blob\/HEAD\/[^"#\s]*)#L\d+/g, "$1#L");
@@ -564,7 +567,6 @@ for (const e of exploreExamples) {
 let serveTotal = 0;
 section("site serve");
 {
-  const netDll = join(tool, "bin/Debug/net10.0/Haya.Tool.dll");
   const freePort = () => { const s = Bun.serve({ port: 0, fetch: () => new Response("") }); const p = s.port as number; s.stop(true); return p; };
   const start = async (label: string, cmd: string[], cwd: string, port: number) => {
     const proc = Bun.spawn(cmd, { cwd, stdout: "ignore", stderr: "ignore", env: { ...process.env } });
