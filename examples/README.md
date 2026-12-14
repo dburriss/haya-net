@@ -71,7 +71,7 @@ the two (`Storefront/BasketController.cs` becomes `src/storefront/basket-control
 ## Org-wide example
 
 [org-explorer](org-explorer) has nine systems, described by separate teams in a mix of JSON and YAML, merged in one
-`diagram -f html` run. Run `generate.sh` there, or open the [live explorer](https://dburriss.github.io/haya-net/) that CI builds from it on every
+`diagram -f html` run. Run `generate.sh` there, or open the [live example site](https://dburriss.github.io/haya-net/) that CI builds from it on every
 push to `main`. See [Document several systems together](../docs/how-to/document-multiple-systems.md) for the how-to.
 
 `dotnet-multi` is a three-project solution used as a test fixture by `tests/Haya.Core.Tests`; it has no generated output.
