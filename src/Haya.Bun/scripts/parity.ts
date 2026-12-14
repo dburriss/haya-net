@@ -42,14 +42,58 @@ const cases: { file: string; args: string[] }[] = [
 // Never read the developer's own global config: both tools look here instead (and find nothing unless a case writes it).
 process.env.HAYA_CONFIG_DIR = join(out, "global-config");
 
+// Timing: every spawned process is attributed to the current section and to its tool (dotnet = the .NET baseline, anything
+// else = Bun). The table is printed at the end (also when outputs differ). Server startup in the serve section is not spawnSync,
+// so that section shows only its own wall time.
+type Bucket = { calls: number; ms: number };
+const timing = new Map<string, { wall: number; net: Bucket; bun: Bucket }>();
+let currentSection = "setup";
+let sectionStart = performance.now();
+const bucketOf = (name: string) => {
+  let t = timing.get(name);
+  if (!t) timing.set(name, (t = { wall: 0, net: { calls: 0, ms: 0 }, bun: { calls: 0, ms: 0 } }));
+  return t;
+};
+const section = (name: string) => {
+  const now = performance.now();
+  bucketOf(currentSection).wall += now - sectionStart;
+  currentSection = name;
+  sectionStart = now;
+  bucketOf(name);
+};
+const spawnTimed = (cmd: string[], options: Parameters<typeof Bun.spawnSync>[1]) => {
+  const t0 = performance.now();
+  const p = Bun.spawnSync(cmd, options);
+  const b = bucketOf(currentSection)[cmd[0] === "dotnet" ? "net" : "bun"];
+  b.calls++;
+  b.ms += performance.now() - t0;
+  return p;
+};
+const printTiming = () => {
+  section("(end)");
+  const f = (ms: number) => (ms / 1000).toFixed(1).padStart(7) + "s";
+  const row = (name: string, wall: number, n: Bucket, b: Bucket) =>
+    `${name.padEnd(28)}${f(wall)}  ${String(n.calls).padStart(5)} ${f(n.ms)}  ${String(b.calls).padStart(5)} ${f(b.ms)}`;
+  console.log(`\n${"section".padEnd(28)}${"wall".padStart(8)}  ${".NET calls / time".padStart(14)}  ${"Bun calls / time".padStart(14)}`);
+  let wall = 0; const n: Bucket = { calls: 0, ms: 0 }, b: Bucket = { calls: 0, ms: 0 };
+  for (const [name, t] of timing) {
+    if (name === "(end)") continue;
+    console.log(row(name, t.wall, t.net, t.bun));
+    wall += t.wall; n.calls += t.net.calls; n.ms += t.net.ms; b.calls += t.bun.calls; b.ms += t.bun.ms;
+  }
+  console.log(row("total", wall, n, b));
+};
+
 const run = (cmd: string[], cwd: string, env: Record<string, string> = {}) => {
-  const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
+  const p = spawnTimed(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
   if (p.exitCode !== 0) {
     console.error(`FAILED: ${cmd.join(" ")}\n${p.stdout.toString()}${p.stderr.toString()}`);
+    printTiming();
     process.exit(1);
   }
 };
 
+section("build .NET tool");
 console.log("Building Haya.Tool (.NET baseline)...");
 run(["dotnet", "build", tool, "--nologo", "-v", "q"], repo);
 
@@ -169,6 +213,7 @@ const compareFiles = (list: { file: string; args: string[] }[], files: string[])
     check(file, net, readFileSync(bun, "utf8"));
   }
 };
+section("multi-describe + org files");
 compareFiles(multiCases, fixtures);
 compareFiles(orgCases, orgFiles);
 // The two tools name different languages by design (the .NET tool stamps `dotnet`, the Bun tool `javascript`), so the
@@ -221,9 +266,11 @@ const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: 
 };
 // The example has two apps (ADR027): PaymentsApi in the Example project and the root package, ReceiptWorker in the
 // Example.Worker project and in the src/worker package. The worker's files are the second path pair.
+section("examples: dotnet/typescript");
 compareExamples("", dotnetCwd, dotnetSln, tsCwd, "src/ecomm.ts", "HayaEcomm.cs", [["src/worker/worker.ts", "../Example.Worker/Worker.cs"]]);
 // One project (one package) hosting three apps, each class naming its app with `App =` (examples/monorepo). The .NET tool runs
 // from the Shop project folder, so its component sources are relative to that, like the TypeScript tool's to its package.
+section("examples: monorepo");
 compareExamples(
   "monorepo-",
   join(repo, "examples/monorepo/dotnet/Shop"),
@@ -243,6 +290,7 @@ compareExamples(
   ],
 );
 // Custom attributes / annotations with defaults (examples/dotnet-custom-attributes, examples/typescript/custom-annotations)
+section("examples: custom attributes");
 compareExamples(
   "custom-",
   join(repo, "examples/dotnet-custom-attributes"),
@@ -254,6 +302,7 @@ compareExamples(
 
 // Repository settings (ADR037): a base URL and a default repository from the environment expand slugs and fill an app that names none.
 // Only the describe output is compared; both tools resolve in Haya.Core when the descriptors are built.
+section("repository config");
 {
   const env = { HAYA_REPOSITORY__BASEURL: "https://ghe.example.com", HAYA_REPOSITORY__DEFAULT: "org/default" };
   const net = join(out, "net-repository-describe.json");
@@ -287,6 +336,7 @@ const configResult = (cwd: string, env: Record<string, string>) => {
   const dir = join(cwd, "generated");
   return Object.fromEntries(readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), "utf8")]));
 };
+section("config");
 let configTotal = 0;
 configRuns.forEach((env, i) => {
   const net = join(out, `config-net`), bun = join(out, `config-bun`);
@@ -305,7 +355,7 @@ configRuns.forEach((env, i) => {
 // code and stdout. Only exact-name queries and `ls` are compared: `find <term>` and `ls <term>` retrieve and rank with Ferret on
 // .NET and with Query's own score here, so a loose term finds different things; they are compared by exact name only.
 const exploreRun = (cmd: string[], cwd: string) => {
-  const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+  const p = spawnTimed(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
 // the age in the compact header: both caches were built a moment ago
@@ -396,6 +446,7 @@ const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: 
     if (net.err.trim() !== bun.err.trim()) console.log(`stderr .NET: ${net.err.trim()}\nstderr Bun: ${bun.err.trim()}`);
   }
 };
+section("explore");
 for (const e of exploreExamples) {
   const netCache = join(out, `cache-net-${e.prefix}`), bunCache = join(out, `cache-bun-${e.prefix}`);
   const netBase = ["dotnet", "run", "--no-build", "--project", tool, "--"];
@@ -495,6 +546,7 @@ const siteDescribe = (label: string, inputs: string[]) => {
   run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${label}`), ...inputs.flatMap((i) => ["--input", i])], tsCwd);
   compareSite(label, net, bun, (t) => t);
 };
+section("site generate");
 siteDescribe("multi", fixtures);
 siteDescribe("org", orgFiles);
 for (const e of exploreExamples) {
@@ -510,6 +562,7 @@ for (const e of exploreExamples) {
 // without and one with --cors). Status, Content-Type, Vary, Allow and the body must match byte for byte. Known accepted
 // differences (Date, Server, Content-Length casing on HEAD, no Content-Length on 204, dot-segment paths) are not compared.
 let serveTotal = 0;
+section("site serve");
 {
   const netDll = join(tool, "bin/Debug/net10.0/Haya.Tool.dll");
   const freePort = () => { const s = Bun.serve({ port: 0, fetch: () => new Response("") }); const p = s.port as number; s.stop(true); return p; };
@@ -578,6 +631,7 @@ let serveTotal = 0;
 }
 
 rmSync(out, { recursive: true, force: true });
+printTiming();
 if (failed > 0) {
   console.error(`${failed} of ${total + configTotal + exploreTotal + siteTotal + serveTotal} outputs differ`);
   process.exit(1);
