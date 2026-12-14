@@ -22,7 +22,9 @@ module SiteModel =
           Tier: string
           Lifecycle: string
           Repository: string
-          Tags: string list }
+          Tags: string list
+          /// Size and complexity over the app's types (ADR038); None when not measured.
+          Totals: Analysis.CodeTotals option }
 
     /// Something an app or system uses or is used by. `Kind` is `app`, `system`, `user` or `owner`. `Count` is the number of
     /// app level collaborations behind a system level entry (0 on an app).
@@ -51,7 +53,17 @@ module SiteModel =
           Description: string
           Components: ComponentRef list }
 
-    type Counts = { Owners: int; Systems: int; Apps: int; Types: int; Capabilities: int }
+    type Counts =
+        { Owners: int
+          Systems: int
+          Apps: int
+          Types: int
+          Capabilities: int
+          /// All the measured code of the systems (a type reached by apps of two systems counts once per system) and the unplaced
+          /// code (ADR038); None when nothing was measured.
+          Code: Analysis.CodeTotals option
+          /// The measured types of shared projects that no app reaches; None when there are none.
+          Unplaced: Analysis.CodeTotals option }
 
     /// An app that provides a capability. `Path` is "" when the app has no page.
     type CapabilityApp = { Name: string; Path: string; System: string }
@@ -64,7 +76,14 @@ module SiteModel =
 
     type OwnerDetail = { Name: string; Path: string; Types: int; Systems: Ref list; Apps: AppInfo list }
 
-    type SystemRow = { Name: string; Path: string; Summary: string; Apps: int; Owners: Ref list }
+    type SystemRow =
+        { Name: string
+          Path: string
+          Summary: string
+          Apps: int
+          Owners: Ref list
+          /// Size and complexity over the types of its apps (ADR038); None when not measured.
+          Totals: Analysis.CodeTotals option }
 
     type SystemDetail =
         { Name: string
@@ -96,7 +115,8 @@ module SiteModel =
         | Overview of Counts
         | OwnerList of OwnerRow list
         | OwnerDetail of OwnerDetail
-        | SystemList of SystemRow list
+        /// The systems and the unplaced code (ADR038), None when there is none.
+        | SystemList of SystemRow list * Analysis.CodeTotals option
         | SystemDetail of SystemDetail
         | AppDetail of AppDetail
         | Capabilities of CapabilityRow list
@@ -216,7 +236,8 @@ module SiteModel =
           Tier = e.Tier
           Lifecycle = e.Lifecycle
           Repository = e.Repository
-          Tags = e.Tags }
+          Tags = e.Tags
+          Totals = e.Totals }
 
     let private connectionOf (paths: Paths) (link: Index.Link) (e: Index.Entity) : Connection =
         let path =
@@ -343,9 +364,15 @@ module SiteModel =
         let capabilities = capabilitiesOf paths responsibilityRows
 
         let overview =
+            let measured =
+                (systems |> List.choose (fun s -> s.Totals)) @ Option.toList index.Unplaced
+                |> List.fold Analysis.Totals.combine Analysis.Totals.empty
+                |> Analysis.Totals.nonEmpty
             Overview
                 { Owners = owners.Length; Systems = systems.Length; Apps = apps.Length; Types = typeCount
-                  Capabilities = capabilities.Length }
+                  Capabilities = capabilities.Length
+                  Code = measured
+                  Unplaced = index.Unplaced |> Option.filter (fun t -> t.Types > 0) }
 
         let ownerList =
             OwnerList
@@ -369,7 +396,7 @@ module SiteModel =
                 let ownerNames = match show with Some x -> x.Owners | None -> []
                 let owners = ownerNames |> List.map (ownerRef paths)
                 let path = pathIn paths.SystemById s.Id
-                let row : SystemRow = { Name = s.Name; Path = path; Summary = s.Summary; Apps = appsIn.Length; Owners = owners }
+                let row : SystemRow = { Name = s.Name; Path = path; Summary = s.Summary; Apps = appsIn.Length; Owners = owners; Totals = s.Totals }
                 let detail : SystemDetail =
                     { Name = s.Name; Path = path; Summary = s.Summary; Owner = s.Owner
                       OwnerPath = (if s.Owner.Trim() = "" then "" else pathIn paths.Owner (lower s.Owner))
@@ -401,7 +428,7 @@ module SiteModel =
 
         [ overview; ownerList ]
         @ ownerDetails
-        @ [ SystemList systemRows ]
+        @ [ SystemList (systemRows, index.Unplaced |> Option.filter (fun t -> t.Types > 0)) ]
         @ systemDetails
         @ appDetails
         @ [ Capabilities capabilities; Explorer ]

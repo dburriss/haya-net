@@ -30,6 +30,20 @@ and under any path. Pages are navigable without JavaScript; the script adds the 
 | Capabilities | Every responsibility of every app, one row per distinct text (trimmed, compared ignoring case, first spelling in app name order shown), rows by text: the applications that provide it (linked, with their system) and the components that carry it. Filterable |
 | Explorer | The explorer at components detail, under the same nav bar and search as every other page. The explorer's content security policy blocks external scripts, styles and `fetch`, so this page inlines the nav's styles, its search script and the search data instead of loading `assets/*` |
 
+### Code metrics
+
+When the cache was built with metrics (ADR038), the lists of apps (owner and system pages) and the systems list gain three sortable columns:
+`Cognitive/100` (cognitive complexity per 100 lines of code), `Worst method` (the highest cognitive complexity of one method) and
+`Annotated` (the share of lines of code that are in annotated classes). A row that was not measured shows `-`; it sorts last in either
+direction. Each value is wrapped as `<span class="m" data-sort="N">`, where `N` is the value times 100 as an integer (empty when there is none), and the
+sort script orders by it. When nothing listed was measured the columns are not there and the table is as it was without metrics.
+
+The system and app pages end with a `Code Metrics` section holding the roll-up rows that `show` prints; the explorer's panel for an app, system or class ends the same way.
+
+The overview adds a Code section (types measured, lines of code, annotated share) when anything was measured, and the overview and the systems list
+say `Unplaced: 12 types, 131 lines of code, in shared projects that no app reaches.` when such code exists. The overview figures add up the
+systems and the unplaced code; a type reached by apps of two systems counts once in each system, so it counts twice there.
+
 Names become folders in lower case, ASCII only; two names that slug alike get `-2`, `-3` in name order. An app with no system is under
 `apps/_/`. An owner with no apps (named only on an external system) has no page and shows as plain text. Empty metadata is blank.
 
@@ -48,7 +62,7 @@ the page's fields: for example an `owner` has `name`, `types`, `systems` and `ap
 `description`, `system`, `owner`, `tech`, `kind`, `tier`, `lifecycle`, `repository` and `tags`; each `...Url` is a path to a page.
 An `app` document also has `responsibilities` (`{ description, components }`) and `collaborators` (`{ name, url, tech, description, components }`),
 where each component is `{ name, source }`; a collaborator's `url`, `tech` and `description` are those of the app, system or user it names, when
-the index knows it. A `capabilities` document has `capabilities`: `{ id, name, apps, components }`, where each app is `{ name, url, system }` (`url` only when the app has a page) and `components` are `{ name, source }`. The `overview` has a `capabilities` count. A capability's search item has `kind` `capability` and the url of the Capabilities page with the capability's `id` as the fragment. A `system` and an `app` document also have a `metrics` object when the code was measured: the raw sums of its types (`types`, `annotatedTypes`, `annotatedLloc`, `loc`, `lloc`, `cc`, `cogc`, `methods`, `maxCc`, `maxCogC`, see [ADR038](../adr/ADR038-code-metrics.md)), and their pages show the same figures as the `show` commands do. Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
+the index knows it. A `capabilities` document has `capabilities`: `{ id, name, apps, components }`, where each app is `{ name, url, system }` (`url` only when the app has a page) and `components` are `{ name, source }`. The `overview` has a `capabilities` count. A capability's search item has `kind` `capability` and the url of the Capabilities page with the capability's `id` as the fragment. The entries of the `owner`, `system` and `systems` app and system lists have the same optional `metrics`; the `overview` has `metrics` (all measured code) and `unplaced` (a `metrics`-shaped object), and the `systems` document has `unplaced`, each only when there is something to show. A `system` and an `app` document also have a `metrics` object when the code was measured: the raw sums of its types (`types`, `annotatedTypes`, `annotatedLloc`, `loc`, `lloc`, `cc`, `cogc`, `methods`, `maxCc`, `maxCogC`, see [ADR038](../adr/ADR038-code-metrics.md)), and their pages show the same figures as the `show` commands do. Empty fields are left out. Urls end in `index.html`. The format may change between versions while Haya is in beta.
 
 ## Content negotiation
 

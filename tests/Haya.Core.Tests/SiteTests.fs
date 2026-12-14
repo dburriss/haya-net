@@ -424,3 +424,94 @@ let ``The overview links the catalogs when there are apps, and the catalog files
     Assert.Equal(Backstage.generateCatalog bcmd apps, files["catalog/backstage.yaml"])
     Assert.Equal(Datadog.generateCatalog dcmd apps, files["catalog/datadog.yaml"])
     Assert.Empty(Site.catalogFiles [])
+
+// ---------------------------------------------------------------- code metrics (ADR038)
+
+let private metricRoutes = lazy (Site.routes (MetricsFixture.build ()))
+let private unplacedRoutes = lazy (Site.routes (MetricsFixture.buildUnplaced ()))
+
+let private metricHeaders = "<th>Cognitive/100</th><th>Worst method</th><th>Annotated</th>"
+
+[<Fact>]
+let ``The apps table of a measured system has the metric columns with a sort key`` () =
+    let h = html metricRoutes.Value "systems/shop/index.html"
+    Assert.Contains("<th>Repository</th>" + metricHeaders, h)
+    // Alpha: cognitive 20 over 200 lines of code is 10.0 per 100, worst method 3, half of the lines annotated
+    Assert.Contains("<span class=\"m\" data-sort=\"1000\">10.0</span>", h)
+    Assert.Contains("<span class=\"m\" data-sort=\"300\">3</span>", h)
+    Assert.Contains("<span class=\"m\" data-sort=\"5000\">50%</span>", h)
+    // Delta was not measured: a dash and no sort key
+    Assert.Contains("<span class=\"m\" data-sort=\"\">-</span>", h)
+
+[<Fact>]
+let ``The owner page and the systems list have the columns when something listed was measured`` () =
+    Assert.Contains(metricHeaders, html metricRoutes.Value "owners/team-x/index.html")
+    let h = html metricRoutes.Value "systems/index.html"
+    Assert.Contains("<th>Owners</th>" + metricHeaders, h)
+    // Legacy has nothing measured
+    Assert.Contains("<span class=\"m\" data-sort=\"\">-</span>", h)
+
+[<Fact>]
+let ``Without metrics the tables and their header are as before`` () =
+    let all = shop.Value |> List.map (fun r -> Site.render explorer Site.Html r.Page) |> String.concat "\n"
+    Assert.DoesNotContain("Cognitive/100", all)
+    Assert.DoesNotContain("data-sort=\"", all.Replace("data-sort=\"\"", ""))
+    Assert.DoesNotContain("class=\"m\"", all)
+    Assert.DoesNotContain("Unplaced", all)
+    Assert.Contains("<th>Lifecycle</th><th>Repository</th></tr>", html shop.Value "owners/orders-team/index.html")
+
+[<Fact>]
+let ``The overview summarises the code and the unplaced code, the systems list states the unplaced code`` () =
+    let sentence = "Unplaced: 1 type, 8 lines of code, in shared projects that no app reaches."
+    let overview = html unplacedRoutes.Value "index.html"
+    Assert.Contains("<h2>Code</h2>", overview)
+    Assert.Contains("<dt>Lines of code</dt>", overview)
+    Assert.Contains(sentence, overview)
+    Assert.Contains(sentence, html unplacedRoutes.Value "systems/index.html")
+    // measured but nothing unplaced
+    let measured = html metricRoutes.Value "index.html"
+    Assert.Contains("<h2>Code</h2>", measured)
+    Assert.DoesNotContain("Unplaced", measured)
+    Assert.DoesNotContain("Unplaced", html metricRoutes.Value "systems/index.html")
+    // not measured at all
+    let plain = html shop.Value "index.html"
+    Assert.DoesNotContain("<h2>Code</h2>", plain)
+    Assert.DoesNotContain("Unplaced", plain)
+
+[<Fact>]
+let ``The overview counts the unplaced code once and the systems' code as they report it`` () =
+    match page unplacedRoutes.Value "index.html" with
+    | Overview c ->
+        Assert.Equal(1, c.Unplaced.Value.Types)
+        Assert.Equal(8, c.Unplaced.Value.Total.Lloc)
+        Assert.True(c.Code.Value.Types >= 5)
+    | _ -> failwith "not the overview"
+    match page shop.Value "index.html" with
+    | Overview c ->
+        Assert.True(c.Code.IsNone)
+        Assert.True(c.Unplaced.IsNone)
+    | _ -> failwith "not the overview"
+
+[<Fact>]
+let ``The json has metrics on measured apps and systems and the unplaced code, and nothing otherwise`` () =
+    let json (rs: Route list) path = Site.render explorer Site.Json (page rs path)
+    let system = json metricRoutes.Value "systems/shop/index.html"
+    Assert.Contains("\"metrics\"", system)
+    let list = json metricRoutes.Value "systems/index.html"
+    Assert.Contains("\"metrics\"", list)
+    Assert.DoesNotContain("\"unplaced\"", list)
+    Assert.Contains("\"metrics\"", json metricRoutes.Value "owners/team-x/index.html")
+    let overview = json unplacedRoutes.Value "index.html"
+    Assert.Contains("\"metrics\"", overview)
+    Assert.Contains("\"unplaced\"", overview)
+    Assert.Contains("\"unplaced\"", json unplacedRoutes.Value "systems/index.html")
+    Assert.Contains("\"version\": \"0.1\"", overview)
+    let plain = json shop.Value "index.html" + json shop.Value "systems/index.html" + json shop.Value "owners/orders-team/index.html"
+    Assert.DoesNotContain("\"metrics\"", plain)
+    Assert.DoesNotContain("\"unplaced\"", plain)
+
+[<Fact>]
+let ``The sort script reads data-sort, numbers as numbers and empty ones last`` () =
+    Assert.Contains("[data-sort]", SiteTheme.js)
+    Assert.Contains("Number(kx) - Number(ky)", SiteTheme.js)
+    Assert.Contains("localeCompare", SiteTheme.js)

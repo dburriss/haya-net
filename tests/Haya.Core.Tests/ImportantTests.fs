@@ -169,7 +169,7 @@ let ``The graph document carries important strings and version 0.9`` () =
     let text = Graph.ofApps Detail.Components [ shopApp ] |> Encode.graph |> Serializer.toJson
     Assert.Contains("\"important\"", text)
     Assert.Contains("Cache matters", text)
-    Assert.Equal("0.10", Encode.GraphVersion)
+    Assert.Equal("0.11", Encode.GraphVersion)
 
 [<Fact>]
 let ``The component diagram describes an important class by its reason`` () =

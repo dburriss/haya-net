@@ -299,3 +299,127 @@ let ``Impact through events says which queue and publisher`` () =
     Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Compact.impact i)
     Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Human.impact human i)
     Assert.Contains("\"queue\"", (QueryText.Json.impact i).Replace("\":\"", "\": \""))
+
+// ---------------------------------------------------------------- code metrics and the unplaced code (ADR038)
+
+module Metrics =
+    let private mx = lazy (MetricsFixture.build ())
+    let private un = lazy (MetricsFixture.buildUnplaced ())
+
+    let private lsOf (index: Index.Index) noun (o: Query.ListOptions) =
+        match Query.ls index noun o with
+        | Ok p -> p
+        | Error e -> failwith e
+
+    let private bySize = { Query.ListOptions.empty with Sort = Some Query.SortKey.Size }
+
+    [<Fact>]
+    let ``Human ls adds the density, the worst method and the annotated share, a dash where nothing was measured`` () =
+        let expected =
+            "Charlie   Team X   uses 0 · used-by 0 · users 0   cog/100 10.0   worst 6    annotated 100%   shop app\n"
+            + "Alpha     Team X   uses 0 · used-by 0 · users 0   cog/100 10.0   worst 3    annotated 50%    shop app\n"
+            + "Echo      Team Z   uses 0 · used-by 0 · users 0   cog/100 40.0   worst 12   annotated 100%   shop app\n"
+            + "Bravo     Team Y   uses 0 · used-by 0 · users 0   cog/100 30.0   worst 9    annotated 100%   shop app\n"
+            + "Delta     Team Y   uses 0 · used-by 0 · users 0   -              -          -                shop app\n"
+            + "Foxtrot   Team Z   uses 0 · used-by 0 · users 0   -              -          -                shop app"
+        // by size, so Charlie (300 lines of code) is first
+        Assert.Equal(expected, QueryText.Human.ls human (lsOf mx.Value Resolve.Noun.App bySize))
+
+    [<Fact>]
+    let ``Human ls of systems has the same columns`` () =
+        let expected =
+            "Shop     4 apps   cog/100 11.8   worst 9    annotated 82%\n"
+            + "Tools    1 app    cog/100 40.0   worst 12   annotated 100%\n"
+            + "Legacy   1 app    -              -          -"
+        Assert.Equal(expected, QueryText.Human.ls human (lsOf mx.Value Resolve.Noun.System bySize))
+
+    [<Fact>]
+    let ``Compact ls puts one cog, worst and types segment before the summary, and nothing for what was not measured`` () =
+        let expected =
+            "app:shop_charlie  app  Charlie uses 0 used-by 0 users 0 cog/100 10.0 worst 6 types 1 — shop app\n"
+            + "app:shop_alpha  app  Alpha uses 0 used-by 0 users 0 cog/100 10.0 worst 3 types 2 — shop app\n"
+            + "app:tools_echo  app  Echo uses 0 used-by 0 users 0 cog/100 40.0 worst 12 types 1 — shop app\n"
+            + "app:shop_bravo  app  Bravo uses 0 used-by 0 users 0 cog/100 30.0 worst 9 types 1 — shop app\n"
+            + "app:shop_delta  app  Delta uses 0 used-by 0 users 0 — shop app\n"
+            + "app:legacy_foxtrot  app  Foxtrot uses 0 used-by 0 users 0 — shop app"
+        Assert.Equal(expected, QueryText.Compact.ls (lsOf mx.Value Resolve.Noun.App bySize))
+        let systems = QueryText.Compact.ls (lsOf mx.Value Resolve.Noun.System { bySize with Sort = Some Query.SortKey.Density })
+        Assert.Equal(
+            "sys:tools  system  Tools cog/100 40.0 worst 12 types 1  1 app\n"
+            + "sys:shop  system  Shop cog/100 11.8 worst 9 types 4  4 apps\n"
+            + "sys:legacy  system  Legacy  1 app",
+            systems)
+
+    [<Fact>]
+    let ``Compact find carries the segment as well`` () =
+        let found = Query.find mx.Value [ "shop" ] { Query.FindOptions.defaults with Limit = 2; Sort = Some Query.SortKey.Size } |> Result.defaultWith failwith
+        let text = QueryText.Compact.find found
+        Assert.Contains("app:shop_charlie  app  Charlie uses 0 used-by 0 users 0 cog/100 10.0 worst 6 types 1", text)
+        Assert.Contains("sys:shop  system  Shop cog/100 11.8 worst 9 types 4  4 apps", text)
+
+    [<Fact>]
+    let ``Json ls adds the raw metrics only, and none for what was not measured`` () =
+        let doc = parse (QueryText.Json.ls (lsOf mx.Value Resolve.Noun.App bySize))
+        let item name = J.items "items" doc |> List.find (fun i -> J.getStr "name" i = name)
+        let metrics = (J.prop "metrics" (item "Alpha")).Value
+        Assert.Equal(200, J.getInt "lloc" metrics)
+        Assert.Equal(20, J.getInt "cogc" metrics)
+        Assert.Equal(2, J.getInt "types" metrics)
+        Assert.Equal(3, J.getInt "maxCogC" metrics)
+        Assert.Equal(1, J.getInt "annotatedTypes" metrics)
+        // raw sums: a derived average is never written
+        let text = QueryText.Json.ls (lsOf mx.Value Resolve.Noun.App bySize)
+        Assert.DoesNotContain("density", text)
+        Assert.DoesNotContain("typical", text)
+        Assert.DoesNotContain("share", text)
+        Assert.Equal(None, J.prop "metrics" (item "Delta"))
+        Assert.Equal(None, J.prop "unplaced" doc)
+
+    [<Fact>]
+    let ``Json ls of types carries the metrics of a type, and a type measured nowhere has none`` () =
+        let page = lsOf mx.Value Resolve.Noun.Type { bySize with Filters = { Query.Filters.empty with Apps = [ "Shop/Alpha" ] } }
+        let doc = parse (QueryText.Json.ls page)
+        let item name = J.items "items" doc |> List.find (fun i -> J.getStr "name" i = name)
+        Assert.Equal(100, J.getInt "lloc" (J.prop "metrics" (item "A1")).Value)
+        Assert.Equal(8, J.getInt "maxCogC" (J.prop "metrics" (item "A2")).Value)
+        Assert.Equal(None, J.prop "metrics" (item "A3"))
+        // types have no text columns for them
+        Assert.DoesNotContain("cog/100", QueryText.Human.ls human page)
+        Assert.DoesNotContain("cog/100", QueryText.Compact.ls page)
+
+    [<Fact>]
+    let ``The unplaced code follows the system rows in text and compact, and is a field of the json`` () =
+        let page = lsOf un.Value Resolve.Noun.System Query.ListOptions.empty
+        Assert.Equal(
+            "S   2 apps   cog/100 12.5   worst 1   annotated 50%\n\nunplaced: 1 type, 8 lines of code (in shared projects no app reaches)",
+            QueryText.Human.ls human page)
+        Assert.Equal(
+            "sys:s  system  S cog/100 12.5 worst 1 types 4  2 apps\nunplaced: 1 type, 8 lines of code (in shared projects no app reaches)",
+            QueryText.Compact.ls page)
+        let unplaced = (J.prop "unplaced" (parse (QueryText.Json.ls page))).Value
+        Assert.Equal(1, J.getInt "types" unplaced)
+        Assert.Equal(8, J.getInt "lloc" unplaced)
+        // 12 types are plural
+        let many = { page with Unplaced = Some { page.Unplaced.Value with Types = 12; Total = { page.Unplaced.Value.Total with Lloc = 131 } } }
+        Assert.Contains("unplaced: 12 types, 131 lines of code (in shared projects no app reaches)", QueryText.Compact.ls many)
+
+    [<Fact>]
+    let ``The unplaced line stays before the note about more pages`` () =
+        let page = { lsOf un.Value Resolve.Noun.System Query.ListOptions.empty with Total = 3 }
+        let text = QueryText.Human.ls human page
+        Assert.True(text.IndexOf "unplaced:" < text.IndexOf "--offset")
+
+    [<Fact>]
+    let ``Without metrics or unplaced code the lists are as they were`` () =
+        for noun in [ Resolve.Noun.System; Resolve.Noun.App; Resolve.Noun.Owner ] do
+            let p = page noun Query.Filters.empty
+            Assert.Equal(None, p.Unplaced)
+            for text in [ QueryText.Human.ls human p; QueryText.Compact.ls p; QueryText.Json.ls p ] do
+                Assert.DoesNotContain("cog/100", text)
+                Assert.DoesNotContain("unplaced", text)
+                Assert.DoesNotContain("metrics", text)
+
+    [<Fact>]
+    let ``show lists apps without the metric columns`` () =
+        let owner = (Query.show mx.Value (Resolve.refOfEntity (mx.Value.Entities |> List.find (fun e -> e.Kind = Index.System && e.Name = "Shop")))).Value
+        Assert.DoesNotContain("cog/100", QueryText.Human.show human owner)

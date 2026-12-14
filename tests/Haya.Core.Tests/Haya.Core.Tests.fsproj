@@ -30,6 +30,7 @@
         <Compile Include="DependencyTests.fs" />
         <Compile Include="IndexTests.fs" />
         <Compile Include="QueryFixture.fs" />
+        <Compile Include="MetricsFixture.fs" />
         <Compile Include="ResolveTests.fs" />
         <Compile Include="QueryTests.fs" />
         <Compile Include="QueryTextTests.fs" />

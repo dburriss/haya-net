@@ -509,3 +509,73 @@ let ``a completion request is answered per noun from names.txt`` () =
         Assert.DoesNotContain("PaymentsApi", ask [ "type"; "show"; "Pay" ])
         Assert.DoesNotContain("PaymentsApi", ask [ "find"; "Pay" ])
         Assert.DoesNotContain("PaymentsApi", ask [ "app"; "ls"; "Pay" ]))
+
+// ---------------------------------------------------------------- --sort, --asc and --desc (ADR038)
+
+let private metricsIndex = lazy (MetricsFixture.build ())
+
+let private runOn (format: QueryAnswer.Format) (args: string list) =
+    let req = request args
+    QueryAnswer.answer metricsIndex.Value "HEADER" (fun _ -> None) format req.Ask
+
+let private appNames (a: QueryAnswer.Answer) =
+    a.Out.Split('\n') |> Array.toList |> List.filter (fun l -> l.Contains "  app  ") |> List.choose (fun l -> l.Split("  ", StringSplitOptions.RemoveEmptyEntries) |> Array.tryItem 2 |> Option.map (fun s -> s.Split(' ')[0]))
+
+let private parseError (args: string list) =
+    match Command.tryParse args Commands.root with
+    | Error e -> ParseError.render e
+    | Ok m ->
+        let (noun, sub) = (Matches.subcommand m).Value
+        let (v, vm) = match Matches.subcommand sub with Some x -> x | None -> "find", sub
+        match QueryCommand.mapRequest (Resolve.Noun.tryParse noun) v vm with
+        | Ok _ -> failwith "expected an error"
+        | Error e -> e
+
+[<Fact>]
+let ``--sort orders an ls, highest first for a metric, and --asc turns it round`` () =
+    Assert.Equal<string list>([ "Echo"; "Bravo"; "Alpha"; "Charlie"; "Delta"; "Foxtrot" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "density" ]))
+    Assert.Equal<string list>([ "Alpha"; "Charlie"; "Bravo"; "Echo"; "Delta"; "Foxtrot" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "density"; "--asc" ]))
+    Assert.Equal<string list>([ "Echo"; "Bravo"; "Alpha"; "Charlie"; "Delta"; "Foxtrot" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "density"; "--desc" ]))
+    // the flags can come in any place
+    Assert.Equal<string list>([ "Echo"; "Bravo" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--limit"; "2"; "--sort"; "density" ]))
+    Assert.Equal<string list>([ "Bravo"; "Alpha" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "density"; "--offset"; "1"; "--limit"; "2" ]))
+
+[<Fact>]
+let ``name sorts A to Z, and --desc reverses it`` () =
+    Assert.Equal<string list>([ "Alpha"; "Bravo"; "Charlie"; "Delta"; "Echo"; "Foxtrot" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "name" ]))
+    Assert.Equal<string list>([ "Foxtrot"; "Echo"; "Delta"; "Charlie"; "Bravo"; "Alpha" ], appNames (runOn QueryAnswer.Compact [ "app"; "ls"; "--sort"; "name"; "--desc" ]))
+
+[<Fact>]
+let ``find takes the sort too, with and without terms`` () =
+    let withTerms = runOn QueryAnswer.Compact [ "find"; "shop"; "--sort"; "size" ]
+    let names = appNames withTerms
+    Assert.Equal<string list>([ "Charlie"; "Alpha"; "Echo"; "Bravo"; "Delta"; "Foxtrot" ], names)
+    let listing = runOn QueryAnswer.Compact [ "find"; "--kind"; "unspecified"; "--sort"; "size" ]
+    Assert.Equal(0, listing.Code)
+    // no terms: the listing of ls, which rejects a key the kind lacks
+    let owners = runOn QueryAnswer.Compact [ "owner"; "ls"; "--sort"; "density" ]
+    Assert.Equal(1, owners.Code)
+    Assert.Equal("Error: owner does not have --sort density. Its sort keys: name.", owners.Err)
+
+[<Fact>]
+let ``--asc and --desc together, or without --sort, are usage errors`` () =
+    Assert.Equal("--asc and --desc cannot be used together.", parseError [ "app"; "ls"; "--sort"; "size"; "--asc"; "--desc" ])
+    Assert.Equal("--asc and --desc need --sort.", parseError [ "app"; "ls"; "--desc" ])
+    Assert.Equal("--asc and --desc need --sort.", parseError [ "app"; "ls"; "--asc" ])
+
+[<Fact>]
+let ``a sort key that is not one is refused at parsing, naming the choices`` () =
+    match Command.tryParse [ "app"; "ls"; "--sort"; "weight" ] Commands.root with
+    | Ok _ -> failwith "expected an error"
+    | Error e ->
+        let text = ParseError.render e
+        Assert.Contains("weight", text)
+        Assert.Contains("density-cc", text)
+
+[<Fact>]
+let ``the system list ends with the unplaced code when the index has some`` () =
+    let req = request [ "system"; "ls" ]
+    let a = QueryAnswer.answer (MetricsFixture.buildUnplaced ()) "HEADER" (fun _ -> None) QueryAnswer.Compact req.Ask
+    Assert.Contains("unplaced: 1 type, 8 lines of code (in shared projects no app reaches)", a.Out)
+    Assert.Equal(0, (runOn QueryAnswer.Compact [ "system"; "ls" ]).Code)
+    Assert.DoesNotContain("unplaced", (runOn QueryAnswer.Compact [ "system"; "ls" ]).Out)

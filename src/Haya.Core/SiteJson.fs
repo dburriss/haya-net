@@ -23,6 +23,9 @@ module SiteJson =
 
     let private refJson (r: Ref) = record [ yield "name", str r.Name; yield! opt "url" r.Path ]
 
+    /// Optional (ADR038): the raw sums and maxima of an app's or system's code; the averages are derived from them.
+    let private optTotals (t: Analysis.CodeTotals option) = match t with Some x -> [ "metrics", Encode.codeTotals x ] | None -> []
+
     let private appJson (a: AppInfo) =
         record
             [ yield "name", str a.Name
@@ -37,7 +40,8 @@ module SiteJson =
               yield! opt "tier" a.Tier
               yield! opt "lifecycle" a.Lifecycle
               yield! opt "repository" a.Repository
-              yield! optList "tags" a.Tags ]
+              yield! optList "tags" a.Tags
+              yield! optTotals a.Totals ]
 
     let private connectionJson (c: Connection) =
         record
@@ -66,16 +70,17 @@ module SiteJson =
     let private capabilityJson (c: CapabilityRow) =
         record [ yield "id", str c.Id; yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
 
-    /// Optional (ADR038): the raw sums and maxima of an app's or system's code; the averages are derived from them.
-    let private optTotals (t: Analysis.CodeTotals option) = match t with Some x -> [ "metrics", Encode.codeTotals x ] | None -> []
-
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
     /// The document of a page. The explorer's is a pointer to its html.
     let page (p: Page) : JsonValue =
         match p with
         | Overview c ->
-            record (header "overview" p @ [ "owners", int c.Owners; "systems", int c.Systems; "apps", int c.Apps; "types", int c.Types; "capabilities", int c.Capabilities ])
+            record (
+                header "overview" p
+                @ [ "owners", int c.Owners; "systems", int c.Systems; "apps", int c.Apps; "types", int c.Types; "capabilities", int c.Capabilities ]
+                @ optTotals c.Code
+                @ (match c.Unplaced with Some u -> [ "unplaced", Encode.codeTotals u ] | None -> []))
         | OwnerList rows ->
             record (
                 header "owners" p
@@ -94,9 +99,10 @@ module SiteJson =
                 @ [ "name", str o.Name; "types", int o.Types ]
                 @ optItems "systems" refJson o.Systems
                 @ [ "apps", array appJson o.Apps ])
-        | SystemList rows ->
+        | SystemList (rows, unplaced) ->
             record (
                 header "systems" p
+                @ (match unplaced with Some u -> [ "unplaced", Encode.codeTotals u ] | None -> [])
                 @ [ "systems",
                     rows
                     |> array (fun r ->
@@ -105,7 +111,8 @@ module SiteJson =
                               yield "url", str r.Path
                               yield! opt "description" r.Summary
                               yield "apps", int r.Apps
-                              yield! optItems "owners" refJson r.Owners ]) ])
+                              yield! optItems "owners" refJson r.Owners
+                              yield! optTotals r.Totals ]) ])
         | SystemDetail s ->
             record (
                 header "system" p

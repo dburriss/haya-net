@@ -336,3 +336,157 @@ let ``names holds what completion needs, one per line`` () =
     Assert.Equal(text.Split('\n').Length, (text.Split('\n') |> Array.distinct).Length)
     Assert.Contains("app\tBilling/PaymentsApi", text.Split('\n'))
     Assert.Contains("owner\tBilling team", text.Split('\n'))
+
+// ---------------------------------------------------------------- sorting (ADR038)
+
+module Sorting =
+    let private mx = lazy (MetricsFixture.build ())
+
+    let private options sort descending : Query.ListOptions =
+        { Query.ListOptions.empty with Sort = Some sort; Descending = descending }
+
+    let private order noun (o: Query.ListOptions) =
+        match Query.ls mx.Value noun o with
+        | Ok p -> rowNames p.Rows
+        | Error e -> failwith e
+
+    let private apps sort descending = order Resolve.Noun.App (options sort descending)
+
+    [<Fact>]
+    let ``--sort parses the seven keys and rejects another`` () =
+        Assert.Equal<string list>([ "name"; "density"; "density-cc"; "worst"; "size"; "types"; "annotated" ], Query.SortKey.names)
+        for k in Query.SortKey.all do
+            Assert.Equal(Ok k, Query.SortKey.parse (Query.SortKey.name k))
+        Assert.Equal(Ok Query.SortKey.DensityCc, Query.SortKey.parse "Density-CC")
+        match Query.SortKey.parse "weight" with
+        | Error e -> Assert.Equal("Unknown sort key 'weight'. Keys: name, density, density-cc, worst, size, types, annotated.", e)
+        | Ok _ -> failwith "expected an error"
+
+    [<Fact>]
+    let ``a metric key lists the highest first, a tie in name order, and what is not measured last`` () =
+        Assert.Equal<string list>([ "Echo"; "Bravo"; "Alpha"; "Charlie"; "Delta"; "Foxtrot" ], apps Query.SortKey.Density None)
+        Assert.Equal<string list>([ "Charlie"; "Alpha"; "Bravo"; "Echo"; "Delta"; "Foxtrot" ], apps Query.SortKey.DensityCc None)
+        Assert.Equal<string list>([ "Echo"; "Bravo"; "Charlie"; "Alpha"; "Delta"; "Foxtrot" ], apps Query.SortKey.Worst None)
+        Assert.Equal<string list>([ "Charlie"; "Alpha"; "Echo"; "Bravo"; "Delta"; "Foxtrot" ], apps Query.SortKey.Size None)
+        Assert.Equal<string list>([ "Alpha"; "Bravo"; "Charlie"; "Echo"; "Delta"; "Foxtrot" ], apps Query.SortKey.Types None)
+        Assert.Equal<string list>([ "Bravo"; "Charlie"; "Echo"; "Alpha"; "Delta"; "Foxtrot" ], apps Query.SortKey.Annotated None)
+
+    [<Fact>]
+    let ``ascending reverses the metric but not the tie order, and what is not measured stays last`` () =
+        Assert.Equal<string list>([ "Alpha"; "Charlie"; "Bravo"; "Echo"; "Delta"; "Foxtrot" ], apps Query.SortKey.Density (Some false))
+        Assert.Equal<string list>([ "Alpha"; "Bravo"; "Echo"; "Charlie"; "Delta"; "Foxtrot" ], apps Query.SortKey.DensityCc (Some false))
+        Assert.Equal<string list>([ "Bravo"; "Charlie"; "Echo"; "Alpha"; "Delta"; "Foxtrot" ], apps Query.SortKey.Annotated (Some true))
+        Assert.Equal<string list>([ "Alpha"; "Charlie"; "Bravo"; "Echo"; "Delta"; "Foxtrot" ], apps Query.SortKey.Worst (Some false))
+        // an explicit descending is the default of a metric
+        Assert.Equal<string list>(apps Query.SortKey.Size None, apps Query.SortKey.Size (Some true))
+
+    [<Fact>]
+    let ``name is A to Z unless descending, and then a full reversal`` () =
+        let all = [ "Alpha"; "Bravo"; "Charlie"; "Delta"; "Echo"; "Foxtrot" ]
+        Assert.Equal<string list>(all, apps Query.SortKey.Name None)
+        Assert.Equal<string list>(all, apps Query.SortKey.Name (Some false))
+        Assert.Equal<string list>(List.rev all, apps Query.SortKey.Name (Some true))
+
+    [<Fact>]
+    let ``limit and offset cut after the sort`` () =
+        let page = { options Query.SortKey.Density None with Limit = Some 2 }
+        Assert.Equal<string list>([ "Echo"; "Bravo" ], order Resolve.Noun.App page)
+        Assert.Equal<string list>([ "Bravo"; "Alpha" ], order Resolve.Noun.App { page with Offset = 1 })
+        let p = match Query.ls mx.Value Resolve.Noun.App page with Ok p -> p | Error e -> failwith e
+        Assert.Equal(6, p.Total)
+
+    [<Fact>]
+    let ``sorting applies to the matches of a filter`` () =
+        let o = { options Query.SortKey.Size None with Filters = { Query.Filters.empty with Systems = [ "Shop" ] } }
+        Assert.Equal<string list>([ "Charlie"; "Alpha"; "Bravo"; "Delta" ], order Resolve.Noun.App o)
+
+    [<Fact>]
+    let ``sort replaces the ranking of search terms in ls`` () =
+        // all four match "shop" by summary, so the ranking is by name; the sort says otherwise
+        let o = { options Query.SortKey.Size None with Terms = [ "shop" ]; Filters = { Query.Filters.empty with Systems = [ "Shop" ] } }
+        Assert.Equal<string list>([ "Charlie"; "Alpha"; "Bravo"; "Delta" ], order Resolve.Noun.App o)
+
+    [<Fact>]
+    let ``systems sort on their own totals, which count a shared type once`` () =
+        Assert.Equal<string list>([ "Tools"; "Shop"; "Legacy" ], order Resolve.Noun.System (options Query.SortKey.Density None))
+        Assert.Equal<string list>([ "Shop"; "Tools"; "Legacy" ], order Resolve.Noun.System (options Query.SortKey.Size None))
+        Assert.Equal<string list>([ "Tools"; "Shop"; "Legacy" ], order Resolve.Noun.System (options Query.SortKey.Worst None))
+        Assert.Equal<string list>([ "Tools"; "Shop"; "Legacy" ], order Resolve.Noun.System (options Query.SortKey.Size (Some false)))
+
+    [<Fact>]
+    let ``types sort on size and worst, and what is not measured is last`` () =
+        let o sort descending =
+            { options sort descending with Filters = { Query.Filters.empty with Apps = [ "Shop/Alpha" ] } }
+        Assert.Equal<string list>([ "A1"; "A2"; "A3"; "AHelper" ], order Resolve.Noun.Type (o Query.SortKey.Size None))
+        Assert.Equal<string list>([ "A2"; "A1"; "A3"; "AHelper" ], order Resolve.Noun.Type (o Query.SortKey.Size (Some false)))
+        Assert.Equal<string list>([ "A2"; "A1"; "A3"; "AHelper" ], order Resolve.Noun.Type (o Query.SortKey.Worst None))
+        Assert.Equal<string list>([ "A1"; "A2"; "A3"; "AHelper" ], order Resolve.Noun.Type (o Query.SortKey.Worst (Some false)))
+        Assert.Equal<string list>([ "AHelper"; "A3"; "A2"; "A1" ], order Resolve.Noun.Type (o Query.SortKey.Name (Some true)))
+
+    [<Fact>]
+    let ``a metric key an owner or a type lacks is rejected, naming the keys it has`` () =
+        let err noun sort =
+            let filters = if noun = Resolve.Noun.Type then { Query.Filters.empty with Apps = [ "Shop/Alpha" ] } else Query.Filters.empty
+            match Query.ls mx.Value noun { options sort None with Filters = filters } with
+            | Error e -> e
+            | Ok _ -> failwith "expected an error"
+        Assert.Equal("owner does not have --sort density. Its sort keys: name.", err Resolve.Noun.Owner Query.SortKey.Density)
+        Assert.Equal("type does not have --sort density. Its sort keys: name, worst, size.", err Resolve.Noun.Type Query.SortKey.Density)
+        Assert.Equal("type does not have --sort types. Its sort keys: name, worst, size.", err Resolve.Noun.Type Query.SortKey.Types)
+        Assert.Equal<string list>([ "Team X"; "Team Y"; "Team Z" ], order Resolve.Noun.Owner (options Query.SortKey.Name None))
+        Assert.Equal<string list>([ "Team Z"; "Team Y"; "Team X" ], order Resolve.Noun.Owner (options Query.SortKey.Name (Some true)))
+
+    [<Fact>]
+    let ``rows carry the raw totals of apps and systems and the metrics of a type`` () =
+        let rows noun = (Query.ls mx.Value noun { Query.ListOptions.empty with Filters = { Query.Filters.empty with Apps = (if noun = Resolve.Noun.Type then [ "Shop/Alpha" ] else []) } }) |> Result.defaultWith failwith
+        let alpha = (rows Resolve.Noun.App).Rows |> List.find (fun r -> r.Name = "Alpha")
+        Assert.Equal(200, alpha.Totals.Value.Total.Lloc)
+        Assert.Equal(None, alpha.Metrics)
+        let delta = (rows Resolve.Noun.App).Rows |> List.find (fun r -> r.Name = "Delta")
+        Assert.Equal(None, delta.Totals)
+        Assert.True((rows Resolve.Noun.System).Rows |> List.forall (fun r -> r.Name = "Legacy" || r.Totals.IsSome))
+        Assert.True((rows Resolve.Noun.Owner).Rows |> List.forall (fun r -> r.Totals.IsNone && r.Metrics.IsNone))
+        let a1 = (rows Resolve.Noun.Type).Rows |> List.find (fun r -> r.Name = "A1")
+        Assert.Equal(100, a1.Metrics.Value.Lloc)
+        Assert.Equal(None, a1.Totals)
+
+    [<Fact>]
+    let ``only the system list carries the unplaced code, and only when some was measured`` () =
+        let unplaced = MetricsFixture.buildUnplaced ()
+        let page noun (index: Index.Index) = Query.ls index noun Query.ListOptions.empty |> Result.defaultWith failwith
+        Assert.Equal(1, (page Resolve.Noun.System unplaced).Unplaced.Value.Types)
+        Assert.Equal(8, (page Resolve.Noun.System unplaced).Unplaced.Value.Total.Lloc)
+        Assert.Equal(None, (page Resolve.Noun.App unplaced).Unplaced)
+        // nothing unplaced in the other fixtures, and none where nothing is measured
+        Assert.Equal(None, (page Resolve.Noun.System mx.Value).Unplaced)
+        Assert.Equal(None, (Query.ls ix.Value Resolve.Noun.System Query.ListOptions.empty |> Result.defaultWith failwith).Unplaced)
+
+    [<Fact>]
+    let ``find with a sort orders each group before the cap and replaces the relevance`` () =
+        let found o = Query.find mx.Value [ "shop" ] o |> Result.defaultWith failwith
+        let byRelevance = found Query.FindOptions.defaults
+        Assert.Equal<string list>([ "Alpha"; "Bravo"; "Charlie"; "Delta"; "Echo"; "Foxtrot" ], rowNames byRelevance.Apps.Rows)
+        let bySize = found { Query.FindOptions.defaults with Sort = Some Query.SortKey.Size }
+        Assert.Equal<string list>([ "Charlie"; "Alpha"; "Echo"; "Bravo"; "Delta"; "Foxtrot" ], rowNames bySize.Apps.Rows)
+        // the cap cuts what the sort put first
+        let capped = found { Query.FindOptions.defaults with Sort = Some Query.SortKey.Size; Limit = 2 }
+        Assert.Equal<string list>([ "Charlie"; "Alpha" ], rowNames capped.Apps.Rows)
+        Assert.Equal(6, capped.Apps.Total)
+        let ascending = found { Query.FindOptions.defaults with Sort = Some Query.SortKey.Size; Descending = Some false }
+        Assert.Equal<string list>([ "Bravo"; "Echo"; "Alpha"; "Charlie"; "Delta"; "Foxtrot" ], rowNames ascending.Apps.Rows)
+
+    [<Fact>]
+    let ``in a search of several kinds the groups without the key fall back to name order`` () =
+        let found = Query.find mx.Value [ "team" ] { Query.FindOptions.defaults with Sort = Some Query.SortKey.Density } |> Result.defaultWith failwith
+        Assert.Equal<string list>([ "Team X"; "Team Y"; "Team Z" ], rowNames found.Owners.Rows)
+        // types take size and worst only: density leaves them in name order
+        let types = Query.find mx.Value [ "a1" ] { Query.FindOptions.defaults with Sort = Some Query.SortKey.Density } |> Result.defaultWith failwith
+        Assert.NotEmpty(types.Types.Rows)
+
+    [<Fact>]
+    let ``a search of one kind that lacks the key is an error`` () =
+        let one noun sort = Query.find mx.Value [ "team" ] { Query.FindOptions.defaults with Nouns = [ noun ]; Sort = Some sort }
+        match one Resolve.Noun.Owner Query.SortKey.Density with
+        | Error e -> Assert.Equal("owner does not have --sort density. Its sort keys: name.", e)
+        | Ok _ -> failwith "expected an error"
+        Assert.True(Result.isOk (one Resolve.Noun.Owner Query.SortKey.Name))

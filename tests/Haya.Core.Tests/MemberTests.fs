@@ -239,7 +239,7 @@ let ``Graph document carries constructors, dependencies and members only at memb
     Assert.Contains("\"uses\"", full)
     Assert.DoesNotContain("\"dependsOn\"", full) // renamed in graph 0.6 (ADR022)
     Assert.Contains("\"usedBy\"", full)
-    Assert.Contains("\"version\": \"0.10\"", full)
+    Assert.Contains("\"version\": \"0.11\"", full)
 
 [<Fact>]
 let ``The component diagram draws dependencies between classes only at members`` () =

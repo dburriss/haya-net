@@ -28,6 +28,7 @@ running `used-by` once per app. `haya app ls --edges` (with the same filters) ad
 row, so one call replaces `app uses` per app; MCP `find` takes `edges=true`.
 
 ```sh
+haya app ls --sort density          # most complex apps first (keys: name density density-cc worst size types annotated; --asc/--desc; unmeasured last)
 haya app ls --ids                  # ids are app:<system>_<app>, e.g. app:payments_payments_api (types: t:Ns.Class)
 haya app show PaymentsApi          # a name works; the noun fixes the kind
 haya app show app:payments_payments_api   # full id (copy from --ids): use it when a name is ambiguous (exit code 2)
@@ -44,7 +45,7 @@ shelling out: each is the CLI command of the same name with arguments instead of
 
 | Tool | Does | Arguments |
 | --- | --- | --- |
-| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `edges`, `limit` |
+| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `edges`, `sort` (`density`, `worst`, `size`, ...), `descending`, `limit` |
 | `show` | one thing in detail | `name`, `entity`, `full` |
 | `relations` | what it uses / what uses it | `name`, `entity`, `direction` (`uses`/`used-by`/`both`), `depth` (1 or 2), `edges`, `expand` |
 | `impact` | what is affected when an app or system is down, and which teams | `name`, `entity` (`app`/`system`), `throughEvents` |

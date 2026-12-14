@@ -16,8 +16,8 @@ module QueryAnswer =
         | Json
 
     type Verb =
-        | Ls of terms: string list * filters: Query.Filters * limit: int option * offset: int
-        | Find of terms: string list * filters: Query.Filters
+        | Ls of terms: string list * filters: Query.Filters * limit: int option * offset: int * sort: Query.SortKey option * descending: bool option
+        | Find of terms: string list * filters: Query.Filters * sort: Query.SortKey option * descending: bool option
         | Show of name: string * full: bool
         | Relation of way: Index.Way * name: string * options: Query.RelationOptions
         | Impact of name: string * throughEvents: bool
@@ -69,8 +69,9 @@ module QueryAnswer =
                 | _ -> { Code = 2; Out = ""; Err = QueryText.resolutionText noun name resolution }
         let rankOf (terms: string list) = if terms |> List.exists (fun t -> t.Trim() <> "") then rank terms else None
         match req.Verb with
-        | Ls (terms, filters, limit, offset) ->
-            let options : Query.ListOptions = { Filters = filters; Terms = terms; Ranking = rankOf terms; Limit = limit; Offset = offset }
+        | Ls (terms, filters, limit, offset, sort, descending) ->
+            let options : Query.ListOptions =
+                { Filters = filters; Terms = terms; Ranking = rankOf terms; Limit = limit; Offset = offset; Sort = sort; Descending = descending }
             match Query.ls index (nounOf ()) options with
             | Error e -> failure e
             | Ok page ->
@@ -79,11 +80,12 @@ module QueryAnswer =
                      | Text -> QueryText.Human.ls human page
                      | Compact -> QueryText.Compact.ls page
                      | Json -> QueryText.Json.ls page)
-        | Find (terms, filters) when terms |> List.forall (fun t -> t.Trim() = "") ->
+        | Find (terms, filters, sort, descending) when terms |> List.forall (fun t -> t.Trim() = "") ->
             // no terms: a filter lists, as the MCP find does (the first of apps, systems, owners that has them all)
             match Query.listingNoun filters with
             | Some noun ->
-                let options : Query.ListOptions = { Filters = filters; Terms = []; Ranking = None; Limit = None; Offset = 0 }
+                let options : Query.ListOptions =
+                    { Query.ListOptions.empty with Filters = filters; Sort = sort; Descending = descending }
                 match Query.ls index noun options with
                 | Error e -> failure e
                 | Ok page ->
@@ -99,8 +101,8 @@ module QueryAnswer =
                         "find needs terms or a filter to list: haya find <terms>, or for example haya find --kind database."
                     else
                         $"No kind takes all of these filters together: {names}. Drop one, or use app ls, system ls, owner ls or type ls.")
-        | Find (terms, filters) ->
-            let options = { Query.FindOptions.defaults with Filters = filters; Ranking = rankOf terms }
+        | Find (terms, filters, sort, descending) ->
+            let options = { Query.FindOptions.defaults with Filters = filters; Ranking = rankOf terms; Sort = sort; Descending = descending }
             match Query.find index terms options with
             | Error e -> failure e
             | Ok found ->

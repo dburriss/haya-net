@@ -38,8 +38,16 @@ You need a C# solution annotated with Haya attributes ([getting started](../tuto
    haya app used-by PaymentsApi
    ```
 
-5. If a name is ambiguous or wrong, the error says what to type: `Billing/Gateway`, or the closest names. It exits with code 2.
+5. Ask which apps are the most complex:
 
-6. After you change the code, rebuild: `haya app impact PaymentsApi --refresh`. A stale cache only prints a note. `haya cache clear` deletes it.
+   ```sh
+   haya app ls --sort density
+   ```
+
+   Each row gains `cog/100 1.4   worst 3   annotated 94%` after its counts: cognitive complexity per 100 lines of code, the worst single method, and how much of the code is annotated. The most complex apps come first and apps that were not measured come last; `--sort size`, `--sort worst` and `--sort types` rank by other measures, `--asc` turns the order round, and `--limit 5` keeps the top. `system ls --sort density` does the same for systems and ends with the code in shared projects that no app reaches. See [the query reference](../reference/cli-query.md#flags).
+
+6. If a name is ambiguous or wrong, the error says what to type: `Billing/Gateway`, or the closest names. It exits with code 2.
+
+7. After you change the code, rebuild: `haya app impact PaymentsApi --refresh`. A stale cache only prints a note. `haya cache clear` deletes it.
 
 For scripts, use `--json`. Piped output is compact by default, for tools that read it. Details: [query commands reference](../reference/cli-query.md).

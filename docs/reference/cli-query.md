@@ -77,6 +77,25 @@ call, not one `uses` per app. Compact ends the row with ` -> A, B` (` -> (nothin
 `usesNames` (a list, empty when it uses nothing) to the app row. It combines with every filter (`app ls --edges --system Billing`) and is rejected on `system`,
 `owner` and `type`. Names are bare names; the JSON row also has `system`. See [ADR032](../adr/ADR032-bulk-edge-listing.md).
 
+**Sorting.** `ls` and `find` take `--sort <key>`, which orders the rows instead of by name (or, with terms, instead of by relevance), before `--limit` and `--offset` cut. `--asc` and
+`--desc` set the direction and need `--sort`; giving both is an error.
+
+| Key | Orders by | `system` and `app` | `type` | `owner` |
+| --- | --- | :-: | :-: | :-: |
+| `name` | the name, A to Z (`--desc` for Z to A) | yes | yes | yes |
+| `density` | cognitive complexity per 100 lines of code | yes | | |
+| `density-cc` | cyclomatic complexity per 100 lines of code | yes | | |
+| `worst` | the cognitive complexity of the worst single method | yes | yes | |
+| `size` | lines of code | yes | yes | |
+| `types` | the number of measured types | yes | | |
+| `annotated` | the share of the lines of code that is in annotated types | yes | | |
+
+The metric keys put the highest first unless `--asc` is given: `haya app ls --sort density` lists the most complex apps first. The values compared are the raw ones, not the rounded
+text. A row with no value (the code was not measured, or there is nothing to divide by) always comes last, whichever way the list runs, and is never taken as 0. Rows that tie are in name
+order (lower-cased name, then `System/App`, then id), so the order is the same in both CLIs. A key a noun lacks is an error naming the keys it has
+(`owner does not have --sort density. Its sort keys: name.`). In `find`, `--sort` replaces the ranking in each group before its cap; in a search across several kinds a group that lacks the
+key (owners, and types for a key other than `size` and `worst`) stays in name order instead of failing, while `find --sort` on one kind, or with no terms (which lists), is an error as in `ls`.
+
 **Connection counts.** Every app row of `ls` and `find` (and the apps listed by `system show` and `owner show`) carries three counts of its direct links, so a
 question such as "which apps does nothing depend on" is one call, not one `used-by` per app:
 
@@ -96,10 +115,20 @@ code), `Complexity` (cyclomatic and cognitive, summed), `Per method` (the typica
 and a small knotty one compare) and `Annotated` (the share of types and of lines that carry a Haya attribute). A type shows `Metrics`: lines, lines of code, cc, cognitive and
 methods. An average is `-` when there is nothing to divide by. JSON has a `metrics` object with the raw values only (`types`, `annotatedTypes`, `annotatedLloc`, `loc`, `lloc`,
 `cc`, `cogc`, `methods`, `maxCc`, `maxCogC` for an app or system; the last seven for a type); derive the averages from the sums. Test code is not measured. In a project that holds
-several apps, a type counts in each app whose annotated classes reach it, and a system counts each type once. The types of shared projects that no app reaches are kept in the
-index (`Unplaced`) and not yet shown by a command.
+several apps, a type counts in each app whose annotated classes reach it, and a system counts each type once.
 
-Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth N|all` (a whole number of 1 or more, default 1; `all` follows links until nothing new is reached, each entity once, so cycles end; for the apps and teams a failure reaches, `impact` is the better fit; systems and owners have one level only), `--edges contains,references,inherits,uses,collaborates`, and
+The rows of `ls` and `find` show the same numbers in short, for apps and systems, so a list can be read and sorted by them:
+
+- Text adds three columns when any row on the page has metrics: `cog/100 1.4` (cognitive complexity per 100 lines of code), `worst 3` (the cognitive complexity of the worst method) and
+  `annotated 94%` (the share of the code in annotated types). A row that was not measured has `-` in each. A page with no measured row has no extra columns.
+- Compact adds one segment before the summary, so a clipped line keeps it: `cog/100 1.4 worst 3 types 7` (types is the number of measured types). A row that was not measured has none.
+- JSON adds the raw `metrics` object to an app or system row (as in `show`), and to a type row its own seven values. It is left out when nothing was measured; derived averages are never written.
+
+The types of shared projects that no app reaches are counted once, as `unplaced`. `system ls` ends with a line after the system rows (before the note about more pages, if any), in text and in
+compact: `unplaced: 12 types, 131 lines of code (in shared projects no app reaches)` (`1 type` when there is one). JSON has a top-level `unplaced` object next to `items`, with the same raw
+values as `metrics`. The line is left out when there is no such code, or none of it was measured.
+
+Also: `ls --limit N --offset N` (they cut after `--sort`); `uses` and `used-by`: `--depth N|all` (a whole number of 1 or more, default 1; `all` follows links until nothing new is reached, each entity once, so cycles end; for the apps and teams a failure reaches, `impact` is the better fit; systems and owners have one level only), `--edges contains,references,inherits,uses,collaborates`, and
 `--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
 
 `find` needs terms or a filter. With filters and no terms it lists what they select, as `<noun> ls` does, for the first of apps, systems, owners that has

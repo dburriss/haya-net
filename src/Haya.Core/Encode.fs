@@ -212,8 +212,9 @@ module Encode =
     /// 0.9 added the optional `tags` of an app node and of a component (ADR029).
     /// 0.10 added the optional `interaction` of an edge, `Publishes` or `Consumes` (ADR030). Such an edge runs from the app to
     /// what it publishes to or consumes from, whatever its `direction`.
+    /// 0.11: optional `metrics` on app and system nodes and on components, raw sums as in describe (ADR038).
     [<Literal>]
-    let GraphVersion = "0.10"
+    let GraphVersion = "0.11"
 
     /// The resolved graph the html explorer reads: `{ edges: [...], nodes: [...], version }`. Empty strings and lists
     /// are left out. `Language` is deliberately not part of it.
@@ -244,6 +245,9 @@ module Encode =
                 yield! optional "lifecycle" n.Lifecycle
                 if not n.Tags.IsEmpty then yield "tags", strings n.Tags
                 if not n.Responsibilities.IsEmpty then yield "responsibilities", strings n.Responsibilities
+                match n.Metrics with
+                | Some t -> yield "metrics", codeTotals t
+                | None -> ()
                 if not n.Components.IsEmpty then
                     let comp (c: Graph.Component) =
                         record [
@@ -253,6 +257,9 @@ module Encode =
                             if not c.Responsibilities.IsEmpty then yield "responsibilities", strings c.Responsibilities
                             if not c.Important.IsEmpty then yield "important", strings c.Important
                             if not c.Tags.IsEmpty then yield "tags", strings c.Tags
+                            match c.Metrics with
+                            | Some m -> yield "metrics", codeMetrics m
+                            | None -> ()
                             // optional: only at `--detail members`
                             if not c.Constructors.IsEmpty then yield "constructors", constructors c.Constructors
                             if not c.Uses.IsEmpty then

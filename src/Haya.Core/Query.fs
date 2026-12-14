@@ -44,7 +44,12 @@ module Query =
           /// An app listed with `Filters.Edges` (ADR032): the names `app uses` lists at depth 1, in name order. None otherwise.
           UsesNames: string list option
           /// An owner: the systems it has apps or ownership in.
-          Systems: string list }
+          Systems: string list
+          /// An app or a system: the size and complexity of its code (ADR038), as the raw sums. None when not measured, and for
+          /// owners and types.
+          Totals: Analysis.CodeTotals option
+          /// A type: the size and complexity of its own code (ADR038). None when not measured, and for everything else.
+          Metrics: Analysis.CodeMetrics option }
 
     /// An owner, derived from the apps (and systems) that name it. `ByLifecycle` and `ByTier` count apps per value (they
     /// are not summed into one figure); an empty value counts as `unspecified`.
@@ -117,6 +122,8 @@ module Query =
         { Kind = r.Kind; Id = e.Id; Name = e.Name; Qualified = r.Qualified; Summary = e.Summary; System = e.System; App = e.App
           Owner = e.Owner; Lifecycle = e.Lifecycle; Tier = e.Tier; AppKind = e.AppKind; Tech = e.Tech; Source = e.Source
           Line = e.Line; Systems = []
+          Totals = (match e.Kind with Index.App | Index.System -> e.Totals | _ -> None)
+          Metrics = (if e.Kind = Index.Type then e.Metrics else None)
           Connections = (if e.Kind = Index.App then Some (connectionsOf ctx.Index e) else None)
           UsesNames = None
           Apps = (if e.Kind = Index.System then appsIn.Length else 0)
@@ -129,7 +136,7 @@ module Query =
     let private rowOfOwner (o: OwnerInfo) : Row =
         { Kind = "owner"; Id = o.Name; Name = o.Name; Qualified = o.Name; Summary = ""; System = ""; App = ""; Owner = ""
           Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = o.Apps.Length; Types = o.Types
-          Connections = None; UsesNames = None; Systems = o.Systems }
+          Connections = None; UsesNames = None; Systems = o.Systems; Totals = None; Metrics = None }
 
     /// The row of a pointer (a type or app row is the entity; an owner is derived).
     let rowOf (index: Index.Index) (r: Resolve.Ref) : Row option =
@@ -293,6 +300,104 @@ module Query =
 
     let private byName (rows: Row list) = rows |> List.sortBy (fun r -> lower r.Name, r.Qualified, r.Id)
 
+    // ------------------------------------------------------------------------------------------ sorting (ADR038)
+
+    /// What `--sort` orders `ls` and `find` by. The metric keys compare the raw measure: `Density` is cognitive complexity per
+    /// 100 lines of code, `DensityCc` cyclomatic per 100, `Worst` the worst single member's cognitive complexity, `Size` the
+    /// lines of code, `Types` the number of measured types and `Annotated` the annotated share of the lines of code.
+    [<RequireQualifiedAccess>]
+    type SortKey =
+        | Name
+        | Density
+        | DensityCc
+        | Worst
+        | Size
+        | Types
+        | Annotated
+
+    module SortKey =
+        let all = [ SortKey.Name; SortKey.Density; SortKey.DensityCc; SortKey.Worst; SortKey.Size; SortKey.Types; SortKey.Annotated ]
+
+        /// The key as written in `--sort`.
+        let name (k: SortKey) =
+            match k with
+            | SortKey.Name -> "name"
+            | SortKey.Density -> "density"
+            | SortKey.DensityCc -> "density-cc"
+            | SortKey.Worst -> "worst"
+            | SortKey.Size -> "size"
+            | SortKey.Types -> "types"
+            | SortKey.Annotated -> "annotated"
+
+        let names : string list = all |> List.map name
+
+        /// The key for `--sort` text (case does not matter), or the error naming the keys there are.
+        let parse (text: string) : Result<SortKey, string> =
+            match all |> List.tryFind (fun k -> name k = lower text) with
+            | Some k -> Ok k
+            | None ->
+                let keys = String.concat ", " names
+                Error $"Unknown sort key '{text}'. Keys: {keys}."
+
+        /// Whether `--sort` ascends by default: only by name. The metric keys put the highest first.
+        let ascendsByDefault (k: SortKey) = (k = SortKey.Name)
+
+    /// The sort keys a noun has: apps and systems have all, types their own size and worst member, owners only the name.
+    let sortKeysOf (noun: Resolve.Noun) : SortKey list =
+        match noun with
+        | Resolve.Noun.System | Resolve.Noun.App -> SortKey.all
+        | Resolve.Noun.Type -> [ SortKey.Name; SortKey.Worst; SortKey.Size ]
+        | _ -> [ SortKey.Name ]
+
+    /// A sort key the noun does not have, as an error naming both (as `rejected` does for a filter).
+    let private rejectedSort (noun: Resolve.Noun) (sort: SortKey option) : string option =
+        match sort with
+        | Some k when not (List.contains k (sortKeysOf noun)) ->
+            let has = sortKeysOf noun |> List.map SortKey.name |> String.concat ", "
+            Some $"{Resolve.Noun.name noun} does not have --sort {SortKey.name k}. Its sort keys: {has}."
+        | _ -> None
+
+    /// The value a row is sorted on; None when it has none (not measured, or nothing to divide by).
+    let private sortValue (key: SortKey) (r: Row) : float option =
+        let ofTotals (f: Analysis.CodeTotals -> float option) = r.Totals |> Option.bind f
+        match key with
+        | SortKey.Name -> None
+        | SortKey.Density -> ofTotals Analysis.Totals.densityCogC
+        | SortKey.DensityCc -> ofTotals Analysis.Totals.densityCc
+        | SortKey.Annotated -> ofTotals Analysis.Totals.annotatedShareOfLloc
+        | SortKey.Types -> ofTotals (fun t -> Some (float t.Types))
+        | SortKey.Worst ->
+            match r.Totals, r.Metrics with
+            | Some t, _ -> Some (float t.Total.MaxCogC)
+            | None, Some m -> Some (float m.MaxCogC)
+            | None, None -> None
+        | SortKey.Size ->
+            match r.Totals, r.Metrics with
+            | Some t, _ -> Some (float t.Total.Lloc)
+            | None, Some m -> Some (float m.Lloc)
+            | None, None -> None
+
+    /// `rows` in the order of `key`. Highest first for a metric and A to Z for the name unless `descending` says otherwise. A row
+    /// with no value always comes last, in name order, whatever the direction. Ties are in name order (lower-cased name, then
+    /// qualified name, then id), compared ordinally so both CLIs agree.
+    let private sortBy (key: SortKey) (descending: bool option) (rows: Row list) : Row list =
+        let desc = defaultArg descending (not (SortKey.ascendsByDefault key))
+        let tie (r: Row) = lower r.Name, r.Qualified, r.Id
+        match key with
+        | SortKey.Name ->
+            if desc then rows |> List.sortWith (fun a b -> compare (tie b) (tie a)) else byName rows
+        | _ ->
+            let valued = rows |> List.choose (fun r -> sortValue key r |> Option.map (fun v -> v, r))
+            let missing = rows |> List.filter (fun r -> (sortValue key r).IsNone)
+            let ordered =
+                valued
+                |> List.sortWith (fun (va, a) (vb, b) ->
+                    let c = compare va vb
+                    let c = if desc then -c else c
+                    if c <> 0 then c else compare (tie a) (tie b))
+                |> List.map snd
+            ordered @ byName missing
+
     let private exactName (terms: string list) (row: Row) = lower row.Name = lower (String.concat " " terms)
 
     /// `rows` ordered by relevance to the terms and cut to the matches. `ranking` is a pre-ranked list of ids (best
@@ -325,22 +430,29 @@ module Query =
           /// always ranked by `score`).
           Ranking: string list option
           Limit: int option
-          Offset: int }
+          Offset: int
+          /// Order by this instead of the name (or, with terms, instead of the relevance), before `Offset` and `Limit` cut.
+          Sort: SortKey option
+          /// With `Sort`: the direction. None is the key's default (highest first for a metric, A to Z for the name).
+          Descending: bool option }
 
     module ListOptions =
-        let empty : ListOptions = { Filters = Filters.empty; Terms = []; Ranking = None; Limit = None; Offset = 0 }
+        let empty : ListOptions =
+            { Filters = Filters.empty; Terms = []; Ranking = None; Limit = None; Offset = 0; Sort = None; Descending = None }
 
     /// A page of `ls`: `Total` is the number of matches before `Offset` and `Limit`.
     type Page =
         { Noun: Resolve.Noun
           Total: int
           Offset: int
-          Rows: Row list }
+          Rows: Row list
+          /// `system ls` only: the code of shared projects that no app reaches (ADR038), when any was measured.
+          Unplaced: Analysis.CodeTotals option }
 
     /// `ls` of a noun. An error (the text to print) for a filter the noun does not have, and for `type ls` with neither
     /// `--app` nor `--system`.
     let ls (index: Index.Index) (noun: Resolve.Noun) (options: ListOptions) : Result<Page, string> =
-        match rejected noun options.Filters with
+        match rejected noun options.Filters |> Option.orElse (rejectedSort noun options.Sort) with
         | Some e -> Error e
         | None ->
             if noun = Resolve.Noun.Type && options.Filters.Apps.IsEmpty && options.Filters.Systems.IsEmpty then
@@ -353,10 +465,16 @@ module Query =
                 let ordered =
                     if terms.IsEmpty then byName matching
                     else rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                let ordered =
+                    match options.Sort with
+                    | Some key -> sortBy key options.Descending ordered
+                    | None -> ordered
                 let skipped = ordered |> List.skip (min (max 0 options.Offset) ordered.Length)
                 let rows = match options.Limit with Some n -> skipped |> List.truncate (max 0 n) | None -> skipped
                 let rows = withEdges ctx options.Filters rows
-                Ok { Noun = noun; Total = ordered.Length; Offset = max 0 options.Offset; Rows = rows }
+                let unplaced =
+                    if noun = Resolve.Noun.System then index.Unplaced |> Option.filter (fun t -> t.Types > 0) else None
+                Ok { Noun = noun; Total = ordered.Length; Offset = max 0 options.Offset; Rows = rows; Unplaced = unplaced }
 
     // ------------------------------------------------------------------------------------------ roll-ups
 
@@ -614,15 +732,22 @@ module Query =
           /// Most systems, apps and owners shown.
           Limit: int
           /// Most types shown.
-          TypeCap: int }
+          TypeCap: int
+          /// Order each group by this instead of by relevance, before the cap. A group whose noun lacks the key is in name order
+          /// when several nouns are searched; a single noun without the key is an error.
+          Sort: SortKey option
+          Descending: bool option }
 
     module FindOptions =
-        let defaults : FindOptions = { Nouns = []; Filters = Filters.empty; Ranking = None; Limit = 20; TypeCap = 5 }
+        let defaults : FindOptions =
+            { Nouns = []; Filters = Filters.empty; Ranking = None; Limit = 20; TypeCap = 5; Sort = None; Descending = None }
 
     /// Ranked search across systems, apps, owners and types, grouped by kind. An error without terms.
     let find (index: Index.Index) (terms: string list) (options: FindOptions) : Result<FindResult, string> =
         let terms = terms |> List.filter (fun t -> t.Trim() <> "")
+        let single = match options.Nouns with [ n ] -> rejectedSort n options.Sort | _ -> None
         if terms.IsEmpty then Error "find needs something to search for."
+        elif single.IsSome then Error single.Value
         else
             let ctx = ctxOf index
             let nouns = if options.Nouns.IsEmpty then Resolve.Noun.all else options.Nouns
@@ -633,6 +758,11 @@ module Query =
                 else
                     let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
                     let ranked = rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                    let ranked =
+                        match options.Sort with
+                        | Some key when List.contains key (sortKeysOf noun) -> sortBy key options.Descending ranked
+                        | Some _ -> byName ranked
+                        | None -> ranked
                     { Total = ranked.Length; Rows = List.truncate cap ranked |> withEdges ctx options.Filters }
             let types = group Resolve.Noun.Type options.TypeCap
             { Terms = terms

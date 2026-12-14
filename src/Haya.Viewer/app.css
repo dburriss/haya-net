@@ -77,3 +77,10 @@ li.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size
 .tags { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { border: 1px solid var(--line); background: var(--chip); color: inherit; border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; cursor: pointer; }
 .tag:hover { border-color: var(--accent); }
+
+/* the code metric toggle: a small button group, the pressed one outlined */
+#metric { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+#metric[hidden] { display: none; }
+#metric button { border: 1px solid var(--line); background: var(--chip); border-radius: 999px; padding: 1px 8px; }
+#metric button:hover { border-color: var(--accent); }
+#metric button[aria-pressed="true"] { border-color: var(--accent); font-weight: bold; }

@@ -230,7 +230,7 @@ module Cli =
         | Ok loaded ->
             let apps = loaded.Apps
             return
-                Diagram.generateDiagram cmd apps
+                Diagram.generateDiagramWith cmd loaded.TypeGraphs apps
                 |> IO.write cmd.OutputPath
                 |> function
                 | Ok _ -> Ok(0, $"Diagram successfully generated from {pathToSln}")

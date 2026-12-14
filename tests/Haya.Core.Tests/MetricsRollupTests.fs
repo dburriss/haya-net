@@ -240,3 +240,48 @@ let ``show in json carries the raw values only`` () =
         Assert.Equal(3, Index.Json.getInt "types" metrics)
         Assert.Equal(1, Index.Json.getInt "annotatedTypes" metrics)
     | None -> failwith "no metrics"
+
+// ---------------------------------------------------------------------------------------------------------- html graph document
+
+[<Fact>]
+let ``The graph document carries metrics on an app, a system and a component when measured, and omits them when not`` () =
+    let measured = { comp "A1" with Metrics = Some (m 10 8 2 1 1 2 1) }
+    let a = appOf "A" "S" [ measured ]
+    let b = appOf "B" "S" [ comp "B1" ]
+    let apps, _ = Index.attribute [ partitioned a [ "P" ]; partitioned b [ "Q" ] ] [ ownGraph "A" [ plain "A1" ]; ownGraph "B" [] ] [] []
+    let json (apps: App list) = Graph.ofApps Detail.Members apps |> Encode.graph |> Serializer.toJson
+    let nodeNamed (doc: System.Text.Json.JsonDocument) (name: string) =
+        doc.RootElement.GetProperty("nodes").EnumerateArray() |> Seq.find (fun n -> n.GetProperty("name").GetString() = name)
+    use doc = System.Text.Json.JsonDocument.Parse (json apps)
+    Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString())
+    let app = nodeNamed doc "A"
+    Assert.Equal(8, app.GetProperty("metrics").GetProperty("lloc").GetInt32())
+    Assert.Equal(8, (nodeNamed doc "S").GetProperty("metrics").GetProperty("lloc").GetInt32())
+    let part = app.GetProperty("components").EnumerateArray() |> Seq.head
+    Assert.Equal(2, part.GetProperty("metrics").GetProperty("cc").GetInt32())
+    // B has nothing measured
+    let unmeasuredB = (nodeNamed doc "B")
+    Assert.False(unmeasuredB.TryGetProperty("metrics") |> fst)
+    // nothing measured at all: no `metrics` anywhere
+    let bare = [ appOf "A" "S" [ comp "A1" ] ]
+    Assert.DoesNotContain("\"metrics\"", json bare)
+
+[<Fact>]
+let ``The html graph's system metrics are the index's totals, a shared type counted once, and the plain sum without type graphs`` () =
+    let apps, graphs = scenario ()
+    let systemTypesAndLloc (graph: Graph.Graph) =
+        use doc = System.Text.Json.JsonDocument.Parse (graph |> Encode.graph |> Serializer.toJson)
+        let s = doc.RootElement.GetProperty("nodes").EnumerateArray() |> Seq.find (fun n -> n.GetProperty("name").GetString() = "S")
+        let metrics = s.GetProperty("metrics")
+        metrics.GetProperty("types").GetInt32(), metrics.GetProperty("lloc").GetInt32()
+    let plain = Graph.ofApps Detail.Components apps
+    let index = Index.ofGraph (Graph.ofApps Detail.Members apps) graphs
+    let truth = (index.Entities |> List.find (fun e -> e.Kind = Index.System && e.Name = "S")).Totals.Value
+    // A has 3 types, B has 2: H is in both
+    Assert.Equal((5, 40), systemTypesAndLloc plain)
+    Assert.Equal((4, 32), systemTypesAndLloc (Explore.withSystemTotals graphs apps plain))
+    Assert.Equal((truth.Types, truth.Total.Lloc), systemTypesAndLloc (Explore.withSystemTotals graphs apps plain))
+    // no type graphs: the graph is as built
+    Assert.Equal((5, 40), systemTypesAndLloc (Explore.withSystemTotals [] apps plain))
+    // and through the page
+    Assert.NotEqual<string>(Explore.sprintHtml ViewerSettings.none Detail.Components apps, Explore.sprintHtmlWith ViewerSettings.none Detail.Components graphs apps)

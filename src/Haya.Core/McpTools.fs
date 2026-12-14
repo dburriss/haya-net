@@ -36,6 +36,8 @@ module McpTools =
 
     let private allEntities = "\"system\",\"app\",\"owner\",\"type\""
 
+    let private sortValues = Query.SortKey.names |> List.map (fun n -> "\"" + n + "\"") |> String.concat ","
+
     let private find : Tool =
         { Name = "find"
           Description =
@@ -43,12 +45,17 @@ module McpTools =
             + "Each app row carries its direct links: uses N (apps it depends on), used-by N (apps that depend on it), users N (people, mobile apps, agents; not apps). "
             + "unused=true lists apps with used-by 0, noUses=true apps with uses 0, so counting and leaf questions need one call. "
             + "edges=true (entity=app) adds the names each app uses, so a question over every dependency is one call, not one per app. "
+            + "sort replaces the ranking: density (cognitive complexity per 100 lines), density-cc, worst (worst method), size (lines of code), types, annotated (share), name; "
+            + "metrics list the highest first and unmeasured last (systems and apps; types take size and worst), so sort=density finds the most complex apps. "
+            + "The system list also gives the unplaced code no app reaches. "
             + "Filters narrow; entity searches one kind only (type needs app or system)."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{\"terms\":{\"type\":\"string\",\"description\":\"Words to search for; omit to list by entity or filter\"},"
             + entityProp allEntities + "," + filterProps
             + ",\"unused\":{\"type\":\"boolean\",\"description\":\"apps with used-by 0\"},\"noUses\":{\"type\":\"boolean\",\"description\":\"apps with uses 0\"}"
             + ",\"edges\":{\"type\":\"boolean\",\"description\":\"apps: add the names each uses\"}"
+            + ",\"sort\":{\"type\":\"string\",\"enum\":[" + sortValues + "],\"description\":\"Order by this instead of relevance\"}"
+            + ",\"descending\":{\"type\":\"boolean\",\"description\":\"With sort: true highest first or Z to A, false the other way\"}"
             + ",\"limit\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Most rows per kind (default 20; 100 when listing without terms)\"}},"
             + "\"required\":[],\"additionalProperties\":false}" }
 
@@ -195,6 +202,19 @@ module McpTools =
                 let names = valid |> List.map Resolve.Noun.name |> String.concat ", "
                 Error $"Invalid entity '{s}'. Valid: {names}."
 
+    /// `sort`, one of the sort keys; `descending` alone is refused, as the CLI refuses `--asc` and `--desc` without `--sort`.
+    let private optSort (args: Args) : Result<Query.SortKey option, string> =
+        match optString "sort" args with
+        | Error e -> Error e
+        | Ok None ->
+            if (tryArg "descending" args).IsSome then Error "Argument 'descending' needs 'sort'." else Ok None
+        | Ok (Some s) ->
+            match Query.SortKey.parse s with
+            | Ok k -> Ok (Some k)
+            | Error _ ->
+                let names = String.concat ", " Query.SortKey.names
+                Error $"Invalid sort '{s}'. Valid: {names}."
+
     // ------------------------------------------------------------------------------------------ resolving
 
     let private label (r: Resolve.Ref) = $"{r.Kind}: {r.Qualified}"
@@ -286,6 +306,8 @@ module McpTools =
             let! entity = optEntity allNouns args
             let! filters = filtersOf args
             let! limit = optInt "limit" args
+            let! sort = optSort args
+            let! descending = optBool "descending" args
             // `*` and blanks mean no terms: the call lists instead of searching
             let words =
                 (defaultArg terms "").Split([| ' '; '\t'; '\n' |])
@@ -305,7 +327,7 @@ module McpTools =
             else
             match entity with
             | None ->
-                let options = { Query.FindOptions.defaults with Filters = filters; Ranking = ranking; Limit = limit }
+                let options = { Query.FindOptions.defaults with Filters = filters; Ranking = ranking; Limit = limit; Sort = sort; Descending = descending }
                 match Query.find index words options with
                 | Error e -> return fail e
                 | Ok f ->
@@ -331,11 +353,15 @@ module McpTools =
                     let valid = has |> List.map (fun k -> filterNames |> List.find (fun (n, _) -> n = k) |> snd) |> String.concat ", "
                     return fail ($"entity={Resolve.Noun.name noun} does not take '{argName}'. Its filters: {valid}." + (if f = "app" then " " + appHint else ""))
                 | None ->
-                    if noun = Resolve.Noun.Type && filters.Apps.IsEmpty && filters.Systems.IsEmpty then
+                    let keys = Query.sortKeysOf noun
+                    if sort.IsSome && not (List.contains sort.Value keys) then
+                        let valid = keys |> List.map Query.SortKey.name |> String.concat ", "
+                        return fail $"entity={Resolve.Noun.name noun} does not take sort={Query.SortKey.name sort.Value}. Its sort keys: {valid}."
+                    elif noun = Resolve.Noun.Type && filters.Apps.IsEmpty && filters.Systems.IsEmpty then
                         return fail "entity=type needs the app or system argument: there are too many types to list at once."
                     else
                         let options : Query.ListOptions =
-                            { Filters = filters; Terms = words; Ranking = ranking; Limit = Some limit; Offset = 0 }
+                            { Filters = filters; Terms = words; Ranking = ranking; Limit = Some limit; Offset = 0; Sort = sort; Descending = descending }
                         match Query.ls index noun options with
                         | Error e -> return fail e
                         | Ok page ->
@@ -489,7 +515,7 @@ module McpTools =
 
     let private argNames (tool: string) =
         match tool with
-        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "limit" ]
+        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ]
         | "show" -> [ "name"; "entity"; "full" ]
         | "relations" -> [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ]
         | _ -> [ "name"; "entity"; "throughEvents" ]

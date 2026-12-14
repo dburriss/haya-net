@@ -93,13 +93,14 @@ const total = cases.length * 3 + multiCases.length + orgCases.length;
 // numbers are not compared between the two tools: MetricsTests.fs and analyser/metrics.test.ts pin them with the same golden cases
 // (tests/Haya.Core.Tests/metrics-cases.md). What is compared is that the same things are measured: `maskMetrics` keeps every `metrics`
 // object and its keys and sets each number to 0; `withoutMetrics` (for the explore and site outputs, which print them as rows) drops them.
-const mapMetrics = (value: unknown, f: (o: Record<string, unknown>) => Record<string, unknown> | undefined): unknown => {
+const mapMetrics = (value: unknown, f: (o: Record<string, unknown>, key: string) => Record<string, unknown> | undefined): unknown => {
   if (Array.isArray(value)) return value.map((v) => mapMetrics(v, f));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === "metrics" && v && typeof v === "object") {
-        const mapped = f(v as Record<string, unknown>);
+      // `unplaced` (the code of shared projects no app reaches, `system ls` and the site's overview) is a metrics object too
+      if ((k === "metrics" || k === "unplaced") && v && typeof v === "object") {
+        const mapped = f(v as Record<string, unknown>, k);
         if (mapped !== undefined) out[k] = mapped;
       } else out[k] = mapMetrics(v, f);
     }
@@ -107,7 +108,7 @@ const mapMetrics = (value: unknown, f: (o: Record<string, unknown>) => Record<st
   }
   return value;
 };
-const mapJson = (text: string, f: (o: Record<string, unknown>) => Record<string, unknown> | undefined) => {
+const mapJson = (text: string, f: (o: Record<string, unknown>, key: string) => Record<string, unknown> | undefined) => {
   try {
     return JSON.stringify(mapMetrics(JSON.parse(text), f), null, 2);
   } catch {
@@ -116,7 +117,8 @@ const mapJson = (text: string, f: (o: Record<string, unknown>) => Record<string,
 };
 const maskMetrics = (text: string) => mapJson(text, (o) => Object.fromEntries(Object.keys(o).map((k) => [k, 0]))) ?? text;
 const withoutMetrics = (text: string) => {
-  const asJson = mapJson(text, () => undefined);
+  // an `unplaced` object stays (empty) so that it is checked to be there on both sides, or on neither
+  const asJson = mapJson(text, (_o, key) => (key === "unplaced" ? {} : undefined));
   if (asJson !== undefined) return asJson;
   return text
     // `show` as text and compact: the rows of a class's or an app's metrics
@@ -124,12 +126,24 @@ const withoutMetrics = (text: string) => {
     .replace(/^Annotated\s+\d+% of types.*\n/gm, "")
     .replace(/^(?:code|complexity|per method|density|metrics): .*\n/gm, "")
     .replace(/^annotated: \d+% of types.*\n/gm, "")
+    // `ls` and `find` rows: the compact segment and the text columns keep their words, the numbers are masked
+    .replace(/cog\/100 (?:\d+\.\d|-) worst \d+ types \d+/g, "cog/100 N worst N types N")
+    .replace(/cog\/100 (?:\d+\.\d|-)/g, "cog/100 N")
+    .replace(/worst \d+(?=\s|$)/gm, "worst N")
+    .replace(/annotated (?:\d+%|-)/g, "annotated N")
+    // the line `system ls` prints after the rows, and the site's sentence: present on both sides or on neither
+    .replace(/unplaced: \d+ types?, \d+ lines of code/g, "unplaced: N types, N lines of code")
+    .replace(/Unplaced: \d+ types?, \d+ lines of code/g, "Unplaced: N types, N lines of code")
+    // the site's metric cells (`<span class="m" data-sort="N">1.4</span>`)
+    .replace(/<span class="m" data-sort="[^"]*">[^<]*<\/span>/g, '<span class="m">N</span>')
+    // a graph document embedded in an html page (the explorer): the `metrics` objects stay, empty, so that having them is compared
+    .replace(/"metrics": ?\{[^}]*\}/g, '"metrics": {}')
     // the site's pages
-    .replace(/<dt>(?:Code|Complexity|Per method|Density|Annotated|Metrics)<\/dt><dd>[^<]*<\/dd>/g, "")
+    .replace(/<dt>(?:Code|Complexity|Per method|Density|Annotated|Metrics|Types measured|Lines of code|Annotated share)<\/dt><dd>[^<]*<\/dd>/g, "")
     .replace(/<dl class="facts"><\/dl>/g, "");
 };
 const check = (file: string, net: string, actual: string) => {
-  const norm = file.includes("describe-metrics") ? maskMetrics : (t: string) => t;
+  const norm = file.includes("describe-metrics") ? maskMetrics : file.endsWith(".html") ? withoutMetrics : (t: string) => t;
   const expected = norm(readFileSync(net, "utf8"));
   actual = norm(actual);
   if (file.includes("describe-metrics")) writeFileSync(net, expected);
@@ -328,6 +342,7 @@ const exploreExamples: { prefix: string; dotnetDir: string; sln: string; tsDir: 
       ["src/shared/audit-log.ts", "Shared/AuditLog.cs"],
       ["src/storefront/pricing-rules.ts", "Storefront/PricingRules.cs"],
       ["src/storefront/discount-codes.ts", "Storefront/DiscountCodes.cs"],
+      ["src/shared/legacy-report.ts", "Shared/LegacyReport.cs"],
     ],
   },
 ];
@@ -353,18 +368,23 @@ const withoutNamespaces = (text: string) =>
     .replace(/~\d+/g, "")
     .replace(/^name: .*\n/gm, "")
     .replace(/^\s*"fullName": .*\n/gm, "");
-const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: ReturnType<typeof exploreRun>, e: (typeof exploreExamples)[number]) => {
+const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: ReturnType<typeof exploreRun>, e: (typeof exploreExamples)[number], orderless = false) => {
   exploreTotal++;
   const norm = (text: string, isBun: boolean) => {
     let t = sameAge(text);
     if (isBun) {
       t = e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), sameMembers(sameLanguage(t)));
     }
+    // the metrics go before the line masking below, which leaves json that does not parse
+    t = withoutMetrics(t);
     // `path:line` of a type, and the line field of its json
     t = withoutNamespaces(t.replace(/(\.(?:cs|ts)):\d+/g, "$1:N").replace(/("line": )\d+/g, "$1N"));
     return withoutMetrics(t);
   };
-  const a = norm(net.out, false), b = norm(bun.out, true);
+  // a sorted `ls` is compared as a set of lines: the twins measure different numbers, so their orders differ by design (the order
+  // itself is checked on one shared cache below)
+  const lines = (t: string) => (orderless ? t.split("\n").sort().join("\n") : t);
+  const a = lines(norm(net.out, false)), b = lines(norm(bun.out, true));
   if (net.code === bun.code && a === b) console.log(`PASS  ${label}`);
   else {
     failed++;
@@ -385,6 +405,13 @@ for (const e of exploreExamples) {
     compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")}`, net, bun, e);
   };
   for (const q of exploreQuestions(e)) for (const format of [["--format", "compact"], ["--json"]]) ask(q, format);
+  // `ls --sort`: the same rows (and the same measured things) on both sides, whatever order the numbers give
+  const askSorted = (q: string[], format: string[]) => {
+    const net = exploreRun([...netBase, ...q, ...format, "--cache", netCache, "--input", e.sln], e.dotnetDir);
+    const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCache], e.tsDir);
+    compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")} (same rows, order not compared)`, net, bun, e, true);
+  };
+  for (const noun of ["app", "system"]) for (const key of ["density", "size"]) askSorted([noun, "ls", "--sort", key], ["--format", "compact"]);
   // text output (the default on a terminal) too, once per verb
   ask(["app", "show", e.apps[0]!], ["--format", "text"]);
   ask(["app", "impact", e.apps[0]!], ["--format", "text", "--ids"]);
@@ -401,6 +428,28 @@ for (const e of exploreExamples) {
       const expectFound = q[0] === "find" || (q[0] === "app") === id.startsWith("app:");
       if (net.code === bun.code && (!expectFound || (found(net) && found(bun)))) console.log(`PASS  ${label}`);
       else { failed++; console.log(`FAIL  ${label}: .NET ${net.code} found=${found(net)}, Bun ${bun.code} found=${found(bun)}\n${bun.err}`); }
+    }
+  }
+  // the ORDER of a sort: each tool sorts the same cache (built by .NET, then built by Bun), so the numbers are the same and the two
+  // sorts must agree exactly, ties and rows without metrics included
+  const sortKeys = ["name", "density", "density-cc", "worst", "size", "types", "annotated"];
+  for (const [owner, cache] of [[".NET", netCache], ["Bun", bunCache]] as const) {
+    const cases: string[][] = [];
+    for (const noun of ["app", "system"]) for (const key of sortKeys) cases.push([noun, "ls", "--sort", key], [noun, "ls", "--sort", key, "--asc"], [noun, "ls", "--sort", key, "--desc", "--limit", "2"]);
+    if (e.apps[0]) for (const key of ["name", "size", "worst"]) cases.push(["type", "ls", "--app", e.apps[0], "--sort", key]);
+    for (const q of cases) for (const format of [["--format", "compact"], ["--json"]]) {
+      exploreTotal++;
+      const net = exploreRun([...netBase, ...q, ...format, "--cache", cache, "--input", e.sln], e.dotnetDir);
+      const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", cache], e.tsDir);
+      const label = `explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")} (${owner} cache, same order on both tools)`;
+      if (net.code === bun.code && sameAge(net.out) === sameAge(bun.out)) console.log(`PASS  ${label}`);
+      else {
+        failed++;
+        console.log(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
+        writeFileSync(join(out, "net-sort.txt"), net.out);
+        writeFileSync(join(out, "bun-sort.txt"), bun.out);
+        console.log(Bun.spawnSync(["diff", "-u", join(out, "net-sort.txt"), join(out, "bun-sort.txt")], { stdout: "pipe" }).stdout.toString());
+      }
     }
   }
   // a cache written by one tool is read by the other: the Bun tool answers from the cache .NET built, and the other way round

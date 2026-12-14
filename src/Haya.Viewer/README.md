@@ -37,6 +37,11 @@ relationships touching them) and for a line between systems (by relationships): 
 orange by the third, deepest red at the fourth. `HEAT_COLOURS` are the muted colours at the stops. Past the last stop the red end
 stretches to the largest value in the page.
 
+The **Colour by** button group (`METRICS`, `computeHeat` and `setMetric` in `app.js`) swaps the border colour of systems and apps for the
+percentile rank of a code metric (density, worst method, size) among the nodes of the same level, on `METRIC_STOPS` (0.5, 0.7, 0.85, 1)
+of the same ramp. The graph's `metrics` are raw sums (graph 0.11); the panel does the arithmetic with the same rounding as
+`QueryText.totalsRows`. The choice is the `metric` key of the address. Lines between systems keep the relationship colour.
+
 ## Poking at it
 
 - `window.__haya` is the Cytoscape instance.

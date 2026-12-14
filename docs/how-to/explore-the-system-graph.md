@@ -49,6 +49,11 @@ To see one first, open the [live example](https://dburriss.github.io/haya-net/ex
   yellow, orange and finally a deep red for the most complex. A system is measured by its apps plus its relationships (its panel
   shows the sum); a line by how many relationships there are between the two systems. See
   [Complexity colours](../explanation/complexity-colours.md) for what is counted, the numbers and what the colour does not tell you.
+- **Colour by code metric.** When the page carries code metrics, **Colour by** in the top bar switches system and app borders from
+  apps + relationships to **Density** (cognitive complexity per 100 lines of code), **Worst** (the worst method) or **Size** (lines
+  of code); **None** goes back. The colour is the rank among the systems, or among the apps, so the top is always red. Lines between
+  systems keep their relationship colour. The panel of an app or system shows the code rows (Code, Complexity, Per method, Density,
+  Annotated), and that of a class its own line. See [Complexity colours](../explanation/complexity-colours.md#colouring-by-code-metrics).
 - **Click** a node or line to read its details in the panel on the right. Clicking a node also **mutes** everything with no
   relationship to it: the lines that do not touch it, and the systems and apps only those lines reach. Muted items stay
   clickable. Click the background to clear the selection. A node shows its name and small glyphs: the

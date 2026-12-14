@@ -24,18 +24,23 @@ module QueryText =
 
     let private commas (xs: string list) = String.concat ", " xs
 
+    /// The line after the system rows of `ls` for the code no app reaches (ADR038).
+    let private unplacedLine (t: Analysis.CodeTotals) =
+        let types = plural t.Types "type" "types"
+        $"unplaced: {types}, {t.Total.Lloc} lines of code (in shared projects no app reaches)"
+
     // ---- code metrics (ADR038). Rounded by hand (floor of x + 0.5), not with a format or `Math.Round`: .NET and JavaScript round halves
     // differently and format with the culture, and the two CLIs must print the same text.
 
-    let private oneDecimal (x: float) =
+    let oneDecimal (x: float) =
         let tenths = int (System.Math.Floor (x * 10.0 + 0.5))
         let whole = tenths / 10
         let fraction = tenths - whole * 10
         string whole + "." + string fraction
 
-    let private percentOf (x: float) = string (int (System.Math.Floor (x * 100.0 + 0.5))) + "%"
+    let percentOf (x: float) = string (int (System.Math.Floor (x * 100.0 + 0.5))) + "%"
 
-    let private orDash (x: float option) = match x with Some v -> oneDecimal v | None -> "-"
+    let orDash (x: float option) = match x with Some v -> oneDecimal v | None -> "-"
 
     /// One class: `120 lines (88 of code), cc 14, cognitive 9, 7 methods (worst: cc 5, cognitive 4)`.
     let private metricsLine (m: Analysis.CodeMetrics) =
@@ -205,24 +210,40 @@ module QueryText =
         let private rollupSection (o: Options) (title: string) (rs: Query.Rollup list) =
             section $"{title} ({rs.Length})" (table (rollupRows o rs))
 
-        let private rowLine (o: Options) (noun: Resolve.Noun) : Query.Row list -> string list =
-            List.map (fun (r: Query.Row) ->
+        /// The metric cells of an app or system row (ADR038): density, worst method, annotated share. `-` when not measured.
+        let private metricCells (r: Query.Row) =
+            match r.Totals with
+            | Some t ->
+                [ "cog/100 " + orDash (Analysis.Totals.densityCogC t)
+                  $"worst {t.Total.MaxCogC}"
+                  "annotated " + (match Analysis.Totals.annotatedShareOfLloc t with Some x -> percentOf x | None -> "-") ]
+            | None -> [ "-"; "-"; "-" ]
+
+        /// Rows aligned in columns. With `withMetrics`, apps and systems get the metric columns when any row on the page has
+        /// totals (so a page with none is as it always was).
+        let private rowLineWith (withMetrics: bool) (o: Options) (noun: Resolve.Noun) (rows: Query.Row list) : string list =
+            let metrics = withMetrics && rows |> List.exists (fun r -> r.Totals.IsSome)
+            rows
+            |> List.map (fun (r: Query.Row) ->
                 let name = if r.Kind = "app" && nonProduction r.Lifecycle then $"{r.Name} [{r.Lifecycle}]" else r.Name
+                let measured = if metrics then metricCells r else []
                 let cells =
                     match noun with
-                    | Resolve.Noun.System -> [ name; plural r.Apps "app" "apps"; summary r.Summary ]
+                    | Resolve.Noun.System -> [ name; plural r.Apps "app" "apps" ] @ measured @ [ summary r.Summary ]
                     | Resolve.Noun.App ->
                         let links =
                             match r.Connections with
                             | Some c -> $"uses {c.Uses} · used-by {c.UsedBy} · users {c.Users}"
                             | None -> ""
                         let uses = match r.UsesNames with Some ns -> [ "-> " + (if ns.IsEmpty then "(nothing)" else commas ns) ] | None -> []
-                        [ name; r.Owner; links; summary r.Summary ] @ uses
+                        [ name; r.Owner; links ] @ measured @ [ summary r.Summary ] @ uses
                     | Resolve.Noun.Owner -> [ name; plural r.Apps "app" "apps"; String.concat ", " r.Systems ]
                     | Resolve.Noun.Type ->
                         [ name; [ r.System; r.App ] |> List.filter (fun s -> s <> "") |> String.concat "/"; location r.Source r.Line ]
                 idCell o r.Id @ cells)
-            >> table
+            |> table
+
+        let private rowLine : Options -> Resolve.Noun -> Query.Row list -> string list = rowLineWith true
 
         /// `ls`: one line per row, then a note when more remain.
         let ls (o: Options) (page: Query.Page) : string =
@@ -237,9 +258,11 @@ module QueryText =
                     if remaining > 0 then
                         [ ""; $"({page.Offset + 1}-{page.Offset + page.Rows.Length} of {page.Total}; --offset {page.Offset + page.Rows.Length} for more)" ]
                     else []
-                lines @ tail |> String.concat "\n"
+                // the code no app reaches follows the system rows (ADR038), before the note about more pages
+                let unplaced = match page.Unplaced with Some t -> [ ""; unplacedLine t ] | None -> []
+                lines @ unplaced @ tail |> String.concat "\n"
 
-        let private appRows (o: Options) (apps: Query.Row list) = rowLine o Resolve.Noun.App apps
+        let private appRows (o: Options) (apps: Query.Row list) = rowLineWith false o Resolve.Noun.App apps
 
         let private lifecycleCounts (xs: (string * int) list) =
             xs |> List.map (fun (v, n) -> $"{v} {n}") |> String.concat ", "
@@ -426,12 +449,17 @@ module QueryText =
                 match r.Connections with
                 | Some c -> $" uses {c.Uses} used-by {c.UsedBy} users {c.Users}"
                 | None -> ""
+            // so does the code metrics segment (ADR038): `cog/100 1.4 worst 3 types 7`, nothing when not measured
+            let metrics =
+                match r.Totals with
+                | Some t -> $" cog/100 {orDash (Analysis.Totals.densityCogC t)} worst {t.Total.MaxCogC} types {t.Types}"
+                | None -> ""
             // edges (ADR032) end the line, after the summary: one row per app stays greppable and the names are the tail
             let edges =
                 match r.UsesNames with
                 | Some ns -> " -> " + (if ns.IsEmpty then "(nothing)" else String.concat ", " ns)
                 | None -> ""
-            $"{id}  {r.Kind}  {r.Name}{lifecycle}{links}{summary}{more}" + (if loc = "" then "" else "  " + loc) + edges
+            $"{id}  {r.Kind}  {r.Name}{lifecycle}{links}{metrics}{summary}{more}" + (if loc = "" then "" else "  " + loc) + edges
 
         /// One line per row; a hint to page when more remain.
         let ls (page: Query.Page) : string =
@@ -441,7 +469,8 @@ module QueryText =
                 elif remaining > 0 then
                     [ $"... {remaining} more of {page.Total}. Next page: --offset {page.Offset + page.Rows.Length}. Narrow with a filter (--system, --owner, --lifecycle, ...)." ]
                 else []
-            (page.Rows |> List.map rowLine) @ tail |> String.concat "\n"
+            let unplaced = match page.Unplaced with Some t when not page.Rows.IsEmpty -> [ unplacedLine t ] | _ -> []
+            (page.Rows |> List.map rowLine) @ unplaced @ tail |> String.concat "\n"
 
         /// Apps, systems and owners, then the top types.
         let find (f: Query.FindResult) : string =
@@ -640,7 +669,12 @@ module QueryText =
                   | None -> ()
                   if r.Kind = "system" || r.Kind = "owner" then "apps", J.int r.Apps
                   if r.Kind <> "type" then "types", J.int r.Types
-                  if not r.Systems.IsEmpty then "systems", J.strings r.Systems ]
+                  if not r.Systems.IsEmpty then "systems", J.strings r.Systems
+                  // raw sums only (ADR038): a reader derives the averages
+                  match r.Totals, r.Metrics with
+                  | Some t, _ -> "metrics", Encode.codeTotals t
+                  | None, Some m -> "metrics", Encode.codeMetrics m
+                  | None, None -> () ]
 
         /// A link and the entity at its other end, as `{ id, kind, name, ... , link, label, protocol }`.
         let private edgeProps (l: Index.Link) (e: Index.Entity) =
@@ -687,7 +721,10 @@ module QueryText =
                 [ "noun", J.str (Resolve.Noun.name page.Noun)
                   "total", J.int page.Total
                   "offset", J.int page.Offset
-                  "items", page.Rows |> J.array rowJson ]
+                  "items", page.Rows |> J.array rowJson
+                  match page.Unplaced with
+                  | Some t -> "unplaced", Encode.codeTotals t
+                  | None -> () ]
 
         /// `show`: the thing with its facts, `uses` and `usedBy` (edges for an app or type, roll-ups for a system or
         /// owner), a type's `collaborators`, `structure`, `members` and `constructors`.

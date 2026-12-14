@@ -51,6 +51,8 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `unused` | boolean | no | `false` | `true` keeps the apps nothing depends on (`used-by` 0). Narrows apps only. |
 | `noUses` | boolean | no | `false` | `true` keeps the apps that depend on nothing (`uses` 0). Narrows apps only. With `unused`, the isolated apps. |
 | `edges` | boolean | no | `false` | `true` adds, to each app row, the names it uses (`-> A, B`, or `-> (nothing)`), the same set `relations` lists going out at depth 1. For `entity=app` (or no `entity`, which lists apps); other kinds reject it. One call replaces a `relations` call per app. |
+| `sort` | string | no | none | `name`, `density`, `density-cc`, `worst`, `size`, `types` or `annotated`. Orders the rows instead of ranking them, before `limit` cuts; the keys are those of `haya ls --sort` (see [the query reference](cli-query.md)). Metric keys are for systems and apps; types take `size` and `worst`, owners `name`. Rows with no measure come last. With `entity` set, a key that kind lacks is an error (`entity=owner does not take sort=density. Its sort keys: name.`); across kinds, a group that lacks the key stays in name order. |
+| `descending` | boolean | no | `true` for a metric key, `false` for `name` | With `sort`: `true` lists the highest (or Z) first, `false` the lowest (or A) first. Without `sort` it is an error. |
 | `limit` | integer | no | `20`, or `100` without terms | Most rows per kind. Values below 1 count as 1. |
 
 **Listing.** Without terms (omitted, blank, or only `*`) `find` lists instead of ranking, by name, so "all apps" is
@@ -61,6 +63,8 @@ With no terms, no `entity` and no filter the answer is an error naming these for
 Different filters combine with AND. A filter that a kind does not have leaves that kind out of the answer (for example
 `appKind` lists apps only). With `entity=type`, a type search needs `app` or `system`, otherwise the answer is an error
 ("there are too many types to list at once").
+
+**Code metrics.** Rows of apps and systems that were measured carry ` cog/100 1.4 worst 3 types 7` (cognitive complexity per 100 lines of code, the worst method's cognitive complexity, the number of measured types) before the summary, so `find entity=app sort=density` answers "which apps are the most complex". A listing of systems (`find entity=system`) ends with `unplaced: 12 types, 131 lines of code (in shared projects no app reaches)` when shared projects hold code no app reaches (the line comes before the `N shown of M` line). Details: [the query reference](cli-query.md).
 
 **Connection counts.** An app row says how many things it uses, how many use it and how many users it has, so "which apps does nothing
 depend on" is `find entity=app unused=true` and "which depend on nothing" is `find entity=app noUses=true`, one call each. `uses` counts what

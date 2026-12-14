@@ -83,6 +83,18 @@ const filters = (y: Builder): Builder => {
   return repeatable(r, "app", "Only types in this app, App or System/App (types only)");
 };
 
+/** `--sort`, `--asc` and `--desc` of `ls` and `find` (ADR038): the order, instead of by name or relevance. */
+const sorting = (y: Builder): Builder => {
+  let r = text(
+    y,
+    "sort",
+    "Order by this instead of by name or relevance: name, density (cognitive complexity per 100 lines of code), density-cc (cyclomatic), worst (worst single method), size (lines of code), types, annotated (share of the code that is annotated). Metrics are for systems and apps; things with no measure come last",
+    { choices: [...Query.SortKeyModule_names] },
+  );
+  r = flag(r, "asc", "With --sort: lowest first (the default for name is A to Z)");
+  return flag(r, "desc", "With --sort: highest first (the default for the metric keys), or Z to A for name");
+};
+
 const nameArg = (y: Builder, noun: string): Builder =>
   y.positional("name", {
     type: "string",
@@ -93,7 +105,7 @@ const nameArg = (y: Builder, noun: string): Builder =>
 // The builder of each verb: one function per verb so the whole set of flags can be listed without parsing a command line.
 const lsBuilder = (v: Builder): Builder => {
   let b = v.positional("terms", { type: "string", array: true, describe: "Rank by these terms instead of listing by name" });
-  b = filters(b);
+  b = sorting(filters(b));
   b = text(b, "limit", "Show at most this many");
   b = text(b, "offset", "Skip this many first (with --limit, to page)");
   return shared(b);
@@ -115,7 +127,7 @@ const relationBuilder = (noun: string, rolledUp: boolean) => (v: Builder): Build
 const impactBuilder = (noun: string) => (v: Builder): Builder =>
   shared(flag(nameArg(v, noun), "through-events", "Also follow events: apps that consume from a queue an affected app publishes to are affected too"));
 const findBuilder = (v: Builder): Builder =>
-  shared(filters(v.positional("terms", { type: "string", array: true, describe: "What to search for; optional when a filter is given (lists what matches the filters)" })));
+  shared(sorting(filters(v.positional("terms", { type: "string", array: true, describe: "What to search for; optional when a filter is given (lists what matches the filters)" }))));
 const cacheBuildBuilder = (v: Builder): Builder => {
   const b = v.positional("inputPaths", {
     type: "string",
@@ -273,6 +285,18 @@ const filtersOf = (f: Flags) =>
     isOn(f, "edges"),
   );
 
+/** `--sort` with `--asc` or `--desc`: the key and the direction (undefined: the key's default). The direction without a key, and both directions, are refused. */
+const sortOf = (f: Flags): Result<{ sort: Query.SortKey_$union | undefined; descending: boolean | undefined }> => {
+  const asc = isOn(f, "asc");
+  const desc = isOn(f, "desc");
+  if (asc && desc) return { ok: false, error: "--asc and --desc cannot be used together." };
+  const descending = desc ? true : asc ? false : undefined;
+  const key = str(f, "sort");
+  if (key === undefined) return descending === undefined ? { ok: true, value: { sort: undefined, descending: undefined } } : { ok: false, error: "--asc and --desc need --sort." };
+  const parsed = Query.SortKeyModule_parse(key);
+  return parsed.tag === 1 ? { ok: false, error: parsed.fields[0] } : { ok: true, value: { sort: parsed.fields[0], descending } };
+};
+
 /** An explore command as the CLI runs it: what to answer and where the index comes from. */
 export interface ExploreRequest {
   ask: QueryAnswer.Request;
@@ -291,10 +315,15 @@ export const mapRequest = (noun: keyof typeof nounOf | undefined, verb: string, 
         if (!limit.ok) return limit;
         const offset = count("offset", f);
         if (!offset.ok) return offset;
-        return { ok: true, value: QueryAnswer.Verb_Ls(ofArray(many(f, "terms")), filtersOf(f), limit.value, offset.value ?? 0) };
+        const order = sortOf(f);
+        if (!order.ok) return order;
+        return { ok: true, value: QueryAnswer.Verb_Ls(ofArray(many(f, "terms")), filtersOf(f), limit.value, offset.value ?? 0, order.value.sort, order.value.descending) };
       }
-      case "find":
-        return { ok: true, value: QueryAnswer.Verb_Find(ofArray(many(f, "terms")), filtersOf(f)) };
+      case "find": {
+        const order = sortOf(f);
+        if (!order.ok) return order;
+        return { ok: true, value: QueryAnswer.Verb_Find(ofArray(many(f, "terms")), filtersOf(f), order.value.sort, order.value.descending) };
+      }
       case "show":
         return { ok: true, value: QueryAnswer.Verb_Show(name, isOn(f, "full")) };
       case "uses":

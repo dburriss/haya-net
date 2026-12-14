@@ -10,6 +10,7 @@ import { analyseAllAsync } from "./analyser/analyseAsync.ts";
 import * as Status from "./fable_output/Haya.Core/Status.ts";
 import { busyOn, track, type Busy, type Sink } from "./status.ts";
 import { toFableApps } from "./analyser/bridge.ts";
+import type { TypeGraph } from "./fable_output/Haya.Core/Index.ts";
 import type { App } from "./fable_output/Haya.Core/Model.ts";
 import { ofArray } from "./fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import {
@@ -28,7 +29,7 @@ import { apps as decodeApps, isDescribeFile } from "./fable_output/Haya.Core/Dec
 import { apps as mergeApps } from "./fable_output/Haya.Core/Merge.ts";
 import { serialize } from "./fable_output/Haya.Core/Describe.ts";
 import { sprintMarkdown } from "./fable_output/Haya.Core/Crc.ts";
-import { generateDiagram } from "./fable_output/Haya.Core/Diagram.ts";
+import { generateDiagramWith } from "./fable_output/Haya.Core/Diagram.ts";
 import { generateCatalog } from "./fable_output/Haya.Core/Backstage.ts";
 import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.Core/Datadog.ts";
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
@@ -71,27 +72,33 @@ const defaultFile = (format: Format, name: string) => `./${name}.${format}`;
  * `members`, the analyser also collects each annotated class's constructors and public members. The analysis runs in a Worker; the
  * sink shows its phase and gets the diagnostics (printed above the spinner on a terminal).
  */
-const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings, metrics = false): Promise<App[]> => {
+const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings, metrics = false): Promise<{ apps: App[]; typeGraphs: TypeGraph[] }> => {
   if (isDescribeFile(inputPath)) {
     if (!existsSync(inputPath)) throw new Error(`File not found: ${inputPath}`);
     const decoded = decodeApps(inputPath, IO_readAllText(inputPath));
     if (decoded.tag === 1) throw new Error(decoded.fields[0]);
-    return Array.from(decoded.fields[0]);
+    return { apps: Array.from(decoded.fields[0]), typeGraphs: [] };
   }
-  const { apps, diagnostics } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members, sink.phase, metrics), repository);
+  // the metrics are rolled up from the annotated classes, so they are found whenever metrics are asked for (as `Inputs.loadOne` does)
+  const { apps, diagnostics, typeGraphs } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members || metrics, sink.phase, metrics), repository);
   for (const d of diagnostics) sink.warn(`${d.isError ? "Error" : "Warning"}: ${d.message}`);
   const errors = diagnostics.filter((d) => d.isError);
   if (errors.length > 0) throw new Error(errors.map((d) => d.message).join("\n"));
-  return apps;
+  return { apps, typeGraphs };
 };
 
 /** Loads every input and merges them into one system; conflicts between inputs are warned about through the sink. */
 const load = async (inputPaths: string[], members: boolean, sink: Sink, repository: RepositorySettings, metrics = false) => {
   const loaded: App[] = [];
-  for (const p of inputPaths) loaded.push(...(await loadOne(p, members, sink, repository, metrics)));
+  const typeGraphs: TypeGraph[] = [];
+  for (const p of inputPaths) {
+    const one = await loadOne(p, members, sink, repository, metrics);
+    loaded.push(...one.apps);
+    typeGraphs.push(...one.typeGraphs);
+  }
   const [merged, warnings] = mergeApps(ofArray(loaded));
   for (const w of warnings) sink.warn(`Warning: ${w}`);
-  return merged;
+  return { apps: merged, typeGraphs };
 };
 
 /** Load, render and write; prints the success message like `Haya.Tool` or an error with exit code 1. */
@@ -99,7 +106,7 @@ const exec = async (
   label: string,
   inputPaths: string[],
   outputPath: string,
-  render: (apps: Awaited<ReturnType<typeof load>>) => string,
+  render: (apps: Awaited<ReturnType<typeof load>>["apps"], typeGraphs: TypeGraph[]) => string,
   repository: RepositorySettings,
   members = false,
   busy: Busy = busyOn(),
@@ -114,7 +121,7 @@ const exec = async (
       value: await load(inputPaths, members, sink, repository, metrics),
     }));
     if (!loaded.ok) return;
-    const result = IO_write(outputPath, render(loaded.value));
+    const result = IO_write(outputPath, render(loaded.value.apps, loaded.value.typeGraphs));
     if (result.tag === 0) console.info(`${label} successfully generated from ${inputPaths.join(", ")}`);
     else {
       console.error(`Error: ${result.fields[0]}`);
@@ -250,7 +257,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const html = format === "html";
       const out = argv["output-path"] ?? Config.outputPath(cfg, "diagram", html ? "./diagram.html" : "./c4-system-context.mermaid");
       const cmd = new DiagramCommand(ofArray(argv.inputPaths), out, details[detail], html ? DiagramFormat.Html : DiagramFormat.Mermaid, Config.viewer(cfg), process.cwd());
-      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), html);
+      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds, tg) => generateDiagramWith(cmd, ofArray(tg), ds), Config.repository(cfg), detail === "members", busyOn(), html);
     },
   )
   .command(siteCommand(dispatchSite))

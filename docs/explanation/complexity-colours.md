@@ -71,6 +71,37 @@ smaller. The stretch rule keeps the "most complex is deepest" part for large sys
   graph. They have not been tuned against real systems. Because a system's sum includes its relationships, it runs well above its
   app count alone, so the border numbers may be too low for your data. Check them against a system you know.
 
+## Colouring by code metrics
+
+When the page was generated with code metrics ([ADR038](../adr/ADR038-code-metrics.md); `diagram -f html` measures by default), a
+**Colour by** button group appears in the top bar: **None**, **Density**, **Worst** and **Size**.
+
+| Choice | The value that is ranked |
+| --- | --- |
+| None | The default: system borders by apps + relationships, as above. |
+| Density | Cognitive complexity per 100 lines of code (`cogc / lloc * 100`): how tangled the code is for its size. |
+| Worst | The cognitive complexity of the single worst method. |
+| Size | Lines of code (`lloc`). |
+
+While a metric is chosen it **replaces** the apps + relationships colour on system and app borders. A border carries one signal at a
+time, so a red border always means the thing you chose. Lines between systems keep their relationship colour: that is a different
+signal, about the connection, not about a box. The choice is part of the page address (`metric=density`), so a link keeps it.
+
+### Rank, not thresholds
+
+A node is coloured by its **percentile rank** among the nodes at the same level that were measured: systems are ranked with systems,
+apps with apps. The ramp is the same one, on the rank scale: plain in the lower half, yellow from the median, orange from the top
+15%, and the deepest red for the highest. Nodes with equal values share the middle of their rank.
+
+Why rank and not fixed numbers like the structural colours? There is no number for "too much cognitive complexity per 100 lines"
+that holds for every codebase, and a made-up one would colour everything or nothing. Rank answers the question the colour is for:
+which of *these* systems or apps stand out. The price is that rank always flags the top of the list, even when all of it is healthy,
+so read it together with the panel's numbers (the panel shows the same rows as `haya app show`).
+
+A level stays plain when fewer than 3 of its nodes were measured (there is nothing to rank) or when every value is equal. A node with no
+metrics (an app known only from a collaborator, a system outside what you documented) is plain too. A system is ranked by its own
+roll-up, not by its apps.
+
 ## Changing the numbers
 
 The stops, `HEAT_SYSTEMS` and `HEAT_LINKS`, and the colours, `HEAT_COLOURS`, are constants at the top of `src/Haya.Viewer/app.js`. The stops can be overridden per project or machine with `viewer.complexity.systems` and `viewer.complexity.links` in the [configuration](../reference/configuration.md); the colours stay in `app.js`.

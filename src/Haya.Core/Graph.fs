@@ -66,7 +66,8 @@ module Graph =
           Responsibilities: string list
           /// Apps with a `Meta` only: each class that carries a responsibility or collaborator, once, by name then source.
           Components: Component list
-          /// Apps only: size and complexity over every analysed type of the app (ADR038), when measured.
+          /// Apps: size and complexity over every analysed type of the app (ADR038), when measured. Systems: the totals of their apps
+          /// added up here (a type that several apps share is counted in each; `Index` has the exact figure).
           Metrics: CodeTotals option }
 
     type Edge =
@@ -242,7 +243,11 @@ module Graph =
             (ownSystems @ (declaredHere |> List.map (_.System)))
             |> List.distinct
             |> List.filter (fun s -> s <> "")
-            |> List.map (fun s -> { emptyNode with Id = systemId s; Kind = NodeKind.System; Name = s; OwnSystem = true })
+            |> List.map (fun s ->
+                let measured = appNodes |> List.filter (fun a -> a.Parent = Some (systemId s)) |> List.choose (_.Metrics)
+                { emptyNode with
+                    Id = systemId s; Kind = NodeKind.System; Name = s; OwnSystem = true
+                    Metrics = (if measured.IsEmpty then None else Some (List.reduce Totals.combine measured)) })
         let otherSystemNodes =
             otherSystems
             |> List.map (fun c ->

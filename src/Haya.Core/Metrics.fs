@@ -22,6 +22,14 @@ module Totals =
             | Some m -> combine r (ofType (annotated n) m)
             | None -> r) empty
 
+    /// The totals of a system (ADR038): the types of its apps, each counted once. `apps` are, per app of the system, its own
+    /// type nodes and the keys of the shared pool it owns or reaches; `shared` holds the nodes of the pool by key. Not the
+    /// sum of the apps' totals: a pooled type several apps reach is counted once here.
+    let ofSystem (annotated: TypeNode -> bool) (shared: Map<string, TypeNode>) (apps: (TypeNode list * string list) list) : CodeTotals =
+        let own = apps |> List.collect fst
+        let pool = apps |> List.collect snd |> List.distinct |> List.choose (fun k -> Map.tryFind k shared)
+        ofNodes annotated (own @ pool)
+
     /// None when nothing was measured.
     let nonEmpty (t: CodeTotals) : CodeTotals option = if t.Types = 0 then None else Some t
 

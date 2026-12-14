@@ -117,7 +117,7 @@ let ``The graph json says user, with the kind of user`` () =
     Assert.Equal("user", (node "user_support_agent").GetProperty("kind").GetString())
     Assert.Equal("Agent", (node "user_support_agent").GetProperty("appKind").GetString())
     Assert.Equal("MobileApp", (node "user_shopper_app").GetProperty("appKind").GetString())
-    Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString())
+    Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString())
 
 // ---- diagrams -----------------------------------------------------------------------------------------------------
 

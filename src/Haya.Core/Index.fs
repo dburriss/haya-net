@@ -392,9 +392,7 @@ module Index =
         let appGraphs = entityGraphs |> List.choose (fun tg -> findApp tg.App |> Option.map (fun a -> a, tg))
         let totalsOfSystem (sys: Graph.Node) =
             let mine = appGraphs |> List.filter (fun (a, _) -> a.Parent = Some sys.Id) |> List.map snd
-            let own = mine |> List.collect (_.Nodes)
-            let pool = mine |> List.collect (_.PoolKeys) |> List.distinct |> List.choose (fun k -> Map.tryFind k sharedByKey)
-            Totals.ofNodes isAnnotated (own @ pool) |> Totals.nonEmpty
+            Totals.ofSystem isAnnotated sharedByKey (mine |> List.map (fun tg -> tg.Nodes, tg.PoolKeys)) |> Totals.nonEmpty
         let unplaced =
             let placed = typeGraphs |> List.collect (_.PoolKeys) |> Set.ofList
             sharedByKey |> Map.toList |> List.filter (fun (k, _) -> not (placed.Contains k)) |> List.map snd

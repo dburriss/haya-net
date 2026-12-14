@@ -142,12 +142,24 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
     if (!body) return;
     var rows = function () { return Array.prototype.slice.call(body.rows); };
     var cell = function (r, i) { return (r.cells[i] ? r.cells[i].textContent : "").trim(); };
+    // a cell with a [data-sort] value sorts by it: numbers as numbers, and a cell with no value last, whichever the direction
+    var key = function (r, i) {
+      var c = r.cells[i], m = c && c.querySelector("[data-sort]");
+      return m ? m.getAttribute("data-sort") : null;
+    };
     table.querySelectorAll("th").forEach(function (th, i) {
       th.addEventListener("click", function () {
         var asc = th.getAttribute("data-dir") !== "asc";
         table.querySelectorAll("th").forEach(function (h) { h.removeAttribute("data-dir"); });
         th.setAttribute("data-dir", asc ? "asc" : "desc");
         rows().sort(function (a, b) {
+          var kx = key(a, i), ky = key(b, i);
+          if (kx !== null || ky !== null) {
+            if (kx === "" || kx === null) return (ky === "" || ky === null) ? 0 : 1;
+            if (ky === "" || ky === null) return -1;
+            var d = Number(kx) - Number(ky);
+            return asc ? d : -d;
+          }
           var x = cell(a, i), y = cell(b, i);
           var c = x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
           return asc ? c : -c;

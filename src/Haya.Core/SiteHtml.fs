@@ -60,11 +60,39 @@ module SiteHtml =
             "<a href=\"" + esc r + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc r + "</a>"
         else esc repository
 
+    // ---- the metric columns of an app or system list (ADR038): only when something listed was measured, so the table of a codebase
+    // that was not measured is as it was. The sort key is the value times 100 as an integer, so it is the same on .NET and Bun.
+
+    let private metricHeaders = [ "Cognitive/100"; "Worst method"; "Annotated" ]
+
+    let private metricSpan (sortKey: string) (text: string) = "<span class=\"m\" data-sort=\"" + sortKey + "\">" + esc text + "</span>"
+
+    let private hundredths (x: float) = string (int (System.Math.Floor (x * 100.0 + 0.5)))
+
+    /// Three cells: cognitive complexity per 100 lines of code, the worst method's cognitive complexity, the annotated share of lines.
+    let private metricCells (t: Analysis.CodeTotals option) : string list =
+        match t with
+        | None -> [ metricSpan "" "-"; metricSpan "" "-"; metricSpan "" "-" ]
+        | Some totals ->
+            let density = Analysis.Totals.densityCogC totals
+            let share = Analysis.Totals.annotatedShareOfLloc totals
+            [ metricSpan (match density with Some x -> hundredths x | None -> "") (QueryText.orDash density)
+              metricSpan (string (totals.Total.MaxCogC * 100)) (string totals.Total.MaxCogC)
+              metricSpan (match share with Some x -> hundredths (x * 100.0) | None -> "") (match share with Some x -> QueryText.percentOf x | None -> "-") ]
+
+    /// The unplaced code as one sentence (ADR038); "" when there is none.
+    let private unplacedSentence (t: Analysis.CodeTotals option) =
+        match t with
+        | Some u when u.Types > 0 ->
+            "<p class=\"muted\">" + esc ("Unplaced: " + string u.Types + plural u.Types " type, " " types, " + string u.Total.Lloc + " lines of code, in shared projects that no app reaches.") + "</p>"
+        | _ -> ""
+
     let private appsTable (path: string) (apps: AppInfo list) =
         if apps.IsEmpty then ""
         else
+            let measured = apps |> List.exists (fun a -> a.Totals.IsSome)
             table
-                [ "Name"; "System"; "Tech"; "Kind"; "Tier"; "Lifecycle"; "Repository" ]
+                ([ "Name"; "System"; "Tech"; "Kind"; "Tier"; "Lifecycle"; "Repository" ] @ (if measured then metricHeaders else []))
                 [ for a in apps ->
                     [ link path a.Path a.Name
                       linkOrText path a.SystemPath a.System
@@ -72,11 +100,23 @@ module SiteHtml =
                       esc a.Kind
                       esc a.Tier
                       esc a.Lifecycle
-                      repoLink a.Repository ] ]
+                      repoLink a.Repository ]
+                    @ (if measured then metricCells a.Totals else []) ]
 
     // ------------------------------------------------------------------------------------------ pages
 
     let private overview (path: string) (c: Counts) =
+        let code =
+            match c.Code with
+            | None -> ""
+            | Some t ->
+                let share = match Analysis.Totals.annotatedShareOfLloc t with Some x -> QueryText.percentOf x | None -> ""
+                section
+                    "Code"
+                    (facts
+                        [ "Types measured", string t.Types
+                          "Lines of code", string t.Total.Lloc
+                          "Annotated", (if share = "" then "" else share + " of lines of code") ])
         let card (target: string) (n: int) (label: string) =
             "<a class=\"card\" href=\"" + esc (prefixOf path + target) + "\"><span class=\"n\">" + string n + "</span>" + esc label + "</a>"
         h1 "Overview"
@@ -87,6 +127,8 @@ module SiteHtml =
         + card CapabilitiesPath c.Capabilities (plural c.Capabilities "capability" "capabilities")
         + card ExplorerPath c.Types "components in the explorer"
         + "</div>"
+        + code
+        + unplacedSentence c.Unplaced
         + (if c.Apps = 0 then ""
            else
                let download (target: string) (label: string) =
@@ -111,28 +153,32 @@ module SiteHtml =
         + facts [ "Systems", refs path o.Systems; "Apps", string o.Apps.Length; "Components", string o.Types ]
         + section "Apps" (appsTable path o.Apps)
 
-    let private systemList (path: string) (rows: SystemRow list) =
+    let private systemList (path: string) (unplaced: Analysis.CodeTotals option) (rows: SystemRow list) =
         h1 "Systems"
+        + unplacedSentence unplaced
         + (if rows.IsEmpty then ""
            else
+               let measured = rows |> List.exists (fun r -> r.Totals.IsSome)
                table
-                   [ "System"; "Description"; "Apps"; "Owners" ]
-                   [ for r in rows -> [ link path r.Path r.Name; esc r.Summary; string r.Apps; refs path r.Owners ] ])
+                   ([ "System"; "Description"; "Apps"; "Owners" ] @ (if measured then metricHeaders else []))
+                   [ for r in rows ->
+                       [ link path r.Path r.Name; esc r.Summary; string r.Apps; refs path r.Owners ]
+                       @ (if measured then metricCells r.Totals else []) ])
 
     /// The code metrics of an app or system as facts (ADR038); nothing when it was not measured.
     let private metricFacts (t: Analysis.CodeTotals option) =
         match t with
-        | Some totals -> facts (QueryText.totalsRows totals |> List.map (fun (k, v) -> k, esc v))
+        | Some totals -> section "Code Metrics" (facts (QueryText.totalsRows totals |> List.map (fun (k, v) -> k, esc v)))
         | None -> ""
 
     let private systemDetail (path: string) (s: SystemDetail) =
         h1 s.Name
         + lead s.Summary
         + facts [ "Owner", (if s.Owner = "" then "" else linkOrText path s.OwnerPath s.Owner); "Owners of its apps", refs path s.Owners ]
-        + metricFacts s.Totals
         + section "Apps" (appsTable path s.Apps)
         + section "Uses" (connections path s.Uses)
         + section "Used by" (connections path s.UsedBy)
+        + metricFacts s.Totals
 
     let private componentCells (cs: ComponentRef list) =
         cs
@@ -167,10 +213,10 @@ module SiteHtml =
               "Repository", repoLink app.Repository
               "Tags", tags app.Tags
               "Explorer", link path a.ExplorerLink "Open in the explorer" ]
-        + metricFacts a.Totals
         + crc path a
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)
+        + metricFacts a.Totals
 
     let private capabilities (path: string) (rows: CapabilityRow list) =
         let apps (c: CapabilityRow) =
@@ -193,7 +239,7 @@ module SiteHtml =
         | Overview c -> "Overview", [], overview path c
         | OwnerList rows -> "Owners", [ "Overview", OverviewPath; "Owners", "" ], ownerList path rows
         | OwnerDetail o -> o.Name + " (owner)", [ "Overview", OverviewPath; "Owners", OwnersPath; o.Name, "" ], ownerDetail path o
-        | SystemList rows -> "Systems", [ "Overview", OverviewPath; "Systems", "" ], systemList path rows
+        | SystemList (rows, unplaced) -> "Systems", [ "Overview", OverviewPath; "Systems", "" ], systemList path unplaced rows
         | SystemDetail s -> s.Name + " (system)", [ "Overview", OverviewPath; "Systems", SystemsPath; s.Name, "" ], systemDetail path s
         | AppDetail a ->
             let systemTrail = if a.App.System = "" then [] else [ a.App.System, a.App.SystemPath ]

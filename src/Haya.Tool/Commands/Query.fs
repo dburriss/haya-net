@@ -45,6 +45,17 @@ module QueryCommand =
           NoUses = Matches.flag Ids.NoUses m
           Edges = Matches.flag Ids.ListEdges m }
 
+    /// `--sort` with `--asc` or `--desc`: the key and the direction (None: the key's default). The direction without a key, and both
+    /// directions, are refused.
+    let private sortOf (m: Matches) : Result<Query.SortKey option * bool option, string> =
+        let asc, desc = Matches.flag Ids.SortAsc m, Matches.flag Ids.SortDesc m
+        if asc && desc then Error "--asc and --desc cannot be used together."
+        else
+            let direction = if desc then Some true elif asc then Some false else None
+            match Matches.tryString Ids.Sort m with
+            | Some key -> Query.SortKey.parse key |> Result.map (fun k -> Some k, direction)
+            | None -> if direction.IsSome then Error "--asc and --desc need --sort." else Ok (None, None)
+
     /// Maps the matches of `<noun> <verb>` (or `find`, with `noun` None and verb "find") to a request.
     let mapRequest (noun: Resolve.Noun option) (verb: string) (m: Matches) : Result<Request, string> =
         let name () = Matches.tryString Ids.Name m |> Option.defaultValue ""
@@ -54,9 +65,14 @@ module QueryCommand =
                 result {
                     let! limit = count Ids.Limit m
                     let! offset = count Ids.Offset m
-                    return QueryAnswer.Ls (Matches.getMany Ids.Terms m, filtersOf m, limit, defaultArg offset 0)
+                    let! sort, descending = sortOf m
+                    return QueryAnswer.Ls (Matches.getMany Ids.Terms m, filtersOf m, limit, defaultArg offset 0, sort, descending)
                 }
-            | "find" -> Ok (QueryAnswer.Find (Matches.getMany Ids.Terms m, filtersOf m))
+            | "find" ->
+                result {
+                    let! sort, descending = sortOf m
+                    return QueryAnswer.Find (Matches.getMany Ids.Terms m, filtersOf m, sort, descending)
+                }
             | "show" -> Ok (QueryAnswer.Show (name (), Matches.flag Ids.Full m))
             | "uses" | "used-by" ->
                 result {

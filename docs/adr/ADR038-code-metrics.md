@@ -50,6 +50,7 @@ persisted type graphs; they are not put on entities of unannotated types and no 
 - Both analysers must count the same constructs: `bun run parity` compares `metrics`, and the golden fixtures are written once and translated.
 - Old caches are rejected (index 0.4 to 0.5) and are rebuilt once. Old describe files still read.
 - App totals in a project shared by several apps can overlap by design; the system total cannot.
-- `Index.Unplaced` (the types of shared projects that no app reaches) is stored and not yet shown by any command.
+- `Index.Unplaced` (the types of shared projects that no app reaches) is shown by `system ls` (text, compact and the JSON `unplaced`) and by the site's overview and systems list.
 - The site's page documents keep version 0.1: `metrics` is an optional key added to them.
-- Not decided here, tracked in the research notes: `haya hotspots`, viewer heat colouring, a cognitive-load composite, a threshold-based share of complex methods.
+- Viewer heat colouring is decided: the explorer can colour system and app borders by a metric, by percentile rank (ADR012 extended; see [Complexity colours](../explanation/complexity-colours.md)). The graph document is 0.11 (`metrics` on app and system nodes and on components).
+- Not decided here, tracked in the research notes: `haya hotspots`, a cognitive-load composite, a threshold-based share of complex methods.

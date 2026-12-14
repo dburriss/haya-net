@@ -56,7 +56,7 @@ let ``every schema is a JSON object schema listing its required arguments`` () =
 [<Fact>]
 let ``the schemas declare the documented arguments`` () =
     let names (t: string) = McpTools.tools |> List.find (fun x -> x.Name = t) |> propertyNames |> Set.ofList
-    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "limit" ], names "find")
+    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ], names "find")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "full" ], names "show")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ], names "relations")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "throughEvents" ], names "impact")
@@ -420,3 +420,65 @@ let ``relations takes any depth and all, which follows the chain to its end`` ()
     Assert.Contains("Complete at depth all:", all)
     Assert.Contains("Complete at depth 9:", deep)
     Assert.Equal<string list>(lines all |> List.filter (fun l -> l.Contains "->"), lines deep |> List.filter (fun l -> l.Contains "->"))
+
+// ---------------------------------------------------------------- sort, descending and the unplaced code (ADR038)
+
+let private metrics = lazy (MetricsFixture.build ())
+
+let private runOn (index: Index.Index) tool (args: string) = McpTools.run index tool args
+
+let private okOn index tool args =
+    let r = runOn index tool args
+    Assert.False(r.IsError, r.Text)
+    r.Text
+
+let private errOn index tool args =
+    let r = runOn index tool args
+    Assert.True(r.IsError, r.Text)
+    r.Text
+
+let private appOrder (text: string) =
+    lines text |> List.filter (fun l -> l.Contains "  app  ") |> List.map (fun l -> (l.Split("  app  ")[1]).Split(' ')[0])
+
+[<Fact>]
+let ``the find schema lists the sort keys and descending`` () =
+    let find = McpTools.tools |> List.find (fun t -> t.Name = "find")
+    let props = match Index.Json.prop "properties" (schema find) with Some p -> p | None -> failwith "no properties"
+    let sort = (Index.Json.prop "sort" props).Value
+    match Index.Json.prop "enum" sort with
+    | Some (JsonValue.Array xs) ->
+        Assert.Equal<string list>(Query.SortKey.names, xs |> Array.toList |> List.map (fun x -> match x with JsonValue.String s -> s | _ -> ""))
+    | _ -> failwith "no enum"
+    Assert.Equal("boolean", Index.Json.getStr "type" (Index.Json.prop "descending" props).Value)
+    Assert.Contains("sort", find.Description)
+
+[<Fact>]
+let ``find with sort lists the highest first, descending false the lowest, and the unmeasured last`` () =
+    let text = okOn metrics.Value "find" """{"entity":"app","sort":"density"}"""
+    Assert.Equal<string list>([ "Echo"; "Bravo"; "Alpha"; "Charlie"; "Delta"; "Foxtrot" ], appOrder text)
+    Assert.Contains("cog/100 40.0 worst 12 types 1", text)
+    let asc = okOn metrics.Value "find" """{"entity":"app","sort":"density","descending":false}"""
+    Assert.Equal<string list>([ "Alpha"; "Charlie"; "Bravo"; "Echo"; "Delta"; "Foxtrot" ], appOrder asc)
+    let limited = okOn metrics.Value "find" """{"entity":"app","sort":"size","limit":2}"""
+    Assert.Equal<string list>([ "Charlie"; "Alpha" ], appOrder limited)
+    Assert.Contains("2 shown of 6", limited)
+
+[<Fact>]
+let ``find with terms and sort replaces the ranking, across kinds`` () =
+    let text = okOn metrics.Value "find" """{"terms":"shop","sort":"size"}"""
+    Assert.Equal<string list>([ "Charlie"; "Alpha"; "Echo"; "Bravo"; "Delta"; "Foxtrot" ], appOrder text)
+
+[<Fact>]
+let ``a sort the entity lacks, an unknown sort and descending alone are errors`` () =
+    Assert.Equal("entity=owner does not take sort=density. Its sort keys: name.", errOn metrics.Value "find" """{"entity":"owner","sort":"density"}""")
+    Assert.Contains("entity=type does not take sort=types. Its sort keys: name, worst, size.", errOn metrics.Value "find" """{"entity":"type","app":"Shop/Alpha","sort":"types"}""")
+    Assert.Equal("Invalid sort 'weight'. Valid: name, density, density-cc, worst, size, types, annotated.", errOn metrics.Value "find" """{"entity":"app","sort":"weight"}""")
+    Assert.Equal("Argument 'descending' needs 'sort'.", errOn metrics.Value "find" """{"entity":"app","descending":true}""")
+    Assert.Contains("Argument 'descending' must be true or false", errOn metrics.Value "find" """{"entity":"app","sort":"size","descending":"up"}""")
+
+[<Fact>]
+let ``the system listing states the unplaced code`` () =
+    let text = okOn (MetricsFixture.buildUnplaced ()) "find" """{"entity":"system"}"""
+    Assert.Contains("unplaced: 1 type, 8 lines of code (in shared projects no app reaches)", text)
+    Assert.DoesNotContain("unplaced", okOn metrics.Value "find" """{"entity":"system"}""")
+    Assert.DoesNotContain("unplaced", ok "find" """{"entity":"system"}""")

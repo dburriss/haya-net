@@ -42,6 +42,21 @@ describe("mapRequest", () => {
     }
     expect(mapRequest("app", "ls", { offset: "-2" })).toEqual({ ok: false, error: "--offset needs a whole number of 0 or more, got '-2'" });
   });
+  test("--sort, --asc and --desc go to ls and find; a direction alone or both are usage errors", () => {
+    const ls = requestOf("app", "ls", { sort: "density", asc: true }).ask.Verb as any;
+    expect(ls.fields[4].tag).toBe(1); // density
+    expect(ls.fields[5]).toBe(false);
+    const find = requestOf(undefined, "find", { terms: ["a"], sort: "name", desc: true }).ask.Verb as any;
+    expect(find.fields[2].tag).toBe(0); // name
+    expect(find.fields[3]).toBe(true);
+    const none = requestOf("app", "ls", {}).ask.Verb as any;
+    expect(none.fields[4]).toBeUndefined();
+    expect(none.fields[5]).toBeUndefined();
+    expect(mapRequest("app", "ls", { sort: "size", asc: true, desc: true })).toEqual({ ok: false, error: "--asc and --desc cannot be used together." });
+    expect(mapRequest("app", "ls", { desc: true })).toEqual({ ok: false, error: "--asc and --desc need --sort." });
+    const bad = mapRequest("app", "ls", { sort: "weight" });
+    expect(bad.ok).toBe(false);
+  });
   test("find has no noun", () => {
     const r = requestOf(undefined, "find", { terms: ["a", "b"] });
     expect(r.ask.Noun).toBeUndefined();

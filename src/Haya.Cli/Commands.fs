@@ -95,6 +95,12 @@ module Ids =
     let NoUses = "no_uses"
     let ListEdges = "list_edges"
     [<Literal>]
+    let Sort = "sort"
+    [<Literal>]
+    let SortAsc = "asc"
+    [<Literal>]
+    let SortDesc = "desc"
+    [<Literal>]
     let Limit = "limit"
     [<Literal>]
     let Offset = "offset"
@@ -321,6 +327,19 @@ module Commands =
             |> Arg.help "Add the names each app uses, as `app uses` lists them: one call for every listed app, instead of `app uses` per app (apps only)")
         |> Command.arg (repeatable Ids.FilterApp "app" "Only types in this app, App or System/App (types only)")
 
+    /// `--sort`, `--asc` and `--desc` of `ls` and `find` (ADR038): the order, instead of by name or relevance.
+    let private sorting (c: Command) =
+        c
+        |> Command.arg (
+            Arg.create Ids.Sort |> Arg.long "sort" |> Arg.valueName "key" |> Arg.possibleValues Query.SortKey.names
+            |> Arg.help "Order by this instead of by name or relevance: name, density (cognitive complexity per 100 lines of code), density-cc (cyclomatic), worst (worst single method), size (lines of code), types, annotated (share of the code that is annotated). Metrics are for systems and apps; things with no measure come last")
+        |> Command.arg (
+            Arg.create Ids.SortAsc |> Arg.long "asc" |> Arg.flag
+            |> Arg.help "With --sort: lowest first (the default for name is A to Z)")
+        |> Command.arg (
+            Arg.create Ids.SortDesc |> Arg.long "desc" |> Arg.flag
+            |> Arg.help "With --sort: highest first (the default for the metric keys), or Z to A for name")
+
     let private lsVerb (noun: string) =
         Command.create "ls"
         |> Command.about $"List {noun}s, by name or ranked by the search terms"
@@ -328,6 +347,7 @@ module Commands =
             Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "terms"
             |> Arg.help "Rank by these terms instead of listing by name")
         |> filters
+        |> sorting
         |> Command.arg (
             Arg.create Ids.Limit |> Arg.long "limit" |> Arg.valueName "n" |> Arg.help "Show at most this many")
         |> Command.arg (
@@ -391,6 +411,7 @@ module Commands =
             Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "terms"
             |> Arg.help "What to search for; optional when a filter is given (lists what matches the filters)")
         |> filters
+        |> sorting
         |> shared
 
     /// The explore nouns. `complete noun typed` gives the names of that noun to offer for a `<name>` argument (the tree

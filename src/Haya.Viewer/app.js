@@ -76,9 +76,48 @@ for (const n of data.nodes) if (n.kind === "system" && n.ownSystem) {
   const relationships = data.edges.filter((e) => systemOf(e.from) === n.id || systemOf(e.to) === n.id).length;
   complexity.set(n.id, { apps, relationships, total: apps + relationships });
 }
-const heatOf = new Map(); // own system id -> border colour
+const structuralHeat = new Map(); // own system id -> border colour, by apps + relationships
 const appStops = stretch(HEAT_SYSTEMS, Math.max(0, ...[...complexity.values()].map((c) => c.total)));
-for (const [id, c] of complexity) { const colour = heat(appStops, c.total); if (colour) heatOf.set(id, colour); }
+for (const [id, c] of complexity) { const colour = heat(appStops, c.total); if (colour) structuralHeat.set(id, colour); }
+
+// Code metrics (ADR038, ADR012): while one is chosen it replaces the apps + relationships heat on system and app borders, because a
+// border carries one signal. A node is coloured by the percentile rank of its value among the nodes of its own level (systems with
+// systems, apps with apps) that were measured, not by fixed numbers: what counts as heavy differs per codebase. Ties share the midrank.
+// A level with fewer than 3 measured nodes, or where every value is equal, has no ranking, so it stays plain.
+const METRICS = {
+  none: { title: "None", tip: "Border by apps + relationships" },
+  density: { title: "Density", tip: "Cognitive complexity per 100 lines of code", words: "cognitive complexity per 100 lines", of: (m) => (m.lloc > 0 ? (m.cogc / m.lloc) * 100 : undefined) },
+  worst: { title: "Worst", tip: "Worst single method, by cognitive complexity", words: "worst method (cognitive complexity)", of: (m) => m.maxCogC },
+  size: { title: "Size", tip: "Lines of code", words: "lines of code", of: (m) => m.lloc },
+};
+const METRIC_STOPS = stretch([0.5, 0.7, 0.85, 1], 1); // on the 0..1 percentile scale: plain below the median, orange by the top 15%
+let metricMode = "none";
+let heatOf = structuralHeat; // node id -> border colour
+let rankedCounts = { system: 0, app: 0 }; // how many nodes of each level were ranked (0 when the level stays plain)
+/** The percentile (0 lowest, 1 highest, ties at their midrank) of each id's value, or an empty map when there is nothing to rank. */
+const percentiles = (values) => {
+  const out = new Map(), xs = [...values.values()];
+  if (xs.length < 3 || xs.every((x) => x === xs[0])) return out;
+  for (const [id, v] of values) {
+    const less = xs.filter((x) => x < v).length, equal = xs.filter((x) => x === v).length;
+    out.set(id, (less + (equal - 1) / 2) / (xs.length - 1));
+  }
+  return out;
+};
+const computeHeat = () => {
+  if (metricMode === "none") { heatOf = structuralHeat; rankedCounts = { system: 0, app: 0 }; return; }
+  const of = METRICS[metricMode].of, next = new Map();
+  rankedCounts = { system: 0, app: 0 };
+  for (const kind of ["system", "app"]) {
+    const values = new Map();
+    for (const n of data.nodes) if (n.kind === kind && n.metrics) { const v = of(n.metrics); if (v !== undefined) values.set(n.id, v); }
+    const ranks = percentiles(values);
+    rankedCounts[kind] = ranks.size;
+    for (const [id, pct] of ranks) { const colour = heat(METRIC_STOPS, pct); if (colour) next.set(id, colour); }
+  }
+  heatOf = next;
+};
+const hasMetrics = data.nodes.some((n) => n.metrics);
 
 // A line between two systems, by the total number of relationships between them in the data (not what is drawn right now, so it
 // does not shift as things are opened). Lines to or from an app stay plain.
@@ -125,7 +164,7 @@ const isOpenApp = (id) => opened.has(id) && shown.has(id);
 // ---------------------------------------------------------------- deep links
 // The address bar always holds a link to the current view: #open=<systems>&show=<apps>&classes=<apps>&select=<id>&edge=<a>,<b>
 // `open` is systems with every app shown, `show` the other shown apps, `classes` the apps opened to show their classes,
-// `select` the selected node and `edge` the selected line (its two ends). Layout positions are not part of it.
+// `select` the selected node, `edge` the selected line (its two ends) and `metric` the code metric the borders are coloured by. Layout positions are not part of it.
 const encodeHash = () => {
   const open = [], show = [];
   for (const [sys, apps] of appsOf) {
@@ -135,6 +174,7 @@ const encodeHash = () => {
   const p = new URLSearchParams();
   const put = (k, v) => { if (v.length) p.set(k, v.join(",")); };
   put("open", open); put("show", show); put("classes", [...opened].filter((a) => shown.has(a)));
+  if (metricMode !== "none") p.set("metric", metricMode);
   if (selected && selected.kind === "node") p.set("select", selected.id);
   else if (selected && selected.id.includes("|")) p.set("edge", selected.id.split("|").join(","));
   return p.toString().replace(/%2C/g, ",");
@@ -354,7 +394,7 @@ const sync = (seeds = new Map()) => {
     for (const kind of ["system", "user", "app", "component"]) for (const n of want.nodes.values()) {
       if (n.kind !== kind) continue;
       const cur = cy.getElementById(n.id);
-      if (cur.nonempty()) { cur.data(nodeData(n, false)); continue; }
+      if (cur.nonempty()) { const d = nodeData(n, false); cur.data(d); if (!("heat" in d)) cur.removeData("heat"); /* the colouring may have changed to plain */ continue; }
       const parent = n.parent && cy.getElementById(n.parent);
       const at = seeds.get(n.id) || (parent && parent.nonempty() ? parent.position() : undefined);
       const el = cy.add({ group: "nodes", data: nodeData(n, true), classes: classOf(n), position: at ? { x: at.x + (Math.random() - 0.5) * 30, y: at.y + (Math.random() - 0.5) * 30 } : undefined });
@@ -669,6 +709,26 @@ const linkOrText = (v) => {
   return v;
 };
 const field = (term, value) => (value ? [h("dt", {}, term), h("dd", {}, value)] : []);
+// Code metrics as the panel shows them (ADR038): the same rows and wording as `haya app show` (QueryText.totalsRows and metricsLine), from the
+// raw sums. Rounded by hand, floor of x + 0.5, so the text matches what the CLIs print. Nothing when the node was not measured.
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const oneDecimal = (x) => { const tenths = Math.floor(x * 10 + 0.5), whole = Math.floor(tenths / 10); return whole + "." + (tenths - whole * 10); };
+const percentOf = (x) => Math.floor(x * 100 + 0.5) + "%";
+const ratio = (num, den) => (den === 0 ? undefined : num / den);
+const orDash = (x) => (x === undefined ? "-" : oneDecimal(x));
+const totalsRows = (t) => {
+  const types = ratio(t.annotatedTypes, t.types), lines = ratio(t.annotatedLloc, t.lloc);
+  return [
+    ["Code", `${plural(t.types, "type", "types")} (${t.annotatedTypes} annotated), ${t.lloc} lines of code`],
+    ["Complexity", `cc ${t.cc}, cognitive ${t.cogc}`],
+    ["Per method", `cc ${orDash(ratio(t.cc, t.methods))}, cognitive ${orDash(ratio(t.cogc, t.methods))} (worst: cc ${t.maxCc}, cognitive ${t.maxCogC})`],
+    ["Density", `cc ${orDash(ratio(t.cc * 100, t.lloc))}, cognitive ${orDash(ratio(t.cogc * 100, t.lloc))} per 100 lines`],
+    ["Annotated", types !== undefined && lines !== undefined ? `${percentOf(types)} of types, ${percentOf(lines)} of lines` : "-"],
+  ];
+};
+const metricsLine = (m) => `${m.loc} lines (${m.lloc} of code), cc ${m.cc}, cognitive ${m.cogc}, ${plural(m.methods, "method", "methods")} (worst: cc ${m.maxCc}, cognitive ${m.maxCogC})`;
+// the last section of a node's panel; a class has one line, an app or system the roll-up rows
+const codePanel = (n) => (n.metrics ? [h("h3", {}, "Code Metrics"), h("dl", {}, (n.kind === "component" ? [["Metrics", metricsLine(n.metrics)]] : totalsRows(n.metrics)).flatMap(([k, v]) => field(k, v)))] : []);
 const note = (e) => [e.label || "(no description)", e.protocol && ` [${e.protocol}]`].filter(Boolean).join("");
 /** A relationship seen from `id`: who is at the other end, then what it carries. */
 const relRow = (e, id) => {
@@ -777,6 +837,7 @@ function nodePanel(n) {
       kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map((e) => relRow(e, n.id))));
     }
   }
+  kids.push(codePanel(n));
   return kids;
 }
 
@@ -811,8 +872,11 @@ function renderPanel() {
 }
 
 // ---------------------------------------------------------------- legend
-// what the chips do not explain: the box types and the lines
-(() => {
+// what the chips do not explain: the box types and the lines. Rebuilt when the metric changes, as it says what the borders mean.
+function renderLegend() {
+  const systemBorder = metricMode === "none"
+    ? [heatBar(), `System border, by apps + relationships: plain under ${appStops[0]}, yellow from ${appStops[0]}, orange by ${appStops[2]}, deep red at ${appStops[3]}`]
+    : [heatBar(), `System and app border, by ${METRICS[metricMode].words} (rank among the ${rankedCounts.system || "analysed"} systems and ${rankedCounts.app || "analysed"} apps): plain in the lower half, yellow from the median, orange by the top 15%, deep red for the top. A level with fewer than 3 measured, or all equal, stays plain`];
   const items = [
     [glyphImg("System", GREY), "System, with its number of apps"],
     [glyphImg("System", GREY), "Undocumented collaborator system"],
@@ -821,12 +885,29 @@ function renderPanel() {
     ...["Person", "Agent", "MobileApp"]
       .filter((k) => data.nodes.some((n) => n.kind === "user" && userKind(n) === k))
       .map((k) => [glyphImg(k, kindColor(k)), `${k === "MobileApp" ? "Mobile app" : k}: a user, dashed when outside the organisation`]),
-    [heatBar(), `System border, by apps + relationships: plain under ${appStops[0]}, yellow from ${appStops[0]}, orange by ${appStops[2]}, deep red at ${appStops[3]}`],
+    systemBorder,
     [heatBar(), `Line between systems, by relationships: plain under ${linkStops[0]}, yellow from ${linkStops[0]}, orange by ${linkStops[2]}, deep red at ${linkStops[3]}`],
     [h("span", { class: "arrows" }, "→ ↔"), "One line per pair, with the number of relationships"],
   ];
-  document.getElementById("legend-list").append(...items.map(([g, t]) => h("li", {}, g, h("span", {}, t))));
-})();
+  document.getElementById("legend-list").replaceChildren(...items.map(([g, t]) => h("li", {}, g, h("span", {}, t))));
+}
+
+// ---------------------------------------------------------------- code metric toggle
+// None | Density | Worst | Size, a button group in the bar; shown only when the graph carries metrics. The choice is in the address.
+const metricBox = document.getElementById("metric");
+function renderMetricToggle() {
+  metricBox.hidden = !hasMetrics;
+  metricBox.replaceChildren(h("span", { class: "muted" }, "Colour by"),
+    ...Object.entries(METRICS).map(([mode, m]) => h("button", { type: "button", title: m.tip, "aria-pressed": String(metricMode === mode), onclick: () => setMetric(mode) }, m.title)));
+}
+function setMetric(mode) {
+  metricMode = METRICS[mode] && hasMetrics ? mode : "none";
+  computeHeat();
+  renderMetricToggle();
+  renderLegend();
+  sync();
+  writeHash();
+}
 
 // ---------------------------------------------------------------- start
 const restyle = () => { cy.style(styleFor()); redrawSoon(); };
@@ -842,6 +923,9 @@ const applyHash = () => {
   const p = new URLSearchParams(location.hash.slice(1));
   const ids = (k) => (p.get(k) || "").split(",").filter(Boolean);
   resetShown(); opened = new Set(); selected = null;
+  const metric = p.get("metric");
+  metricMode = METRICS[metric] && hasMetrics ? metric : "none";
+  computeHeat(); renderMetricToggle(); renderLegend();
   if ([...p.keys()].length === 0) applyDefaultDetail();
   for (const sys of ids("open")) for (const a of appsOf.get(sys) || []) shown.add(a);
   for (const a of ids("show")) if (nodes.has(a) && nodes.get(a).kind === "app") shown.add(a);

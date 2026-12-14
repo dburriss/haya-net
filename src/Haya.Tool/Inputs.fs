@@ -33,7 +33,9 @@ module Inputs =
         else
             options.Phase(Status.openingLabel (System.IO.Path.GetFileName path))
             let! sln = path |> Roslyn.openSolution
-            let depth : Descriptors.AnalysisDepth = { Members = options.Members; TypeGraph = options.TypeGraph; Metrics = options.Metrics }
+            // the metrics are rolled up per app from the annotated classes (`Index.attribute`), so they are found whenever the metrics are asked for;
+            // they are dropped again below when the output does not show them (ADR038)
+            let depth : Descriptors.AnalysisDepth = { Members = options.Members || options.Metrics; TypeGraph = options.TypeGraph; Metrics = options.Metrics }
             let! analysis = sln |> Descriptors.getAnalysisReporting (fun project -> options.Phase(Status.analysingLabel project)) depth options.References currentDirectory Descriptors.attributeNames
             if options.Verbose then
                 for (assembly, typeName) in analysis.Referenced do
@@ -67,6 +69,7 @@ module Inputs =
                     let pool = nodes |> List.filter (fun n -> not (partitioned |> List.exists (fun p -> belongs p n)))
                     Index.attribute partitioned own pool edges
                 | None -> partitioned |> List.map (_.App), []
+            let apps = if options.Members then apps else apps |> List.map (fun a -> { a with Components = [] })
             return Ok (apps |> List.map (App.withLanguage Language.DotNet), graphs)
     }
 
