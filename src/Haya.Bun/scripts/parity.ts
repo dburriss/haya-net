@@ -64,7 +64,7 @@ const section = (name: string) => {
   sectionStart = now;
   bucketOf(name);
 };
-const spawnTimed = (cmd: string[], options: Parameters<typeof Bun.spawnSync>[1]) => {
+const spawnTimed = (cmd: string[], options: { cwd: string; stdout: "pipe"; stderr: "pipe"; env: Record<string, string | undefined> }) => {
   const t0 = performance.now();
   const p = Bun.spawnSync(cmd, options);
   const b = bucketOf(currentSection)[cmd[0] === "dotnet" ? "net" : "bun"];
