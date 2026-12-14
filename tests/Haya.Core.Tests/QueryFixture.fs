@@ -27,7 +27,7 @@ let private app name system owner kind lifecycle tier tech (extra: Descriptor li
           for (target, targetSystem, what) in collabs -> Collaborator (collaborator target targetSystem what "") ]
 
 let private tnode (key: string) name source line : TypeNode =
-    { Key = key; Name = name; Source = source; Abstract = false; Line = line }
+    { Key = key; Name = name; Source = source; Abstract = false; Line = line; Metrics = None }
 
 let private payments =
     let resp name text : Descriptor =
@@ -36,7 +36,7 @@ let private payments =
     let detail name deps : ComponentDetail =
         { Name = name; Source = "Payments.cs"; Constructors = [ [ { Name = "gateway"; Type = "CardGateway" } ] ]
           Members = [ { Name = "Pay"; Kind = MemberKind.Method; Type = "Task"; Parameters = [ { Name = "id"; Type = "string" } ] } ]
-          Dependencies = deps }
+          Dependencies = deps; Metrics = None }
     app "PaymentsApi" "Billing" "Billing team" AppKind.Api "production" "1" ".NET"
         [ resp "PaymentService" "Takes payments"; resp "CardGateway" "Talks to the card network"; paymentService ]
         []
@@ -62,16 +62,16 @@ let typeGraphs : Index.TypeGraph list =
           [ tnode "Pay::global::Shop.Payments.PaymentService" "PaymentService" "Payments.cs" 10
             tnode "Pay::global::Shop.Payments.CardGateway" "CardGateway" "Payments.cs" 20
             tnode "Pay::global::Shop.Payments.AttemptStore" "AttemptStore" "Payments.cs" 30 ]
-        Edges = [ { From = "Pay::global::Shop.Payments.PaymentService"; To = "Pay::global::Shop.Payments.AttemptStore"; Inherits = false } ] }
+        Edges = [ { From = "Pay::global::Shop.Payments.PaymentService"; To = "Pay::global::Shop.Payments.AttemptStore"; Inherits = false } ] ; PoolKeys = []; Shared = false }
       { App = "FraudCheck"
         Nodes =
           tnode "Fraud::global::Shop.Fraud.FraudSettings" "FraudSettings" "Fraud.cs" 12
           :: tnode "Fraud::global::Shop.Fraud.FraudHealth" "FraudHealth" "Fraud.cs" 40
           :: rules
-        Edges = [] }
+        Edges = [] ; PoolKeys = []; Shared = false }
       { App = "BasketApi"
         Nodes = [ tnode "Basket::global::Shop.Basket.BasketController" "BasketController" "Basket.cs" 5 ]
-        Edges = [] } ]
+        Edges = [] ; PoolKeys = []; Shared = false } ]
 
 let build () : Index.Index = Index.ofGraph (Graph.ofApps Detail.Members apps) typeGraphs
 

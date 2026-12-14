@@ -10,11 +10,11 @@ open Xunit
 
 // ---------------------------------------------------------------- the walk (Haya.Core, shared by both analysers)
 
-let private node name = { Key = name; Name = name; Source = "x.cs"; Abstract = false; Line = 0 }
+let private node name = { Key = name; Name = name; Source = "x.cs"; Abstract = false; Line = 0; Metrics = None }
 let private abstractNode name = { node name with Abstract = true }
 let private uses a b = { From = a; To = b; Inherits = false }
 let private inherits a b = { From = a; To = b; Inherits = true }
-let private comp name : ComponentDetail = { Name = name; Source = "x.cs"; Constructors = []; Members = []; Dependencies = [] }
+let private comp name : ComponentDetail = { Name = name; Source = "x.cs"; Constructors = []; Members = []; Dependencies = []; Metrics = None }
 
 /// The dependencies of every component, as `from -> to [via]`.
 let private walk (nodes: TypeNode list) (edges: TypeEdge list) (annotated: string list) =
@@ -223,7 +223,7 @@ let private exampleComponents =
     lazy (
         task {
             let! sln = "../../../../../examples/dotnet/Example.sln" |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
-            let! a = sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+            let! a = sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false; Metrics = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
             return App.ofDescriptors a.Descriptors |> App.withComponents a.Components |> _.Components
         } |> Async.AwaitTask |> Async.RunSynchronously)
 
@@ -255,7 +255,7 @@ let private app =
 let ``Describe 0.6 round-trips dependencies`` (file: string) =
     let format = if file.EndsWith ".yaml" then DataFormat.Yaml else DataFormat.Json
     let text = Describe.serialize { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Members; CurrentDirectory = "" } [ app ]
-    Assert.Contains("0.12", text)
+    Assert.Contains("0.13", text)
     Assert.Contains("dependencies", text)
     match Decode.apps file text with
     | Ok [ decoded ] -> Assert.Equal(app, decoded)

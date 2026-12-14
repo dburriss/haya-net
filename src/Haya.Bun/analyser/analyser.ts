@@ -6,6 +6,7 @@
 import ts from "typescript";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isTestFile, metricsOf, type CodeMetricsInfo } from "./metrics.ts";
 
 /** Name of the package that declares the annotations (`src/Haya.TypeScript`). */
 export const ANNOTATIONS_PACKAGE = "@haya/annotations";
@@ -117,6 +118,8 @@ export interface ComponentInfo {
   source: string;
   constructors: ParameterInfo[][];
   members: MemberInfo[];
+  /** Size and complexity of the class (ADR038); absent unless metrics were asked for, or for a test file. */
+  metrics?: CodeMetricsInfo;
 }
 
 /** A class or interface declared in the analysed source: a node of the type graph (ADR018). */
@@ -131,6 +134,8 @@ export interface TypeNodeInfo {
   line: number;
   /** The package the type is in (see `projectOf`): shares the graph out by app for the cache; never written out. */
   project: string;
+  /** Size and complexity of the type (ADR038); absent unless metrics were asked for, or for a test file. */
+  metrics?: CodeMetricsInfo;
 }
 
 /** Code in `from` refers to `to`; `inherits` when `to` is in an `extends` or `implements` clause of `from`. */
@@ -311,7 +316,8 @@ export const analyse = (inputPath: string, cwd: string): DescriptorInfo[] => ana
 export const analyseWithMembers = (inputPath: string, cwd: string): Analysis => analyseProject(inputPath, cwd, true);
 
 /** The whole analysis, with members only when asked for: what the apps of the project are worked out from (ADR027). */
-export const analyseAll = (inputPath: string, cwd: string, withMembers: boolean): Analysis => analyseProject(inputPath, cwd, withMembers);
+export const analyseAll = (inputPath: string, cwd: string, withMembers: boolean, withMetrics = false): Analysis =>
+  analyseProject(inputPath, cwd, withMembers, withMetrics);
 
 /** Names the C# side leaves out as overrides of `System.Object`; their TypeScript counterparts. */
 const OBJECT_MEMBERS = new Set(["toString", "valueOf"]);
@@ -319,7 +325,7 @@ const OBJECT_MEMBERS = new Set(["toString", "valueOf"]);
 type TypeDecl = ts.ClassDeclaration | ts.InterfaceDeclaration;
 const isTypeDecl = (n: ts.Node): n is TypeDecl => ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n);
 
-const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): Analysis => {
+const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, withMetrics = false): Analysis => {
   const configPath = path.resolve(cwd, findConfig(path.resolve(cwd, inputPath)));
   const read = ts.readConfigFile(configPath, ts.sys.readFile);
   const configProblems = (diags: readonly ts.Diagnostic[]): Problem[] =>
@@ -511,6 +517,10 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
     return overloads.length > 0 ? overloads : decls;
   };
 
+  /** The metrics of a type (ADR038), when asked for and the type is not in a test file or in Haya's own annotations package. */
+  const measure = (d: TypeDecl): CodeMetricsInfo | undefined =>
+    withMetrics && !isTestFile(makeRelativePath(cwd, d.getSourceFile().fileName)) && !isHayaDeclaration(d) ? metricsOf(d) : undefined;
+
   /** The public constructors and the public members declared on the class (not inherited). */
   const componentOf = (node: ts.ClassDeclaration, name: string, source: string): ComponentInfo => {
     const ctors = signatures(node.members.filter(ts.isConstructorDeclaration)).filter((c) => !isHidden(c));
@@ -548,7 +558,8 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
         }
       }
     }
-    return { name, source, constructors: ctors.map((c) => parametersOf(c.parameters)), members };
+    const metrics = measure(node);
+    return { name, source, constructors: ctors.map((c) => parametersOf(c.parameters)), members, ...(metrics ? { metrics } : {}) };
   };
 
   /**
@@ -559,7 +570,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
    * to the classes and interfaces they name. Free functions, enums and class expressions are not nodes. Edges to types that are not nodes (lib, node_modules) are dropped
    * by `Dependencies.attach` in Haya.Core.
    */
-  const typeGraphOf = (decls: TypeDecl[], annotated: Set<ts.Node>): Analysis["typeGraph"] => {
+  const typeGraphOf = (decls: TypeDecl[], annotated: Set<ts.Node>, nodesOnly = false): Analysis["typeGraph"] => {
     const realPaths = new Map<string, string>();
     const realPath = (f: string): string => {
       let r = realPaths.get(f);
@@ -605,6 +616,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
       const from = owner(d);
       const fromKey = keyOf(from);
       if (from === d && !nodes.has(fromKey)) {
+        const metrics = measure(d);
         nodes.set(fromKey, {
           key: fromKey,
           name: d.name?.text ?? "default",
@@ -612,8 +624,11 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
           line: d.getSourceFile().getLineAndCharacterOfPosition((d.name ?? d).getStart()).line + 1,
           abstract: ts.isInterfaceDeclaration(d) || (ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Abstract) !== 0,
           project: projectOf(d.getSourceFile().fileName, cwd, rootDir),
+          ...(metrics ? { metrics } : {}),
         });
       }
+      // a metrics-only run needs the nodes, not the edges (the expensive part: they use the type checker)
+      if (nodesOnly) continue;
       // a local type alias (`type Repo = IRepo | Cache`) stands for the types its definition names: follow it (cycles once)
       const edgeTo = (sym: ts.Symbol | undefined, inherits: boolean, seen: Set<ts.Symbol> = new Set()): void => {
         if (!sym) return;
@@ -844,7 +859,10 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean): A
   }
   if (problems.length > 0) throw new AnalysisError(problems);
 
-  const typeGraph = withMembers || apps.length > 1 ? typeGraphOf(typeDecls, annotatedDecls) : { nodes: [], edges: [] };
+  const typeGraph =
+    withMembers || apps.length > 1 || withMetrics
+      ? typeGraphOf(typeDecls, annotatedDecls, !withMembers && apps.length <= 1)
+      : { nodes: [], edges: [] };
   return {
     descriptors: [...responsibilities, ...collaborators, ...importants, ...apps.map((m) => m.info)],
     components,

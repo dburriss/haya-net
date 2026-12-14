@@ -20,8 +20,10 @@ module Describe =
     /// 0.11 added the optional `interaction` of a collaborator, `Publishes` or `Consumes` (ADR030).
     /// 0.12 changed no key: a repository is a full URL (a slug is expanded with `repository.baseUrl`, and an app with none takes
     /// `repository.default`) when the describe file is made (ADR037).
+    /// 0.13 added the optional `metrics` of an app (size and complexity over its analysed types) and of a class at `--detail members`
+    /// (ADR038). Older files are still read: no `metrics` means not measured.
     [<Literal>]
-    let Version = "0.12"
+    let Version = "0.13"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

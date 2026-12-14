@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Code metrics (ADR038): lines, lines of code, cyclomatic and cognitive complexity, measured the same way in C# and TypeScript. `describe --metrics` writes them for each app (over all its analysed types) and, with `--detail members`, for each annotated class. The cache is built with them, so `app show`, `system show` and `type show`, the site pages and their json, and the MCP tools show the roll-up, the typical method, the density per 100 lines of code and the annotated share. Averages are taken from the raw sums, never averaged. Test code is not measured. In a project that holds several apps, a type counts in each app whose annotated classes reach it, and a system counts each type once. `diagram -f html` measures too.
+
+### Changed
+- The describe format is version 0.13 (optional `metrics`) and the index format is 0.5. An older cache is rebuilt once; older describe files are still read.
+- The type graph a cache holds has a shared graph for the types of projects that belong to no single app. It makes no entities.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

@@ -24,6 +24,50 @@ module QueryText =
 
     let private commas (xs: string list) = String.concat ", " xs
 
+    // ---- code metrics (ADR038). Rounded by hand (floor of x + 0.5), not with a format or `Math.Round`: .NET and JavaScript round halves
+    // differently and format with the culture, and the two CLIs must print the same text.
+
+    let private oneDecimal (x: float) =
+        let tenths = int (System.Math.Floor (x * 10.0 + 0.5))
+        let whole = tenths / 10
+        let fraction = tenths - whole * 10
+        string whole + "." + string fraction
+
+    let private percentOf (x: float) = string (int (System.Math.Floor (x * 100.0 + 0.5))) + "%"
+
+    let private orDash (x: float option) = match x with Some v -> oneDecimal v | None -> "-"
+
+    /// One class: `120 lines (88 of code), cc 14, cognitive 9, 7 methods (worst: cc 5, cognitive 4)`.
+    let private metricsLine (m: Analysis.CodeMetrics) =
+        let methods = plural m.Methods "method" "methods"
+        $"{m.Loc} lines ({m.Lloc} of code), cc {m.Cc}, cognitive {m.CogC}, {methods} (worst: cc {m.MaxCc}, cognitive {m.MaxCogC})"
+
+    /// The rows `show` and the site print for the roll-up of an app or a system (ADR038).
+    let totalsRows (t: Analysis.CodeTotals) : (string * string) list =
+        let shares =
+            match Analysis.Totals.annotatedShareOfTypes t, Analysis.Totals.annotatedShareOfLloc t with
+            | Some a, Some b -> percentOf a + " of types, " + percentOf b + " of lines"
+            | _ -> "-"
+        let types = plural t.Types "type" "types"
+        [ "Code", $"{types} ({t.AnnotatedTypes} annotated), {t.Total.Lloc} lines of code"
+          "Complexity", $"cc {t.Total.Cc}, cognitive {t.Total.CogC}"
+          "Per method", $"cc {orDash (Analysis.Totals.typicalCc t)}, cognitive {orDash (Analysis.Totals.typicalCogC t)} (worst: cc {t.Total.MaxCc}, cognitive {t.Total.MaxCogC})"
+          "Density", $"cc {orDash (Analysis.Totals.densityCc t)}, cognitive {orDash (Analysis.Totals.densityCogC t)} per 100 lines"
+          "Annotated", shares ]
+
+    /// The rows `show` prints for an entity's code metrics: a type has its own, an app or a system the roll-up over its types.
+    let private metricsRows (e: Index.Entity) : (string * string) list =
+        match e.Kind with
+        | Index.Type ->
+            match e.Metrics with
+            | Some m -> [ "Metrics", metricsLine m ]
+            | None -> []
+        | Index.App | Index.System ->
+            match e.Totals with
+            | Some t -> totalsRows t
+            | None -> []
+        | _ -> []
+
     let private location (source: string) (line: int) =
         if source = "" then "" elif line > 0 then $"{source}:{line}" else source
 
@@ -228,6 +272,7 @@ module QueryText =
                     blocks
                         [ [ title "system" "" ] @ (if e.Summary = "" then [] else [ summary e.Summary ])
                           fields [ "Owners", String.concat ", " s.Owners ]
+                          fields (metricsRows e)
                           section $"Apps ({s.Apps.Length})" (appRows o s.Apps)
                             @ fields [ "Types", (if s.TypeCount > 0 then $"{s.TypeCount}   (haya type ls --system {shellQuote e.Name})" else "") ]
                           rollupSection o "Used by" s.UsedByRollup @ rollupSection o "Uses" s.UsesRollup ]
@@ -237,6 +282,7 @@ module QueryText =
                     blocks
                         [ [ title "app" where ] @ (if e.Summary = "" then [] else [ summary e.Summary ])
                           fields [ "Owner", e.Owner; "Repository", e.Repository; "Tech", e.Tech; "Kind", e.AppKind; "Tier", e.Tier; "Lifecycle", e.Lifecycle ]
+                          fields (metricsRows e)
                           (if e.Responsibilities |> List.exists (fun r -> r <> e.Summary) then section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)) else [])
                           edgeSection o "Used by" s.UsedBy @ edgeSection o "Uses" s.Uses
                             @ fields [ "Types", $"{s.TypeCount}   (haya type ls --app {shellQuote qualified})" ] ]
@@ -255,6 +301,7 @@ module QueryText =
                                 "Owner", e.Owner
                                 "Annotated", (if e.Annotated then "yes" else "no")
                                 "Important", (if e.Important then "yes" else "") ]
+                          fields (metricsRows e)
                           (if e.Responsibilities.IsEmpty then [] else section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)))
                           (if e.Constructors.IsEmpty then [] else section "Constructors" (e.Constructors |> List.map constructorLine))
                           (if e.Members.IsEmpty then [] else section "Members" (e.Members |> List.map memberLine))
@@ -455,6 +502,7 @@ module QueryText =
               yield! field "lifecycle" e.Lifecycle
               if e.Kind = Index.Type then yield "annotated: " + (if e.Annotated then "yes" else "no")
               if e.Important then yield "important: yes"
+              for (k, v) in metricsRows e do yield $"{k.ToLowerInvariant()}: {v}"
               yield $"links out: {counts summary.Out}"
               yield $"links in: {counts summary.In}"
               if full then
@@ -661,6 +709,11 @@ module QueryText =
                       if e.Line > 0 then "line", J.int e.Line
                       if e.Kind = Index.Type then "annotated", JsonValue.Boolean e.Annotated
                       if e.Important then "important", JsonValue.Boolean true
+                      // optional (ADR038): raw values only, the averages are derived from them
+                      match e.Metrics, e.Totals with
+                      | Some m, _ -> "metrics", Encode.codeMetrics m
+                      | None, Some t -> "metrics", Encode.codeTotals t
+                      | None, None -> ()
                       if e.Kind = Index.Type && e.FullName <> e.Name then "fullName", J.str e.FullName
                       for key in [ "constructors"; "members" ] do
                           match J.prop key full with

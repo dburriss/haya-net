@@ -66,7 +66,7 @@ export const loadApps = async (paths: string[], cwd: string, warn: (line: string
         if (decoded.tag === 1) return fail(decoded.fields[0]);
         apps.push(...decoded.fields[0]);
       } else {
-        const loaded = toFableApps(await analyseAllAsync(path, cwd, true, phase), repository);
+        const loaded = toFableApps(await analyseAllAsync(path, cwd, true, phase, true), repository);
         for (const d of loaded.diagnostics.filter((d) => !d.isError)) warn(`Warning: ${d.message}`);
         const errors = loaded.diagnostics.filter((d) => d.isError);
         if (errors.length > 0) return fail(errors.map((d) => d.message).join("\n"));

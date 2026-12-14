@@ -90,6 +90,15 @@ Compact: `app:identity_auth_api  app  AuthApi uses 1 used-by 2 users 0 — Signs
 `users` as numbers on the row (added without a schema bump). A count is the same walk `uses` and `used-by` make, depth 1 over collaborations. Systems, owners and types have no counts.
 A collaborator-only broker with no `[App]` is an app node, so it has them.
 
+**Code metrics.** `app show`, `system show` and `type show` print the size and complexity of the code when the cache holds it (it always does: the cache is built with
+the metrics on, see [ADR038](../adr/ADR038-code-metrics.md)). An app or a system shows its roll-up over all the types analysed: `Code` (types, how many are annotated, lines of
+code), `Complexity` (cyclomatic and cognitive, summed), `Per method` (the typical method, and the worst one), `Density` (complexity per 100 lines of code, so a large calm app
+and a small knotty one compare) and `Annotated` (the share of types and of lines that carry a Haya attribute). A type shows `Metrics`: lines, lines of code, cc, cognitive and
+methods. An average is `-` when there is nothing to divide by. JSON has a `metrics` object with the raw values only (`types`, `annotatedTypes`, `annotatedLloc`, `loc`, `lloc`,
+`cc`, `cogc`, `methods`, `maxCc`, `maxCogC` for an app or system; the last seven for a type); derive the averages from the sums. Test code is not measured. In a project that holds
+several apps, a type counts in each app whose annotated classes reach it, and a system counts each type once. The types of shared projects that no app reaches are kept in the
+index (`Unplaced`) and not yet shown by a command.
+
 Also: `ls --limit N --offset N`; `uses` and `used-by`: `--depth N|all` (a whole number of 1 or more, default 1; `all` follows links until nothing new is reached, each entity once, so cycles end; for the apps and teams a failure reaches, `impact` is the better fit; systems and owners have one level only), `--edges contains,references,inherits,uses,collaborates`, and
 `--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
 

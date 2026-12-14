@@ -23,7 +23,7 @@ let private apps : App list =
         Components = []
         Responsibilities = []
         Importants = []
-        Collaborators = [ user; collaborator "Pay, ment (ext)" "Gateway: \"X\"" Direction.Downstream ] } ]
+        Collaborators = [ user; collaborator "Pay, ment (ext)" "Gateway: \"X\"" Direction.Downstream ] ; Metrics = None } ]
 
 
 /// A line with its quoted strings removed: what is left is ids and punctuation of the syntax only.

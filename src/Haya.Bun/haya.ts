@@ -43,6 +43,9 @@ const details = { systems: Detail.Systems, apps: Detail.Apps, components: Detail
 // Same text as CliText.detailUsage in src/Haya.Tool/Cli.fs
 const detailUsage =
   "Level of detail. systems (systems and how they connect), apps (the apps inside their systems), components (the classes inside the apps) or members (also each class's constructors, public members and dependencies). With -f html, components adds the classes to the explorer and members their constructors, members and dependencies; in the Mermaid diagram, members also draws the dependencies between classes (default: systems)";
+// Same text as CliText.metricsUsage in src/Haya.Cli/Commands.fs
+const metricsUsage =
+  "Measure the size and complexity of the code (lines, cyclomatic and cognitive complexity) of each app and, with --detail members, of each annotated class";
 // Same text as CliText.describeDetailUsage in src/Haya.Tool/Cli.fs
 const describeDetailUsage =
   "Level of detail. apps (responsibilities, collaborators and the app), components (the same as apps today: classes are already named on each responsibility and collaborator) or members (adds each annotated class's constructors, public members and dependencies) (default: apps)";
@@ -68,14 +71,14 @@ const defaultFile = (format: Format, name: string) => `./${name}.${format}`;
  * `members`, the analyser also collects each annotated class's constructors and public members. The analysis runs in a Worker; the
  * sink shows its phase and gets the diagnostics (printed above the spinner on a terminal).
  */
-const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings): Promise<App[]> => {
+const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings, metrics = false): Promise<App[]> => {
   if (isDescribeFile(inputPath)) {
     if (!existsSync(inputPath)) throw new Error(`File not found: ${inputPath}`);
     const decoded = decodeApps(inputPath, IO_readAllText(inputPath));
     if (decoded.tag === 1) throw new Error(decoded.fields[0]);
     return Array.from(decoded.fields[0]);
   }
-  const { apps, diagnostics } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members, sink.phase), repository);
+  const { apps, diagnostics } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members, sink.phase, metrics), repository);
   for (const d of diagnostics) sink.warn(`${d.isError ? "Error" : "Warning"}: ${d.message}`);
   const errors = diagnostics.filter((d) => d.isError);
   if (errors.length > 0) throw new Error(errors.map((d) => d.message).join("\n"));
@@ -83,9 +86,9 @@ const loadOne = async (inputPath: string, members: boolean, sink: Sink, reposito
 };
 
 /** Loads every input and merges them into one system; conflicts between inputs are warned about through the sink. */
-const load = async (inputPaths: string[], members: boolean, sink: Sink, repository: RepositorySettings) => {
+const load = async (inputPaths: string[], members: boolean, sink: Sink, repository: RepositorySettings, metrics = false) => {
   const loaded: App[] = [];
-  for (const p of inputPaths) loaded.push(...(await loadOne(p, members, sink, repository)));
+  for (const p of inputPaths) loaded.push(...(await loadOne(p, members, sink, repository, metrics)));
   const [merged, warnings] = mergeApps(ofArray(loaded));
   for (const w of warnings) sink.warn(`Warning: ${w}`);
   return merged;
@@ -100,6 +103,7 @@ const exec = async (
   repository: RepositorySettings,
   members = false,
   busy: Busy = busyOn(),
+  metrics = false,
 ) => {
   try {
     const names = inputPaths.map((p) => basename(p)).join(", ");
@@ -107,7 +111,7 @@ const exec = async (
     const sink = busy(undefined, Status.analysingLabel(names));
     const loaded = await track(sink, () => ["Analysed " + names, undefined], `Analysing ${names} failed`, async () => ({
       ok: true as const,
-      value: await load(inputPaths, members, sink, repository),
+      value: await load(inputPaths, members, sink, repository, metrics),
     }));
     if (!loaded.ok) return;
     const result = IO_write(outputPath, render(loaded.value));
@@ -190,14 +194,15 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       inputPath(y)
         .option("output-path", { alias: "o", type: "string", describe: "Path to output folder or file (default: ./haya.json)" })
         .option("format", { alias: "f", choices: ["json", "yaml"] as const, describe: "Output format (default: json)" })
-        .option("detail", { alias: "d", choices: ["apps", "components", "members"] as const, describe: describeDetailUsage }),
+        .option("detail", { alias: "d", choices: ["apps", "components", "members"] as const, describe: describeDetailUsage })
+        .option("metrics", { type: "boolean", describe: metricsUsage }),
     (argv) => {
       const cfg = loadConfig();
       const format = pick<Format>(argv.format, opt(Config.format(cfg, "describe", ofArray(["json", "yaml"]))), "json");
       const detail = pick<"apps" | "components" | "members">(argv.detail, opt(Config.text(cfg, "describe.detail")), "apps");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "describe", defaultFile(format, "haya"));
       const cmd = new DescribeCommand(ofArray(argv.inputPaths), out, dataFormat(format), details[detail], process.cwd());
-      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), Config.repository(cfg), detail === "members");
+      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), argv.metrics === true);
     },
   )
   .command(
@@ -245,7 +250,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const html = format === "html";
       const out = argv["output-path"] ?? Config.outputPath(cfg, "diagram", html ? "./diagram.html" : "./c4-system-context.mermaid");
       const cmd = new DiagramCommand(ofArray(argv.inputPaths), out, details[detail], html ? DiagramFormat.Html : DiagramFormat.Mermaid, Config.viewer(cfg), process.cwd());
-      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members");
+      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), html);
     },
   )
   .command(siteCommand(dispatchSite))

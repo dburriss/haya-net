@@ -160,7 +160,10 @@ describe("cache", () => {
     const built = await Cache.build(join(scratch("ts"), "cache"), example, [join(example, "tsconfig.json")], warn);
     expect(built.ok).toBe(true);
     if (!built.ok) return;
-    expect(Array.from(built.value.persisted.TypeGraphs).length).toBe(2);
-    expect(Array.from(built.value.persisted.TypeGraphs).every((g) => Array.from(g.Nodes).length > 0)).toBe(true);
+    const graphs = Array.from(built.value.persisted.TypeGraphs);
+    // one graph per app, and the types of the packages that belong to no app (the annotations package) in the shared one (ADR038)
+    expect(graphs.filter((g) => !g.Shared).length).toBe(2);
+    expect(graphs.filter((g) => g.Shared).length).toBe(1);
+    expect(graphs.every((g) => Array.from(g.Nodes).length > 0)).toBe(true);
   });
 });

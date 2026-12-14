@@ -76,7 +76,9 @@ module SiteModel =
           Apps: AppInfo list
           Owners: Ref list
           Uses: Connection list
-          UsedBy: Connection list }
+          UsedBy: Connection list
+          /// Size and complexity over the types of its apps (ADR038); None when not measured.
+          Totals: Analysis.CodeTotals option }
 
     type AppDetail =
         { App: AppInfo
@@ -86,7 +88,9 @@ module SiteModel =
           Uses: Connection list
           UsedBy: Connection list
           /// Where the explorer opens on this app (a path with a hash, ADR019).
-          ExplorerLink: string }
+          ExplorerLink: string
+          /// Size and complexity over the app's types (ADR038); None when not measured.
+          Totals: Analysis.CodeTotals option }
 
     type Page =
         | Overview of Counts
@@ -373,7 +377,8 @@ module SiteModel =
                       Apps = appsIn |> List.map (appInfo paths)
                       Owners = owners
                       Uses = (match show with Some x -> x.UsesRollup |> List.map (rollupConnection paths) | None -> [])
-                      UsedBy = (match show with Some x -> x.UsedByRollup |> List.map (rollupConnection paths) | None -> []) }
+                      UsedBy = (match show with Some x -> x.UsedByRollup |> List.map (rollupConnection paths) | None -> [])
+                      Totals = s.Totals }
                 row, SystemDetail detail)
             |> List.unzip
 
@@ -392,7 +397,7 @@ module SiteModel =
                     { App = appInfo paths a; Types = types
                       Responsibilities = responsibilities
                       Collaborators = collaboratorsOf index paths components
-                      Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a } ]
+                      Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a; Totals = a.Totals } ]
 
         [ overview; ownerList ]
         @ ownerDetails

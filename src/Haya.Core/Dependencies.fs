@@ -13,6 +13,9 @@ type TypeNode = {
     Abstract: bool
     /// 1-based line of the type's declaration in `Source`; 0 when unknown. Not used by `Dependencies.attach`.
     Line: int
+    /// Size and complexity of the type (ADR038); None when not measured. Kept for every measured type: the app roll-ups
+    /// (with types shared between apps counted once) are worked out from them.
+    Metrics: CodeMetrics option
 }
 
 /// Code in `From` refers to `To`. `Inherits` when `To` is a base type or an implemented interface of `From`.

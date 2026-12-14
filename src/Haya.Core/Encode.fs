@@ -132,6 +132,35 @@ module Encode =
     let dependency (x: ComponentDependency) =
         record [ "name", str x.Name; "source", str x.Source; "via", x.Via |> array str ]
 
+    let private integer (i: int) = JsonValue.Integer (int64 i)
+
+    /// The size and complexity of one class (ADR038).
+    let codeMetrics (m: CodeMetrics) =
+        record [
+            "cc", integer m.Cc
+            "cogc", integer m.CogC
+            "lloc", integer m.Lloc
+            "loc", integer m.Loc
+            "maxCc", integer m.MaxCc
+            "maxCogC", integer m.MaxCogC
+            "methods", integer m.Methods
+        ]
+
+    /// The size and complexity of an app, over all its analysed types (ADR038).
+    let codeTotals (t: CodeTotals) =
+        record [
+            "annotatedLloc", integer t.AnnotatedLloc
+            "annotatedTypes", integer t.AnnotatedTypes
+            "cc", integer t.Total.Cc
+            "cogc", integer t.Total.CogC
+            "lloc", integer t.Total.Lloc
+            "loc", integer t.Total.Loc
+            "maxCc", integer t.Total.MaxCc
+            "maxCogC", integer t.Total.MaxCogC
+            "methods", integer t.Total.Methods
+            "types", integer t.Types
+        ]
+
     /// The constructors, public members and dependencies of one annotated class (`describe --detail members`).
     let componentDetail (x: ComponentDetail) =
         record [
@@ -139,6 +168,10 @@ module Encode =
             // optional: left out when the class reaches no other annotated class
             if not x.Dependencies.IsEmpty then "dependencies", x.Dependencies |> array dependency
             "members", x.Members |> array classMember
+            // optional (0.13, ADR038): only written when the class was measured
+            match x.Metrics with
+            | Some m -> "metrics", codeMetrics m
+            | None -> ()
             "name", str x.Name
             "source", str x.Source
         ]
@@ -151,6 +184,10 @@ module Encode =
             if not x.Components.IsEmpty then "components", x.Components |> array componentDetail
             // optional (0.9): only written when the app has classes marked `[Important]`
             if not x.Importants.IsEmpty then "importants", x.Importants |> array important
+            // optional (0.13, ADR038): only written when the app's code was measured
+            match x.Metrics with
+            | Some t -> "metrics", codeTotals t
+            | None -> ()
             match x.Info with
             | Some m -> "app", appInfo m
             | None -> ()

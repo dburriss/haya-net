@@ -30,6 +30,7 @@ const cases: { file: string; args: string[] }[] = [
   { file: "diagram-components.html", args: ["diagram", "-f", "html", "--detail", "components", "-o", "diagram-components.html"] },
   { file: "describe-members.json", args: ["describe", "--detail", "members", "-o", "describe-members.json"] },
   { file: "describe-members.yaml", args: ["describe", "-f", "yaml", "--detail", "members", "-o", "describe-members.yaml"] },
+  { file: "describe-metrics.json", args: ["describe", "--metrics", "--detail", "members", "-o", "describe-metrics.json"] },
   { file: "diagram-members.html", args: ["diagram", "-f", "html", "--detail", "members", "-o", "diagram-members.html"] },
   { file: "diagram-members.mermaid", args: ["diagram", "--detail", "members", "-o", "diagram-members.mermaid"] },
   { file: "backstage.yaml", args: ["backstage", "-o", "backstage.yaml"] },
@@ -88,8 +89,50 @@ const orgCases: { file: string; args: string[] }[] = [
 let failed = 0;
 const total = cases.length * 3 + multiCases.length + orgCases.length;
 // (the configuration cases below are counted as they run)
+// Code metrics (ADR038) are measured on each language's own source, and the C# and TypeScript twins differ in lines and layout, so their
+// numbers are not compared between the two tools: MetricsTests.fs and analyser/metrics.test.ts pin them with the same golden cases
+// (tests/Haya.Core.Tests/metrics-cases.md). What is compared is that the same things are measured: `maskMetrics` keeps every `metrics`
+// object and its keys and sets each number to 0; `withoutMetrics` (for the explore and site outputs, which print them as rows) drops them.
+const mapMetrics = (value: unknown, f: (o: Record<string, unknown>) => Record<string, unknown> | undefined): unknown => {
+  if (Array.isArray(value)) return value.map((v) => mapMetrics(v, f));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === "metrics" && v && typeof v === "object") {
+        const mapped = f(v as Record<string, unknown>);
+        if (mapped !== undefined) out[k] = mapped;
+      } else out[k] = mapMetrics(v, f);
+    }
+    return out;
+  }
+  return value;
+};
+const mapJson = (text: string, f: (o: Record<string, unknown>) => Record<string, unknown> | undefined) => {
+  try {
+    return JSON.stringify(mapMetrics(JSON.parse(text), f), null, 2);
+  } catch {
+    return undefined;
+  }
+};
+const maskMetrics = (text: string) => mapJson(text, (o) => Object.fromEntries(Object.keys(o).map((k) => [k, 0]))) ?? text;
+const withoutMetrics = (text: string) => {
+  const asJson = mapJson(text, () => undefined);
+  if (asJson !== undefined) return asJson;
+  return text
+    // `show` as text and compact: the rows of a class's or an app's metrics
+    .replace(/^(?:Code|Complexity|Per method|Density|Metrics)\s{2,}.*\n/gm, "")
+    .replace(/^Annotated\s+\d+% of types.*\n/gm, "")
+    .replace(/^(?:code|complexity|per method|density|metrics): .*\n/gm, "")
+    .replace(/^annotated: \d+% of types.*\n/gm, "")
+    // the site's pages
+    .replace(/<dt>(?:Code|Complexity|Per method|Density|Annotated|Metrics)<\/dt><dd>[^<]*<\/dd>/g, "")
+    .replace(/<dl class="facts"><\/dl>/g, "");
+};
 const check = (file: string, net: string, actual: string) => {
-  const expected = readFileSync(net, "utf8");
+  const norm = file.includes("describe-metrics") ? maskMetrics : (t: string) => t;
+  const expected = norm(readFileSync(net, "utf8"));
+  actual = norm(actual);
+  if (file.includes("describe-metrics")) writeFileSync(net, expected);
   if (expected === actual) {
     console.log(`PASS  ${file}`);
   } else {
@@ -319,7 +362,7 @@ const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: 
     }
     // `path:line` of a type, and the line field of its json
     t = withoutNamespaces(t.replace(/(\.(?:cs|ts)):\d+/g, "$1:N").replace(/("line": )\d+/g, "$1N"));
-    return t;
+    return withoutMetrics(t);
   };
   const a = norm(net.out, false), b = norm(bun.out, true);
   if (net.code === bun.code && a === b) console.log(`PASS  ${label}`);
@@ -411,7 +454,7 @@ for (const e of exploreExamples) {
   run(["bun", "run", hayaTs, "site", "generate", "-o", bun, "--cache", join(out, `site-cache-bun-${e.prefix}`)], e.tsDir);
   // the C# and TypeScript twins are different files, so a component's line in its source link (`#L124`) differs by design
   const withoutLines = (t: string) => t.replace(/(blob\/HEAD\/[^"#\s]*)#L\d+/g, "$1#L");
-  compareSite(e.prefix, net, bun, (t) => withoutLines(withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t))))), (t) => withoutLines(withoutNamespaces(t)));
+  compareSite(e.prefix, net, bun, (t) => withoutMetrics(withoutLines(withoutNamespaces(sameMembers(sameLanguage(e.pairs.reduce((acc, [from, to]) => acc.replaceAll(from, to), t)))))), (t) => withoutMetrics(withoutLines(withoutNamespaces(t))));
 }
 
 // `site serve`: both servers answer the same requests over HTTP from the same describe-file fixture (two starts per tool: one

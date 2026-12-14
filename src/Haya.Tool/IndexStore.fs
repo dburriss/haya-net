@@ -26,8 +26,7 @@ module IndexStore =
     let private writeNames (dir: string) (index: Index.Index) =
         IO.File.WriteAllText(namesFile dir, Query.namesText (Query.names index) + "\n")
 
-    let private typeGraphsOf (loaded: Loaded) : Index.TypeGraph list =
-        loaded.TypeGraphs |> List.map (fun (app, nodes, edges) -> { App = app; Nodes = nodes; Edges = edges })
+    let private typeGraphsOf (loaded: Loaded) : Index.TypeGraph list = loaded.TypeGraphs
 
     let private indexOf (apps: Analysis.App list) (typeGraphs: Index.TypeGraph list) =
         Index.ofGraph (Graph.ofApps Detail.Members apps) typeGraphs
@@ -79,7 +78,7 @@ module IndexStore =
 
     /// Analyses `paths` (members and type graph), writes the index and its docs, and builds the Ferret index.
     let build (dir: string) (options: AnalysisOptions) (search: string) (currentDirectory: string) (paths: string list) : Task<Result<Store * int, string>> = task {
-        let options = { options with Members = true; TypeGraph = true }
+        let options = { options with Members = true; TypeGraph = true; Metrics = true }
         match! loadApps options currentDirectory paths with
         | Error e -> return Error e
         | Ok loaded ->

@@ -66,6 +66,9 @@ module SiteJson =
     let private capabilityJson (c: CapabilityRow) =
         record [ yield "id", str c.Id; yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
 
+    /// Optional (ADR038): the raw sums and maxima of an app's or system's code; the averages are derived from them.
+    let private optTotals (t: Analysis.CodeTotals option) = match t with Some x -> [ "metrics", Encode.codeTotals x ] | None -> []
+
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
     /// The document of a page. The explorer's is a pointer to its html.
@@ -113,7 +116,8 @@ module SiteJson =
                 @ [ "types", int s.Types; "apps", array appJson s.Apps ]
                 @ optItems "owners" refJson s.Owners
                 @ optItems "uses" connectionJson s.Uses
-                @ optItems "usedBy" connectionJson s.UsedBy)
+                @ optItems "usedBy" connectionJson s.UsedBy
+                @ optTotals s.Totals)
         | AppDetail a ->
             record (
                 header "app" p
@@ -122,6 +126,7 @@ module SiteJson =
                 @ optItems "collaborators" collaboratorJson a.Collaborators
                 @ optItems "uses" connectionJson a.Uses
                 @ optItems "usedBy" connectionJson a.UsedBy
+                @ optTotals a.Totals
                 @ [ "explorer", str a.ExplorerLink ])
         | Capabilities rows -> record (header "capabilities" p @ [ "capabilities", array capabilityJson rows ])
         | Explorer -> record (header "explorer" p @ [ "html", str ExplorerPath ])

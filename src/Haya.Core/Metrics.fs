@@ -1,0 +1,48 @@
+namespace Haya.Core.Analysis
+
+/// Roll-ups of `CodeMetrics` (ADR038). The analysers only count; the arithmetic is here, once, so C# and TypeScript agree.
+/// Rule: add the raw sums (and take the worst of the maxima), then divide. Never average averages.
+module Totals =
+    let empty : CodeTotals = { Total = CodeMetrics.zero; Types = 0; AnnotatedTypes = 0; AnnotatedLloc = 0 }
+
+    /// One type's metrics as the totals of one type.
+    let ofType (annotated: bool) (m: CodeMetrics) : CodeTotals =
+        { Total = m; Types = 1; AnnotatedTypes = (if annotated then 1 else 0); AnnotatedLloc = (if annotated then m.Lloc else 0) }
+
+    let combine (a: CodeTotals) (b: CodeTotals) : CodeTotals =
+        { Total = CodeMetrics.add a.Total b.Total; Types = a.Types + b.Types
+          AnnotatedTypes = a.AnnotatedTypes + b.AnnotatedTypes; AnnotatedLloc = a.AnnotatedLloc + b.AnnotatedLloc }
+
+    /// The totals of the nodes that were measured; a node with no metrics (a test type, one not measured) is left out.
+    /// `annotated` says which nodes are annotated classes.
+    let ofNodes (annotated: TypeNode -> bool) (nodes: TypeNode list) : CodeTotals =
+        nodes
+        |> List.fold (fun r n ->
+            match n.Metrics with
+            | Some m -> combine r (ofType (annotated n) m)
+            | None -> r) empty
+
+    /// None when nothing was measured.
+    let nonEmpty (t: CodeTotals) : CodeTotals option = if t.Types = 0 then None else Some t
+
+    // ---- derived measures: None when there is nothing to divide by (shown as `-`, never as 0)
+
+    let private ratio (num: int) (den: int) : float option =
+        if den = 0 then None else Some (float num / float den)
+
+    /// Cyclomatic complexity of a typical method: `Cc / Methods`.
+    let typicalCc (t: CodeTotals) = ratio t.Total.Cc t.Total.Methods
+    /// Cognitive complexity of a typical method: `CogC / Methods`.
+    let typicalCogC (t: CodeTotals) = ratio t.Total.CogC t.Total.Methods
+    /// Cyclomatic complexity per 100 lines of code: size-normalised, so apps of different size compare.
+    let densityCc (t: CodeTotals) = ratio t.Total.Cc t.Total.Lloc |> Option.map (fun x -> x * 100.0)
+    /// Cognitive complexity per 100 lines of code.
+    let densityCogC (t: CodeTotals) = ratio t.Total.CogC t.Total.Lloc |> Option.map (fun x -> x * 100.0)
+    /// Lines of code in a typical type.
+    let meanTypeLloc (t: CodeTotals) = ratio t.Total.Lloc t.Types
+    /// Cognitive complexity of a typical type.
+    let meanTypeCogC (t: CodeTotals) = ratio t.Total.CogC t.Types
+    /// Share of the measured types that are annotated.
+    let annotatedShareOfTypes (t: CodeTotals) = ratio t.AnnotatedTypes t.Types
+    /// Share of the measured lines of code that are in annotated types.
+    let annotatedShareOfLloc (t: CodeTotals) = ratio t.AnnotatedLloc t.Total.Lloc

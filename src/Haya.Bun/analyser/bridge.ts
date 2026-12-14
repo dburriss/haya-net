@@ -9,6 +9,7 @@ import {
   AppModule_withComponents,
   AppModule_withLanguage,
   ComponentDetail,
+  CodeMetrics,
   Member,
   Parameter,
   type App,
@@ -24,9 +25,10 @@ import {
 } from "../fable_output/Haya.Core/Model.ts";
 import { RepositorySettingsModule_none, type RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
 import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Core/Dependencies.ts";
-import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
-import { TypeGraph } from "../fable_output/Haya.Core/Index.ts";
+import { some, value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
+import { attribute as Index_attribute, TypeGraph } from "../fable_output/Haya.Core/Index.ts";
 import { empty, ofArray, type FSharpList } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
+import type { CodeMetricsInfo } from "./metrics.ts";
 import type { Analysis, AppKind, ComponentInfo, Direction, DescriptorInfo, Interaction, MemberKind, ParameterInfo, Relationship } from "./analyser.ts";
 
 const DIRECTION: Record<Direction, number> = { Upstream: 1, Downstream: 2 };
@@ -92,6 +94,10 @@ const MEMBER_KIND: Record<MemberKind, number> = { Method: 1, Property: 2, Field:
 
 const toFableParameters = (ps: ParameterInfo[]) => ofArray(ps.map((p) => new Parameter(p.name, p.type)));
 
+/** `CodeMetrics option` of Haya.Core: `undefined` for None, the record for Some (fable-library `some` leaves a record as it is). */
+const toFableMetrics = (m: CodeMetricsInfo | undefined) =>
+  m === undefined ? undefined : some(new CodeMetrics(m.loc, m.lloc, m.cc, m.cogc, m.methods, m.maxCc, m.maxCogC));
+
 export const toFableComponent = (c: ComponentInfo): ComponentDetail =>
   new ComponentDetail(
     c.name,
@@ -99,13 +105,14 @@ export const toFableComponent = (c: ComponentInfo): ComponentDetail =>
     ofArray(c.constructors.map(toFableParameters)),
     ofArray(c.members.map((m) => new Member(m.name, MEMBER_KIND[m.kind], m.type, toFableParameters(m.parameters)))),
     empty(),
+    toFableMetrics(c.metrics),
   );
 
 /** Fill each component's dependencies from the type graph, with the walk shared with .NET (`Dependencies.attach`, ADR018). */
 const withDependencies = (components: ComponentInfo[], graph: Analysis["typeGraph"] | undefined): FSharpList<ComponentDetail> => {
   const cs = ofArray(components.map(toFableComponent));
   if (!graph) return cs;
-  const nodes = ofArray(graph.nodes.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract, n.line)));
+  const nodes = ofArray(graph.nodes.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract, n.line, toFableMetrics(n.metrics))));
   const edges = ofArray(graph.edges.map((e) => new TypeEdge(e.from, e.to, e.inherits)));
   return Dependencies_attach(nodes, edges, cs);
 };
@@ -162,21 +169,36 @@ export const toFableApps = (analysis: Analysis, repository: RepositorySettings =
   );
   const [partitioned, diagnostics] = Partition_appsWith(repository, ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
   const graph = analysis.typeGraph;
-  const typeGraphs =
-    graph.nodes.length === 0
-      ? []
-      : Array.from(partitioned).map((p) => {
-          const projectsOfApp = new Set(p.Projects);
-          const mine = graph.nodes.filter((n) => projectsOfApp.has(n.project));
-          const keys = new Set(mine.map((n) => n.key));
-          return new TypeGraph(
-            p.App.Info === undefined ? "" : unwrapOption(p.App.Info).Name,
-            ofArray(mine.map((n) => new TypeNode(n.key, n.name, n.source, n.abstract, n.line))),
-            ofArray(graph.edges.filter((e) => keys.has(e.from)).map((e) => new TypeEdge(e.from, e.to, e.inherits))),
-          );
-        });
+  const partitionedApps = Array.from(partitioned);
+  // the same sharing as `Inputs.loadOne` on the .NET side: the types of an app's own packages are its graph; the types of the packages
+  // that belong to no single app are the pool, and `Index.attribute` in Haya.Core gives each app those it owns or reaches and adds up
+  // the metrics of every app (ADR038)
+  let apps = partitionedApps.map((p) => p.App);
+  let typeGraphs: TypeGraph[] = [];
+  if (graph.nodes.length > 0) {
+    const nodeOf = (n: Analysis["typeGraph"]["nodes"][number]) =>
+      new TypeNode(n.key, n.name, n.source, n.abstract, n.line, toFableMetrics(n.metrics));
+    const edgeOf = (e: Analysis["typeGraph"]["edges"][number]) => new TypeEdge(e.from, e.to, e.inherits);
+    const own = partitionedApps.map((p) => {
+      const projectsOfApp = new Set(p.Projects);
+      const mine = graph.nodes.filter((n) => projectsOfApp.has(n.project));
+      const keys = new Set(mine.map((n) => n.key));
+      return new TypeGraph(
+        p.App.Info === undefined ? "" : unwrapOption(p.App.Info).Name,
+        ofArray(mine.map(nodeOf)),
+        ofArray(graph.edges.filter((e) => keys.has(e.from)).map(edgeOf)),
+        empty(),
+        false,
+      );
+    });
+    const inSomeApp = new Set(partitionedApps.flatMap((p) => Array.from(p.Projects)));
+    const pool = graph.nodes.filter((n) => !inSomeApp.has(n.project));
+    const [attributedApps, attributedGraphs] = Index_attribute(partitioned, ofArray(own), ofArray(pool.map(nodeOf)), ofArray(graph.edges.map(edgeOf)));
+    apps = Array.from(attributedApps);
+    typeGraphs = Array.from(attributedGraphs);
+  }
   return {
-    apps: Array.from(partitioned).map((p) => AppModule_withLanguage(LANGUAGE_JAVASCRIPT, p.App)),
+    apps: apps.map((a) => AppModule_withLanguage(LANGUAGE_JAVASCRIPT, a)),
     diagnostics: Array.from(diagnostics).map((d) => ({ isError: d.IsError, message: d.Message })),
     typeGraphs,
   };

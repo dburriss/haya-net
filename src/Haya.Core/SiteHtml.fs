@@ -119,10 +119,17 @@ module SiteHtml =
                    [ "System"; "Description"; "Apps"; "Owners" ]
                    [ for r in rows -> [ link path r.Path r.Name; esc r.Summary; string r.Apps; refs path r.Owners ] ])
 
+    /// The code metrics of an app or system as facts (ADR038); nothing when it was not measured.
+    let private metricFacts (t: Analysis.CodeTotals option) =
+        match t with
+        | Some totals -> facts (QueryText.totalsRows totals |> List.map (fun (k, v) -> k, esc v))
+        | None -> ""
+
     let private systemDetail (path: string) (s: SystemDetail) =
         h1 s.Name
         + lead s.Summary
         + facts [ "Owner", (if s.Owner = "" then "" else linkOrText path s.OwnerPath s.Owner); "Owners of its apps", refs path s.Owners ]
+        + metricFacts s.Totals
         + section "Apps" (appsTable path s.Apps)
         + section "Uses" (connections path s.Uses)
         + section "Used by" (connections path s.UsedBy)
@@ -160,6 +167,7 @@ module SiteHtml =
               "Repository", repoLink app.Repository
               "Tags", tags app.Tags
               "Explorer", link path a.ExplorerLink "Open in the explorer" ]
+        + metricFacts a.Totals
         + crc path a
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)

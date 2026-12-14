@@ -41,6 +41,27 @@ module Decode =
         | Some (JsonValue.Array xs) -> xs |> Array.toList
         | _ -> []
 
+    let private intOf (name: string) (value: JsonValue) =
+        match prop name value with
+        | Some (JsonValue.Integer i) -> Operators.int i
+        | Some (JsonValue.Float f) -> Operators.int f
+        | _ -> 0
+
+    /// A `metrics` object of a class (ADR038).
+    let codeMetricsOf (m: JsonValue) : CodeMetrics =
+        { Loc = intOf "loc" m; Lloc = intOf "lloc" m; Cc = intOf "cc" m; CogC = intOf "cogc" m
+          Methods = intOf "methods" m; MaxCc = intOf "maxCc" m; MaxCogC = intOf "maxCogC" m }
+
+    /// The optional `metrics` of a class (0.13); missing means not measured.
+    let optionalMetrics (v: JsonValue) : CodeMetrics option = prop "metrics" v |> Option.map codeMetricsOf
+
+    /// The optional `metrics` of an app (0.13); missing means not measured.
+    let optionalTotals (v: JsonValue) : CodeTotals option =
+        prop "metrics" v
+        |> Option.map (fun m ->
+            { Total = codeMetricsOf m; Types = intOf "types" m
+              AnnotatedTypes = intOf "annotatedTypes" m; AnnotatedLloc = intOf "annotatedLloc" m })
+
     /// The optional `tags` array (0.10); missing means none.
     let private tags (v: JsonValue) =
         match prop "tags" v with
@@ -174,7 +195,8 @@ module Decode =
           // 0.6; missing (and in 0.5) means none
           Dependencies =
               items "dependencies" v
-              |> List.map (fun d -> { Name = str "name" d; Source = str "source" d; Via = items "via" d |> List.map (fun x -> match x with JsonValue.String s -> s | _ -> "") }) }
+              |> List.map (fun d -> { Name = str "name" d; Source = str "source" d; Via = items "via" d |> List.map (fun x -> match x with JsonValue.String s -> s | _ -> "") })
+          Metrics = optionalMetrics v }
 
     let private isApp (doc: JsonValue) =
         match doc with
@@ -193,6 +215,8 @@ module Decode =
         |> App.withLanguage (language (str "language" doc))
         // 0.5 at `--detail members`; missing (and in 0.0 to 0.4) means none
         |> App.withComponents (items "components" doc |> List.map componentDetail)
+        // 0.13; missing means not measured
+        |> fun (a: App) -> { a with Metrics = optionalTotals doc }
 
     /// Version 0.1 documents hold an `apps` array; version 0.0 documents are a single app.
     let private ofDocument (doc: JsonValue) : Result<App list, string> =

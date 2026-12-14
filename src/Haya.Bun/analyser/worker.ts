@@ -10,6 +10,7 @@ export interface WorkerRequest {
   inputPath: string;
   cwd: string;
   withMembers: boolean;
+  withMetrics?: boolean;
 }
 
 export type WorkerMessage =
@@ -20,11 +21,11 @@ export type WorkerMessage =
 declare const self: { onmessage: ((e: { data: WorkerRequest }) => void) | null; postMessage: (m: WorkerMessage) => void };
 
 self.onmessage = (e) => {
-  const { inputPath, cwd, withMembers } = e.data;
+  const { inputPath, cwd, withMembers, withMetrics } = e.data;
   // one phase per input: the analyser is a single blocking program build, so this is the honest granularity
   self.postMessage({ phase: analysingLabel(basename(inputPath)) });
   try {
-    self.postMessage({ result: analyseAll(inputPath, cwd, withMembers) });
+    self.postMessage({ result: analyseAll(inputPath, cwd, withMembers, withMetrics ?? false) });
   } catch (err) {
     self.postMessage({
       error: err instanceof AnalysisError ? { problems: err.problems } : { message: err instanceof Error ? err.message : String(err) },

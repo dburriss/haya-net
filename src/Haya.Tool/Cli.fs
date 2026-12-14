@@ -77,7 +77,7 @@ module Cli =
                       OutputPath = outputPath
                       Format = format
                       Detail = detail
-                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
+                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members; Metrics = Matches.flag Ids.Metrics m })
         }
            
     let execDescribeAsync (cmd: DescribeCommand, options: AnalysisOptions) = task {
@@ -220,7 +220,7 @@ module Cli =
                       Detail = detail
                       DiagramFormat = diagramFormat
                       Viewer = Config.viewer cfg
-                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members })
+                      CurrentDirectory = currentDir }, { options with Members = detail = Detail.Members; Metrics = (diagramFormat = DiagramFormat.Html) })
         }
         
     let execDiagramAsync (cmd: DiagramCommand, options: AnalysisOptions) = task {

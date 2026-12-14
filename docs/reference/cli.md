@@ -54,6 +54,7 @@ A [describe file](describe-format.md) of the analysed code.
 | `-o`, `--output-path` | Output file | `./haya.json` or `./haya.yaml` |
 | `-f`, `--format` | `json` or `yaml` | `json` |
 | `-d`, `--detail` | `apps` (responsibilities, important classes, collaborators and the app), `components` (the same as `apps` today: the classes are already named on each responsibility, important class and collaborator) or `members` (adds each annotated class's constructors, public members and dependencies, see [ADR017](../adr/ADR017-member-detail.md) and [ADR018](../adr/ADR018-component-dependencies.md)). Written to the file as `detail` | `apps` |
+| `--metrics` | Measure the size and complexity of the code: lines, cyclomatic and cognitive complexity of each app over all its types, and with `--detail members` of each annotated class. Written as `metrics` (see the [describe format](describe-format.md) and [ADR038](../adr/ADR038-code-metrics.md)). Without it nothing is measured and the output is as before. Always on for `diagram -f html` and the cache, which the explore commands, the MCP server and the site read | off |
 
 ## `diagram`
 

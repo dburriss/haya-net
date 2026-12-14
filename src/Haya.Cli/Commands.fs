@@ -10,6 +10,7 @@ module CliText =
     let verboseUsage = "Print the referenced assemblies and types that were included, and at members the size of the type graph and the time spent on dependencies"
     let detailUsage = "Level of detail. systems (systems and how they connect), apps (the apps inside their systems), components (the classes inside the apps) or members (also each class's constructors, public members and dependencies). With -f html, components adds the classes to the explorer and members their constructors, members and dependencies; in the Mermaid diagram, members also draws the dependencies between classes (default: systems)"
     let describeDetailUsage = "Level of detail. apps (responsibilities, collaborators and the app), components (the same as apps today: classes are already named on each responsibility and collaborator) or members (adds each annotated class's constructors, public members and dependencies) (default: apps)"
+    let metricsUsage = "Measure the size and complexity of the code (lines, cyclomatic and cognitive complexity) of each app and, with --detail members, of each annotated class"
     let inputUsage = "Path(s) to a solution or haya describe file (json/yaml). Several can be given to build one system"
     let aboutRoot = "Haya is a tool used in combination with the Haya package attributes to generate data about your program and the systems it interacts with."
 
@@ -58,6 +59,9 @@ module Ids =
     let InputFlag = "input"
     [<Literal>]
     let Refresh = "refresh"
+    // describe
+    [<Literal>]
+    let Metrics = "metrics"
     // site serve
     [<Literal>]
     let Port = "port"
@@ -190,6 +194,7 @@ module Commands =
         |> Command.arg (
             Arg.create Ids.Detail |> Arg.short 'd' |> Arg.long "detail" |> Arg.valueName "detail"
             |> Arg.possibleValues [ "apps"; "components"; "members" ] |> Arg.help CliText.describeDetailUsage)
+        |> Command.arg (Arg.create Ids.Metrics |> Arg.long "metrics" |> Arg.flag |> Arg.help CliText.metricsUsage)
         |> analysing
 
     let diagram =

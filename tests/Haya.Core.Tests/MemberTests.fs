@@ -116,7 +116,7 @@ let ``Record members the compiler writes are left out`` () =
             [ Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText "public record Receipt(string Id);" ],
             platformReferences,
             Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary))
-    let r = Roslyn.componentDetail "Receipt" "x.cs" (compilation.GetTypeByMetadataName "Receipt") |> ComponentDetail.normalise
+    let r = Roslyn.componentDetail (fun _ -> false) "Receipt" "x.cs" (compilation.GetTypeByMetadataName "Receipt") |> ComponentDetail.normalise
     Assert.Equal<(string * string) list list>([ [ "Id", "string" ] ], r.Constructors |> List.map (List.map (fun x -> x.Name, x.Type)))
     Assert.Equal<string list>([ "Id" ], r.Members |> List.map (_.Name))
 
@@ -140,7 +140,7 @@ let private detail name (ctor: (string * string) list) : ComponentDetail =
       Members =
         [ { Name = "Run"; Kind = MemberKind.Method; Type = "Task<bool>"; Parameters = [ { Name = "id"; Type = "string" } ] }
           { Name = "Size"; Kind = MemberKind.Property; Type = "int"; Parameters = [] } ]
-      Dependencies = [] }
+      Dependencies = []; Metrics = None }
 
 let private dependsOn name via : ComponentDependency = { Name = name; Source = "src/x.cs"; Via = via }
 
@@ -168,7 +168,7 @@ let ``Describe at members round-trips the classes`` (file: string) =
 let ``Describe writes detail and leaves the classes out below members`` () =
     let apps = describe DataFormat.Json Detail.Apps [ shopApp ]
     Assert.Contains("\"detail\": \"apps\"", apps)
-    Assert.Contains("\"version\": \"0.12\"", apps)
+    Assert.Contains("\"version\": \"0.13\"", apps)
     Assert.DoesNotContain("\"components\"", apps)
     Assert.Contains("\"detail\": \"components\"", describe DataFormat.Json Detail.Components [ shopApp ])
     let members = describe DataFormat.Json Detail.Members [ shopApp ]

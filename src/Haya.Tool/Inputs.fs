@@ -10,30 +10,30 @@ module Inputs =
 
     /// How a solution is analysed beyond its own source: which compiled references to read, whether to report them,
     /// whether to collect the constructors and members of the annotated classes (`Detail.Members`), and whether to
-    /// keep the type graph.
+    /// keep the type graph, and whether to measure the size and complexity of the code (`Metrics`, ADR038).
     /// `Phase` receives the label of what is being worked on (`Status.openingLabel`, `Status.analysingLabel`) for a spinner, and
     /// `Warn` each warning line (with its "Warning: " prefix); the defaults ignore phases and print warnings to stderr.
-    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool; Repository: RepositorySettings; Phase: string -> unit; Warn: string -> unit }
+    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool; Metrics: bool; Repository: RepositorySettings; Phase: string -> unit; Warn: string -> unit }
 
     let analysisOptions (includeReferences: bool) (assemblyGlobs: string list) (verbose: bool) =
-        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false; Repository = RepositorySettings.none; Phase = ignore; Warn = fun line -> eprintfn "%s" line }
+        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false; Metrics = false; Repository = RepositorySettings.none; Phase = ignore; Warn = fun line -> eprintfn "%s" line }
 
     /// The options with the repository settings of the configuration (ADR037): a slug is expanded and an app with none gets the default.
     let withRepository (repository: RepositorySettings) (options: AnalysisOptions) = { options with Repository = repository }
 
-    /// The merged apps, and the type graph of each analysed solution as (app name, nodes, edges). The app name is the one
-    /// in the app's `App`, or "" when it has none. A describe file has no type graph.
-    type Loaded = { Apps: App list; TypeGraphs: (string * TypeNode list * TypeEdge list) list }
+    /// The merged apps, and the type graph of each analysed solution, one per app (named as in the app's `App`, or "" when it has
+    /// none) and, when projects belong to no single app, a shared one (ADR038). A describe file has no type graph.
+    type Loaded = { Apps: App list; TypeGraphs: Index.TypeGraph list }
 
     /// The apps of one input: a haya describe file (json/yaml) or an analysed solution (one app, or several: ADR027).
-    let private loadOne (options: AnalysisOptions) (currentDirectory: string) (path: string) : Task<Result<App list * (string * TypeNode list * TypeEdge list) list, string>> = task {
+    let private loadOne (options: AnalysisOptions) (currentDirectory: string) (path: string) : Task<Result<App list * Index.TypeGraph list, string>> = task {
         if not (IO.fileExists path) then return Error $"Input not found: {path}"
         elif Decode.isDescribeFile path then
             return Decode.apps path (IO.readAllText path) |> Result.map (fun apps -> apps, [])
         else
             options.Phase(Status.openingLabel (System.IO.Path.GetFileName path))
             let! sln = path |> Roslyn.openSolution
-            let depth : Descriptors.AnalysisDepth = { Members = options.Members; TypeGraph = options.TypeGraph }
+            let depth : Descriptors.AnalysisDepth = { Members = options.Members; TypeGraph = options.TypeGraph; Metrics = options.Metrics }
             let! analysis = sln |> Descriptors.getAnalysisReporting (fun project -> options.Phase(Status.analysingLabel project)) depth options.References currentDirectory Descriptors.attributeNames
             if options.Verbose then
                 for (assembly, typeName) in analysis.Referenced do
@@ -50,19 +50,24 @@ module Inputs =
             if diagnostics |> List.exists (_.IsError) then
                 return Error (diagnostics |> List.filter (_.IsError) |> List.map Diagnostic.show |> String.concat "\n")
             else
-            let apps = partitioned |> List.map (fun p -> p.App |> App.withLanguage Language.DotNet)
             // the type graph of the solution, shared out by project: a node is in the app of its project (the key starts
-            // with the assembly name), so the types of a project that declares no app go with the app they joined
-            let graphs =
+            // with the assembly name), so the types of a project that declares no app go with the app they joined. The types of
+            // a project that belongs to no single app are the pool: `Index.attribute` gives each app those it owns or reaches
+            // and adds up the metrics of every app (ADR038).
+            let apps, graphs =
                 match analysis.TypeGraph with
                 | Some (nodes, edges) ->
-                    [ for p in partitioned do
-                        let name = match p.App.Info with Some m -> m.Name | None -> ""
-                        let mine = nodes |> List.filter (fun n -> p.Projects |> List.exists (fun project -> n.Key.StartsWith (project + "::")))
-                        let keys = mine |> List.map (_.Key) |> Set.ofList
-                        yield name, mine, edges |> List.filter (fun e -> keys.Contains e.From) ]
-                | None -> []
-            return Ok (apps, graphs)
+                    let belongs (p: PartitionedApp) (n: TypeNode) = p.Projects |> List.exists (fun project -> n.Key.StartsWith (project + "::"))
+                    let own : Index.TypeGraph list =
+                        [ for p in partitioned do
+                            let name = match p.App.Info with Some m -> m.Name | None -> ""
+                            let mine = nodes |> List.filter (belongs p)
+                            let keys = mine |> List.map (_.Key) |> Set.ofList
+                            yield { Index.TypeGraph.App = name; Nodes = mine; Edges = edges |> List.filter (fun e -> keys.Contains e.From); PoolKeys = []; Shared = false } ]
+                    let pool = nodes |> List.filter (fun n -> not (partitioned |> List.exists (fun p -> belongs p n)))
+                    Index.attribute partitioned own pool edges
+                | None -> partitioned |> List.map (_.App), []
+            return Ok (apps |> List.map (App.withLanguage Language.DotNet), graphs)
     }
 
     /// Loads every input and merges them into one system (warnings about conflicts go to stderr).

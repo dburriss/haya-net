@@ -47,7 +47,7 @@ let analyseWithMembers (members: bool) (options: Roslyn.ReferenceOptions) (extra
                 DocumentId.CreateNewId projectId, "Source.cs", null, SourceCodeKind.Regular,
                 TextLoader.From(TextAndVersion.Create(SourceText.From source, VersionStamp.Create())),
                 filePath = "/virtual/Source.cs"))
-    Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false } options "/virtual" Descriptors.attributeNames solution
+    Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false; Metrics = false } options "/virtual" Descriptors.attributeNames solution
     |> Async.AwaitTask |> Async.RunSynchronously
 
 /// Analyse `source` as the only document of a C# project (which references Haya and `extraReferences`).
@@ -72,5 +72,5 @@ let analyseProjects (members: bool) (projects: (string * string) list) =
                         DocumentId.CreateNewId projectId, $"{assemblyName}.cs", null, SourceCodeKind.Regular,
                         TextLoader.From(TextAndVersion.Create(SourceText.From source, VersionStamp.Create())),
                         filePath = $"/virtual/{assemblyName}.cs"))) workspace.CurrentSolution
-    Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false } Roslyn.ReferenceOptions.none "/virtual" Descriptors.attributeNames solution
+    Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false; Metrics = false } Roslyn.ReferenceOptions.none "/virtual" Descriptors.attributeNames solution
     |> Async.AwaitTask |> Async.RunSynchronously

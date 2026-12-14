@@ -16,7 +16,7 @@ const workerUrl = (): URL | string =>
  * Analyses `inputPath` off the main thread. `onPhase` receives the label of each phase (as it starts). Rejects with the
  * AnalysisError the synchronous `analyseAll` would throw (problems intact), or an Error for anything else.
  */
-export const analyseAllAsync = (inputPath: string, cwd: string, withMembers: boolean, onPhase: (label: string) => void = () => {}): Promise<Analysis> =>
+export const analyseAllAsync = (inputPath: string, cwd: string, withMembers: boolean, onPhase: (label: string) => void = () => {}, withMetrics = false): Promise<Analysis> =>
   new Promise((resolve, reject) => {
     const worker = new Worker(workerUrl());
     let settled = false;
@@ -39,5 +39,5 @@ export const analyseAllAsync = (inputPath: string, cwd: string, withMembers: boo
       }
     };
     worker.onerror = (e: ErrorEvent) => finish(() => reject(new Error(e.message || "the analysis worker failed")));
-    worker.postMessage({ inputPath, cwd, withMembers } satisfies WorkerRequest);
+    worker.postMessage({ inputPath, cwd, withMembers, withMetrics } satisfies WorkerRequest);
   });

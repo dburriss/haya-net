@@ -39,7 +39,9 @@ module Graph =
           /// `Detail.Members` only: the other classes of the same app this class reaches in code, by name then source.
           Uses: ComponentLink list
           /// `Detail.Members` only: the ids of the classes of the same app that depend on this one, in component order.
-          UsedBy: string list }
+          UsedBy: string list
+          /// Size and complexity of the class (ADR038), when it was measured (`Detail.Members` and the `Metrics` switch).
+          Metrics: CodeMetrics option }
 
     type Node =
         { Id: string
@@ -63,7 +65,9 @@ module Graph =
           Tags: string list
           Responsibilities: string list
           /// Apps with a `Meta` only: each class that carries a responsibility or collaborator, once, by name then source.
-          Components: Component list }
+          Components: Component list
+          /// Apps only: size and complexity over every analysed type of the app (ADR038), when measured.
+          Metrics: CodeTotals option }
 
     type Edge =
         { From: string
@@ -87,7 +91,7 @@ module Graph =
         { Id = ""; Kind = NodeKind.App; Name = ""; Parent = None; OwnSystem = false; HasMeta = false
           AppKind = AppKind.Unspecified; Relationship = Relationship.Owned
           Description = ""; Tech = ""; Owner = ""; Repository = ""; Tier = ""; Lifecycle = ""; Tags = []; Responsibilities = []
-          Components = [] }
+          Components = []; Metrics = None }
 
     let private appId (system: string) (appName: string) = Naming.mermaidId (Naming.createName system appName)
     let private systemId (system: string) = Naming.mermaidId system
@@ -195,7 +199,8 @@ module Graph =
                       Constructors = detailOf name source |> Option.map (_.Constructors) |> Option.defaultValue []
                       Members = detailOf name source |> Option.map (_.Members) |> Option.defaultValue []
                       Uses = []
-                      UsedBy = [] })
+                      UsedBy = []
+                      Metrics = detailOf name source |> Option.bind (_.Metrics) })
                 |> fun cs -> if Detail.atLeast Detail.Members detail then linkDependencies a.Components cs else cs
 
         let parentOf (system: string) = if system = "" then None else Some (systemId system)
@@ -217,7 +222,8 @@ module Graph =
                     Lifecycle = m.Lifecycle
                     Tags = m.Tags
                     Responsibilities = a.Responsibilities |> List.map (_.Description)
-                    Components = componentsOf (m, a) })
+                    Components = componentsOf (m, a)
+                    Metrics = a.Metrics })
         let declaredNodes =
             declaredHere
             |> List.map (fun c ->

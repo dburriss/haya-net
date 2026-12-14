@@ -140,6 +140,45 @@ type Member = {
     Parameters: Parameter list
 }
 
+/// Size and complexity of the code of a type, or of many types added up (ADR038). The analysers only count; the
+/// arithmetic on these (roll-ups, averages) is in `Metrics`. `Cc`, `CogC` and `Methods` are sums over the members of the
+/// type; `MaxCc` and `MaxCogC` are the worst single member.
+type CodeMetrics = {
+    /// Physical lines of the declaration, first token to last line.
+    Loc: int
+    /// Lines of the declaration that hold at least one token (no blank or comment-only lines).
+    Lloc: int
+    /// Cyclomatic complexity (McCabe), summed over the members.
+    Cc: int
+    /// Cognitive complexity (SonarSource), summed over the members.
+    CogC: int
+    /// Members with a body.
+    Methods: int
+    MaxCc: int
+    MaxCogC: int
+}
+
+module CodeMetrics =
+    let zero : CodeMetrics = { Loc = 0; Lloc = 0; Cc = 0; CogC = 0; Methods = 0; MaxCc = 0; MaxCogC = 0 }
+
+    /// Sums of the sums, the worst of the worst.
+    let add (a: CodeMetrics) (b: CodeMetrics) : CodeMetrics =
+        { Loc = a.Loc + b.Loc; Lloc = a.Lloc + b.Lloc; Cc = a.Cc + b.Cc; CogC = a.CogC + b.CogC; Methods = a.Methods + b.Methods
+          MaxCc = max a.MaxCc b.MaxCc; MaxCogC = max a.MaxCogC b.MaxCogC }
+
+/// Many types' `CodeMetrics` added up (ADR038): an app, a system, or the types nothing reaches. Only raw sums and
+/// maxima are kept; every average is derived from them (`Totals`), never an average of averages.
+type CodeTotals = {
+    /// The sum of the measured types (the maxima: the worst over them).
+    Total: CodeMetrics
+    /// The types that were measured.
+    Types: int
+    /// Of those, the annotated ones.
+    AnnotatedTypes: int
+    /// `Lloc` of the annotated ones.
+    AnnotatedLloc: int
+}
+
 /// Another annotated class of the same app that a class reaches in code (ADR018): directly, or through unannotated types.
 type ComponentDependency = {
     /// The class reached.
@@ -159,6 +198,8 @@ type ComponentDetail = {
     Members: Member list
     /// The annotated classes of the same app this class reaches (ADR018), by name then source.
     Dependencies: ComponentDependency list
+    /// Size and complexity of the class (ADR038); None when not measured (older describe files, a type from a referenced assembly).
+    Metrics: CodeMetrics option
 }
 
 module ComponentDetail =
@@ -183,6 +224,8 @@ type App = {
     Language: Language
     /// The constructors and members of the annotated classes. Empty unless analysed (or described) at `Detail.Members`.
     Components: ComponentDetail list
+    /// Size and complexity of the app's code, over every analysed type of the app (ADR038); None when not measured.
+    Metrics: CodeTotals option
 }
 
 module App =
@@ -194,7 +237,8 @@ module App =
           Collaborators = descriptors |> Descriptor.collaborators
           Importants = descriptors |> Descriptor.importants
           Language = Language.Unknown
-          Components = [] }
+          Components = []
+          Metrics = None }
 
     /// The same app with the details of its classes, in the shared order (`ComponentDetail.normalise`).
     let withComponents (components: ComponentDetail list) (app: App) =
@@ -519,7 +563,8 @@ module Partition =
                   Collaborators = mine |> List.choose (function Collaborator c -> Some (resolvedCollaborator c) | _ -> None)
                   Importants = mine |> List.choose (function Important i -> Some { i with App = "" } | _ -> None)
                   Language = Language.Unknown
-                  Components = [] }
+                  Components = []
+                  Metrics = None }
                 |> App.withComponents comps
             // the projects whose own app this is: where it is declared, and the projects that join it
             let theirs =

@@ -112,7 +112,7 @@ let ``Partition: a project with no app, in a solution with several, needs a name
 
 let private component' name source (uses: (string * string) list) : ComponentDetail =
     { Name = name; Source = source; Constructors = []; Members = []
-      Dependencies = uses |> List.map (fun (n, s) -> { Name = n; Source = s; Via = [] }) }
+      Dependencies = uses |> List.map (fun (n, s) -> { Name = n; Source = s; Via = [] }); Metrics = None }
 
 [<Fact>]
 let ``Partition: a component goes with its class, and a dependency on another app's class is dropped`` () =
@@ -346,7 +346,7 @@ let ``The example's apps describe, draw and list as separate apps`` () =
 let private monorepo =
     task {
         let! sln = "../../../../../examples/monorepo/dotnet/Monorepo.sln" |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
-        return! sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+        return! sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = false; Metrics = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
     } |> Async.AwaitTask |> Async.RunSynchronously
 
 let private monorepoApps, private monorepoDiagnostics = Partition.apps monorepo.Projects monorepo.Components

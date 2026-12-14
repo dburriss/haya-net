@@ -24,7 +24,7 @@ let private appOf name (collaborators: CollaboratorDescriptor list) : App =
       Components = []
       Responsibilities = []
       Importants = []
-      Collaborators = collaborators }
+      Collaborators = collaborators ; Metrics = None }
 
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 

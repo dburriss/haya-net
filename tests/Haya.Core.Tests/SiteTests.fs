@@ -31,7 +31,7 @@ let private html (rs: Route list) path = Site.render explorer Site.Html (page rs
 let private fromSolution (path: string) (members: bool) =
     task {
         let! sln = path |> Roslyn.openSolutionWith [ "Configuration", DescriptorTests.configuration ]
-        return! sln |> Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
+        return! sln |> Descriptors.getAnalysisWithOptions { Members = members; TypeGraph = false; Metrics = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
     } |> Async.AwaitTask |> Async.RunSynchronously
 
 let private exampleRoutes =

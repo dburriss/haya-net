@@ -44,6 +44,12 @@ module Merge =
                       Collaborators = existing.Collaborators @ app.Collaborators |> List.distinct
                       Importants = existing.Importants @ app.Importants |> List.distinct
                       Language = if existing.Language <> Language.Unknown then existing.Language else app.Language
-                      Components = existing.Components @ app.Components |> List.distinctBy (fun c -> c.Name, c.Source) }
+                      Components = existing.Components @ app.Components |> List.distinctBy (fun c -> c.Name, c.Source)
+                      // the parts of one app analysed apart (two inputs) add up
+                      Metrics =
+                        match existing.Metrics, app.Metrics with
+                        | Some x, Some y -> Some (Totals.combine x y)
+                        | x, None -> x
+                        | None, y -> y }
                 acc |> List.mapi (fun j x -> if j = i then merged else x), warnings @ extra
         input |> List.fold step ([], [])
