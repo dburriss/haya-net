@@ -25,7 +25,7 @@ module McpTools =
     // ------------------------------------------------------------------------------------------ the tools
 
     let private filterProps =
-        "\"system\":{\"type\":\"string\"},\"owner\":{\"type\":\"string\"},\"lifecycle\":{\"type\":\"string\"},"
+        "\"system\":{\"type\":\"string\"},\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"A repository: its url, org/repo, or the repository name\"},\"lifecycle\":{\"type\":\"string\"},"
         + "\"tier\":{\"type\":\"string\"},\"appKind\":{\"type\":\"string\",\"description\":\"Api, Worker, Service, WebApp, Database, Queue\"},"
         + "\"tech\":{\"type\":\"string\"},\"tag\":{\"type\":\"string\"},\"app\":{\"type\":\"string\",\"description\":\"Types only (entity=type): the app a type is in, App or System/App. Not an app-name filter: find an app by its name in terms, or list a system's apps with system\"}"
 
@@ -34,14 +34,14 @@ module McpTools =
 
     let private nameProp = "\"name\":{\"type\":\"string\",\"description\":\"Name as written, or System/App; no id needed\"}"
 
-    let private allEntities = "\"system\",\"app\",\"owner\",\"type\""
+    let private allEntities = "\"system\",\"app\",\"owner\",\"repo\",\"type\""
 
     let private sortValues = Query.SortKey.names |> List.map (fun n -> "\"" + n + "\"") |> String.concat ","
 
     let private find : Tool =
         { Name = "find"
           Description =
-            "Search systems, apps, owners (teams) and types by name or topic, or list a kind or filter without terms. Ranked rows: id, kind, name, summary, location. "
+            "Search systems, apps, owners (teams), repos and types by name or topic, or list a kind or filter without terms. Ranked rows: id, kind, name, summary, location. "
             + "Each app row carries its direct links: uses N (apps it depends on), used-by N (apps that depend on it), users N (people, mobile apps, agents; not apps). "
             + "unused=true lists apps with used-by 0, noUses=true apps with uses 0, so counting and leaf questions need one call. "
             + "edges=true (entity=app) adds the names each app uses, so a question over every dependency is one call, not one per app. "
@@ -62,7 +62,7 @@ module McpTools =
     let private show : Tool =
         { Name = "show"
           Description =
-            "Details of one system, app, owner or type: responsibilities, owner, system, tech, tier, lifecycle, link counts. "
+            "Details of one system, app, owner, repo or type: responsibilities, owner, system, tech, tier, lifecycle, link counts. "
             + "full adds members and neighbours."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp allEntities
@@ -71,7 +71,7 @@ module McpTools =
     let private relations : Tool =
         { Name = "relations"
           Description =
-            "What something uses and what uses it. Apps and types: their links, depth 2 adds the next hop, depth all follows to the end; systems and owners: "
+            "What something uses and what uses it. Apps and types: their links, depth 2 adds the next hop, depth all follows to the end; systems, owners and repos: "
             + "their apps' links rolled up, expand lists the app edges. States how complete the answer is."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp allEntities
@@ -271,7 +271,7 @@ module McpTools =
     let private plural (n: int) (one: string) (many: string) = if n = 1 then $"{n} {one}" else $"{n} {many}"
 
     /// The filter arguments by the name `Query.filtersOf` uses (`kind` is the app kind), and what each is called here.
-    let private filterNames = [ "system", "system"; "owner", "owner"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag"; "unused", "unused"; "no-uses", "noUses"; "edges", "edges" ]
+    let private filterNames = [ "system", "system"; "owner", "owner"; "repo", "repo"; "lifecycle", "lifecycle"; "tier", "tier"; "kind", "appKind"; "tech", "tech"; "app", "app"; "tag", "tag"; "unused", "unused"; "no-uses", "noUses"; "edges", "edges" ]
 
     let private argNameOf (f: string) = filterNames |> List.find (fun (k, _) -> k = f) |> snd
 
@@ -284,6 +284,7 @@ module McpTools =
         result {
             let! systems = optStrings "system" args
             let! owners = optStrings "owner" args
+            let! repos = optStrings "repo" args
             let! lifecycles = optStrings "lifecycle" args
             let! tiers = optStrings "tier" args
             let! kinds = optStrings "appKind" args
@@ -295,7 +296,7 @@ module McpTools =
             let! edges = optBool "edges" args
             return
                 { Query.Filters.empty with
-                    Systems = systems; Owners = owners; Lifecycles = lifecycles; Tiers = tiers; Kinds = kinds
+                    Systems = systems; Owners = owners; Repos = repos; Lifecycles = lifecycles; Tiers = tiers; Kinds = kinds
                     Techs = techs; Apps = apps; Tags = tags
                     Unused = defaultArg unused false; NoUses = defaultArg noUses false; Edges = defaultArg edges false }
         }
@@ -320,7 +321,7 @@ module McpTools =
             if listing && entity.IsNone then
                 return
                     if (Query.Filters.set filters).IsEmpty then
-                        fail "find needs terms, or a kind or filter to list. Valid: find entity=app (or system, owner); find appKind=Service; find system=<System>; find terms=<words>."
+                        fail "find needs terms, or a kind or filter to list. Valid: find entity=app (or system, owner, repo); find appKind=Service; find system=<System>; find terms=<words>."
                     else
                         let names = Query.Filters.set filters |> List.map argNameOf |> String.concat ", "
                         fail ($"No kind takes all of these filters together: {names}. " + (if filters.Apps.IsEmpty then "Drop one, or set entity." else appHint))
@@ -331,8 +332,8 @@ module McpTools =
                 match Query.find index words options with
                 | Error e -> return fail e
                 | Ok f ->
-                    let shown = f.Systems.Rows.Length + f.Apps.Rows.Length + f.Owners.Rows.Length + f.Types.Rows.Length
-                    let total = f.Systems.Total + f.Apps.Total + f.Owners.Total + f.Types.Total
+                    let shown = f.Systems.Rows.Length + f.Apps.Rows.Length + f.Owners.Rows.Length + f.Repos.Rows.Length + f.Types.Rows.Length
+                    let total = f.Systems.Total + f.Apps.Total + f.Owners.Total + f.Repos.Total + f.Types.Total
                     let scope = f.TypesScope.Replace("--app ", "app=").Replace("--system ", "system=").Trim()
                     let more =
                         if f.TypesMore = 0 then []
@@ -397,10 +398,10 @@ module McpTools =
 
     let rec private descendants (bs: Index.Branch list) : int = bs |> List.sumBy (fun b -> b.Children.Length + descendants b.Children)
 
-    /// `Complete at depth N: k direct, none more`: the direct neighbours and what lies beyond them. A rolled up system or
-    /// owner has one level. Not said when the tree was cut at the line cap (its own line says so).
+    /// `Complete at depth N: k direct, none more`: the direct neighbours and what lies beyond them. A rolled up system,
+    /// owner or repo has one level. Not said when the tree was cut at the line cap (its own line says so).
     let private completeness (index: Index.Index) (way: Index.Way) (r: Resolve.Ref) (options: Query.RelationOptions) (rel: Query.Relation) =
-        let rolled = r.Kind = "owner" || r.Kind = "system"
+        let rolled = r.Kind = "owner" || r.Kind = "repo" || r.Kind = "system"
         if rolled then $"Complete at depth 1: {rel.Rollups.Length} direct, none more"
         else
             let direct = rel.Branches.Length
@@ -515,7 +516,7 @@ module McpTools =
 
     let private argNames (tool: string) =
         match tool with
-        | "find" -> [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ]
+        | "find" -> [ "terms"; "entity"; "system"; "owner"; "repo"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ]
         | "show" -> [ "name"; "entity"; "full" ]
         | "relations" -> [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ]
         | _ -> [ "name"; "entity"; "throughEvents" ]

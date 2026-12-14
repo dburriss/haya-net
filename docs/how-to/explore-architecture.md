@@ -15,7 +15,7 @@ You need a C# solution annotated with Haya attributes ([getting started](../tuto
    haya find payment
    ```
 
-   Apps, systems and owners come first, then the top types.
+   Apps, systems, owners and repos come first, then the top types.
 
 3. Ask what breaks:
 

@@ -78,6 +78,8 @@ module Ids =
     [<Literal>]
     let FilterOwner = "owner"
     [<Literal>]
+    let FilterRepo = "repo"
+    [<Literal>]
     let FilterLifecycle = "lifecycle"
     [<Literal>]
     let FilterTier = "tier"
@@ -311,11 +313,12 @@ module Commands =
         c
         |> Command.arg (repeatable Ids.FilterSystem "system" "Only things in this system (not for systems)")
         |> Command.arg (repeatable Ids.FilterOwner "owner" "Only things owned by this team (not for owners)")
-        |> Command.arg (repeatable Ids.FilterLifecycle "lifecycle" "Only apps and types in apps with this lifecycle (not for systems and owners)")
-        |> Command.arg (repeatable Ids.FilterTier "tier" "Only apps and types in apps with this tier (not for systems and owners)")
+        |> Command.arg (repeatable Ids.FilterRepo "repo" "Only things in this repository: its url, org/repo or the repository name (not for repos and types)")
+        |> Command.arg (repeatable Ids.FilterLifecycle "lifecycle" "Only apps and types in apps with this lifecycle (not for systems, owners and repos)")
+        |> Command.arg (repeatable Ids.FilterTier "tier" "Only apps and types in apps with this tier (not for systems, owners and repos)")
         |> Command.arg (repeatable Ids.FilterKind "kind" "Only apps of this kind, such as api, worker or database (apps only)")
         |> Command.arg (repeatable Ids.FilterTech "tech" "Only apps using this technology (apps only)")
-        |> Command.arg (repeatable Ids.FilterTag "tag" "Only apps and types with this tag (not for systems and owners)")
+        |> Command.arg (repeatable Ids.FilterTag "tag" "Only apps and types with this tag (not for systems, owners and repos)")
         |> Command.arg (
             Arg.create Ids.Unused |> Arg.long "unused" |> Arg.flag
             |> Arg.help "Only apps that no other app depends on: used-by is 0 (apps only)")
@@ -406,7 +409,7 @@ module Commands =
 
     let find =
         Command.create "find"
-        |> Command.about "Search systems, apps, owners and types for some terms"
+        |> Command.about "Search systems, apps, owners, repos and types for some terms"
         |> Command.arg (
             Arg.create Ids.Terms |> Arg.positional 1 |> Arg.manyValues |> Arg.valueName "terms"
             |> Arg.help "What to search for; optional when a filter is given (lists what matches the filters)")
@@ -420,6 +423,7 @@ module Commands =
         [ noun "system" "Explore systems" (Some (complete "system")) true true
           noun "app" "Explore apps" (Some (complete "app")) true false
           noun "owner" "Explore owners (the teams named on apps and systems)" (Some (complete "owner")) false true
+          noun "repo" "Explore repositories (the repositories named on apps)" (Some (complete "repo")) false true
           noun "type" "Explore types (the classes inside apps)" None false false ]
 
     let completions =

@@ -78,6 +78,24 @@ module RepositorySettings =
     let forApp (settings: RepositorySettings) (repository: string) : string * string list =
         expand settings (if repository.Trim() = "" then settings.Default else repository)
 
+    /// The identity of a repository for grouping and lookup: a slug expanded against the settings, trimmed, without a
+    /// trailing `/` and without a `.git` suffix. Empty stays empty. Two spellings of one repository normalise to the same
+    /// text (compare ignoring case).
+    let normalise (settings: RepositorySettings) (repository: string) : string =
+        let url = (expand settings (repository.Trim()) |> fst).Trim().TrimEnd('/')
+        if url.EndsWith ".git" then url.Substring(0, url.Length - 4).TrimEnd('/') else url
+
+    /// A short name for a normalised repository: the path of a URL (`org/repo`, or the host when there is no path),
+    /// otherwise the text as written.
+    let shortName (repository: string) : string =
+        if not (isUrl repository) then repository
+        else
+            let rest = repository.Substring(repository.IndexOf("://") + 3)
+            let i = rest.IndexOf '/'
+            if i < 0 then rest
+            elif i + 1 < rest.Length then rest.Substring(i + 1)
+            else rest.Substring(0, i)
+
 type DescribeCommand = {
     InputPaths: string list
     OutputPath: string

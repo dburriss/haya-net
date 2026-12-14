@@ -2,7 +2,8 @@ namespace Haya.Core
 
 /// What the query verbs (`ls`, `show`, `uses`, `used-by`, `impact`, `find`) answer, as plain records so a renderer
 /// (`QueryText`) has nothing left to decide. Pure over an `Index.Index` and free of reflection, so it compiles under Fable.
-/// The `owner` noun is derived from the apps: there is no owner entity, no new attribute and nothing persisted.
+/// The `owner` and `repo` nouns are derived from the apps: there is no owner or repository entity, no new attribute and
+/// nothing persisted.
 module Query =
 
     let private lower (s: string) = s.Trim().ToLowerInvariant()
@@ -20,8 +21,9 @@ module Query =
     /// that use it. Users are never apps, so they are not in `UsedBy`; `UsedBy + Users` is the length of `app used-by`.
     type Connections = { Uses: int; UsedBy: int; Users: int }
 
-    /// One line of `ls` and `find`: what a list shows about a system, app, owner or type. Parts that do not apply are
-    /// empty or 0. `Id` of an owner is its name. `Apps` and `Types` count what a system, app or owner holds.
+    /// One line of `ls` and `find`: what a list shows about a system, app, owner, repo or type. Parts that do not apply are
+    /// empty or 0. `Id` of an owner is its name; of a repo its normalised url (and `Name` the short `org/repo`). `Apps` and
+    /// `Types` count what a system, app, owner or repo holds.
     type Row =
         { Kind: string
           Id: string
@@ -43,7 +45,7 @@ module Query =
           Connections: Connections option
           /// An app listed with `Filters.Edges` (ADR032): the names `app uses` lists at depth 1, in name order. None otherwise.
           UsesNames: string list option
-          /// An owner: the systems it has apps or ownership in.
+          /// An owner or repo: the systems it has apps in (an owner also systems it owns).
           Systems: string list
           /// An app or a system: the size and complexity of its code (ADR038), as the raw sums. None when not measured, and for
           /// owners and types.
@@ -56,6 +58,18 @@ module Query =
     type OwnerInfo =
         { Name: string
           Systems: string list
+          Apps: Index.Entity list
+          Types: int
+          ByLifecycle: (string * int) list
+          ByTier: (string * int) list }
+
+    /// A repository, derived from the apps that name it (`Resolve.repoOfApp`). `Url` is the normalised url (or
+    /// `Resolve.UnknownRepo`), `Name` its short form. `Owners` are the owners of its apps.
+    type RepoInfo =
+        { Url: string
+          Name: string
+          Systems: string list
+          Owners: string list
           Apps: Index.Entity list
           Types: int
           ByLifecycle: (string * int) list
@@ -101,6 +115,24 @@ module Query =
     /// The owners of the index, in name order.
     let owners (index: Index.Index) : OwnerInfo list = buildOwners (ctxOf index)
 
+    let private inRepo (url: string) (a: Index.Entity) = same (Resolve.repoOfApp a) url
+
+    let private buildRepos (ctx: Ctx) : RepoInfo list =
+        Resolve.repoUrls ctx.Index
+        |> List.map (fun url ->
+            let apps = ctx.Apps |> List.filter (inRepo url)
+            { Url = url
+              Name = RepositorySettings.shortName url
+              Systems = apps |> List.map (_.System) |> List.filter (fun s -> s <> "") |> List.distinct |> List.sortBy lower
+              Owners = apps |> List.map (_.Owner) |> List.filter (fun o -> o.Trim() <> "") |> List.distinctBy lower |> List.sortBy lower
+              Apps = apps |> List.sortBy (fun a -> lower a.Name, a.Id)
+              Types = apps |> List.sumBy (typesOf ctx)
+              ByLifecycle = countValues (apps |> List.map (_.Lifecycle)) |> List.sortBy (fun (v, n) -> -n, lower v)
+              ByTier = countValues (apps |> List.map (_.Tier)) |> List.sortBy (fun (v, _) -> lower v) })
+
+    /// The repositories of the index (apps that name none are one `Resolve.UnknownRepo`), in name order.
+    let repos (index: Index.Index) : RepoInfo list = buildRepos (ctxOf index)
+
     /// The counts of an app from the same walk `show`, `uses` and `used-by` make (`Index.neighbours` over `Collaborates`,
     /// class level nodes left out), so each equals the length of what that verb lists.
     let private neighbourEntities (index: Index.Index) (e: Index.Entity) (way: Index.Way) : Index.Entity list =
@@ -138,11 +170,17 @@ module Query =
           Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = o.Apps.Length; Types = o.Types
           Connections = None; UsesNames = None; Systems = o.Systems; Totals = None; Metrics = None }
 
-    /// The row of a pointer (a type or app row is the entity; an owner is derived).
+    let private rowOfRepo (r: RepoInfo) : Row =
+        { Kind = "repo"; Id = r.Url; Name = r.Name; Qualified = r.Name; Summary = ""; System = ""; App = ""; Owner = ""
+          Lifecycle = ""; Tier = ""; AppKind = ""; Tech = ""; Source = ""; Line = 0; Apps = r.Apps.Length; Types = r.Types
+          Connections = None; UsesNames = None; Systems = r.Systems; Totals = None; Metrics = None }
+
+    /// The row of a pointer (a type or app row is the entity; an owner or repo is derived).
     let rowOf (index: Index.Index) (r: Resolve.Ref) : Row option =
         let ctx = ctxOf index
         match r.Kind with
         | "owner" -> buildOwners ctx |> List.tryFind (fun o -> same o.Name r.Name) |> Option.map rowOfOwner
+        | "repo" -> buildRepos ctx |> List.tryFind (fun x -> same x.Url r.Id) |> Option.map rowOfRepo
         | _ -> Map.tryFind r.Id index.ById |> Option.map (rowOfEntity ctx)
 
     // ------------------------------------------------------------------------------------------ filters
@@ -152,6 +190,8 @@ module Query =
     type Filters =
         { Systems: string list
           Owners: string list
+          /// Repositories, as typed (a url, `org/repo` or the repository name), compared with each app's normalised repository.
+          Repos: string list
           Lifecycles: string list
           Tiers: string list
           Kinds: string list
@@ -168,7 +208,7 @@ module Query =
 
     module Filters =
         let empty : Filters =
-            { Systems = []; Owners = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = []
+            { Systems = []; Owners = []; Repos = []; Lifecycles = []; Tiers = []; Kinds = []; Techs = []; Apps = []; Tags = []
               Unused = false; NoUses = false; Edges = false }
 
         let isEmpty (f: Filters) = f = empty
@@ -177,6 +217,7 @@ module Query =
         let set (f: Filters) : string list =
             [ if not f.Systems.IsEmpty then "system"
               if not f.Owners.IsEmpty then "owner"
+              if not f.Repos.IsEmpty then "repo"
               if not f.Lifecycles.IsEmpty then "lifecycle"
               if not f.Tiers.IsEmpty then "tier"
               if not f.Kinds.IsEmpty then "kind"
@@ -190,9 +231,10 @@ module Query =
     /// The filters a noun has (the design's filter table).
     let filtersOf (noun: Resolve.Noun) : string list =
         match noun with
-        | Resolve.Noun.System -> [ "owner" ]
-        | Resolve.Noun.App -> [ "system"; "owner"; "lifecycle"; "tier"; "kind"; "tech"; "tag"; "unused"; "no-uses"; "edges" ]
-        | Resolve.Noun.Owner -> [ "system" ]
+        | Resolve.Noun.System -> [ "owner"; "repo" ]
+        | Resolve.Noun.App -> [ "system"; "owner"; "repo"; "lifecycle"; "tier"; "kind"; "tech"; "tag"; "unused"; "no-uses"; "edges" ]
+        | Resolve.Noun.Owner -> [ "system"; "repo" ]
+        | Resolve.Noun.Repo -> [ "system"; "owner" ]
         | Resolve.Noun.Type -> [ "system"; "owner"; "lifecycle"; "tier"; "app"; "tag" ]
 
     /// The kind a `find` without terms lists: the first of apps, systems, owners that has every filter set. None when no
@@ -200,7 +242,7 @@ module Query =
     let listingNoun (f: Filters) : Resolve.Noun option =
         if (Filters.set f).IsEmpty then None
         else
-            [ Resolve.Noun.App; Resolve.Noun.System; Resolve.Noun.Owner ]
+            [ Resolve.Noun.App; Resolve.Noun.System; Resolve.Noun.Owner; Resolve.Noun.Repo ]
             |> List.tryFind (fun n -> Filters.set f |> List.forall (fun x -> List.contains x (filtersOf n)))
 
     /// A set filter the noun does not have, as an error naming both: a filter is rejected, never ignored.
@@ -230,21 +272,38 @@ module Query =
                | [ s; a ] -> same s e.System && same a e.App
                | _ -> false)
 
+    /// The app is in one of the wanted repositories: each is a normalised url, `org/repo` or the name at the end of it.
+    let private matchesRepo (wanted: string list) (a: Index.Entity) =
+        wanted.IsEmpty
+        || (let url = Resolve.repoOfApp a
+            let short = lower (RepositorySettings.shortName url)
+            wanted
+            |> List.exists (fun w ->
+                let w = lower (RepositorySettings.normalise RepositorySettings.builtIn w)
+                w = lower url || w = short || short.EndsWith("/" + w)))
+
     let private keeps (ctx: Ctx) (noun: Resolve.Noun) (f: Filters) : Row -> bool =
         fun (row: Row) ->
             match noun with
             | Resolve.Noun.System ->
-                f.Owners.IsEmpty
-                || (anyOf f.Owners row.Owner && row.Owner <> "")
-                || ctx.Apps |> List.exists (fun a -> a.System = row.Name && anyOf f.Owners a.Owner && a.Owner <> "")
+                let ownerOk =
+                    f.Owners.IsEmpty
+                    || (anyOf f.Owners row.Owner && row.Owner <> "")
+                    || ctx.Apps |> List.exists (fun a -> a.System = row.Name && anyOf f.Owners a.Owner && a.Owner <> "")
+                ownerOk && (f.Repos.IsEmpty || ctx.Apps |> List.exists (fun a -> a.System = row.Name && matchesRepo f.Repos a))
             | Resolve.Noun.App ->
-                anyOf f.Systems row.System && anyOf f.Owners row.Owner && anyOf f.Lifecycles row.Lifecycle
-                && anyOf f.Tiers row.Tier && anyOf f.Kinds row.AppKind && anyOf f.Techs row.Tech
+                anyOf f.Systems row.System && anyOf f.Owners row.Owner && matchesRepo f.Repos (Map.find row.Id ctx.Index.ById)
+                && anyOf f.Lifecycles row.Lifecycle && anyOf f.Tiers row.Tier && anyOf f.Kinds row.AppKind && anyOf f.Techs row.Tech
                 && hasTag f.Tags (Map.find row.Id ctx.Index.ById)
                 && (not f.Unused || (match row.Connections with Some c -> c.UsedBy = 0 | None -> false))
                 && (not f.NoUses || (match row.Connections with Some c -> c.Uses = 0 | None -> false))
             | Resolve.Noun.Owner ->
-                f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems)
+                (f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems))
+                && (f.Repos.IsEmpty || ctx.Apps |> List.exists (fun a -> same a.Owner row.Name && matchesRepo f.Repos a))
+            | Resolve.Noun.Repo ->
+                (f.Systems.IsEmpty || row.Systems |> List.exists (anyOf f.Systems))
+                && (f.Owners.IsEmpty
+                    || ctx.Apps |> List.exists (fun a -> inRepo row.Id a && a.Owner.Trim() <> "" && anyOf f.Owners a.Owner))
             | Resolve.Noun.Type ->
                 let e = (Map.find row.Id ctx.Index.ById)
                 let app = appOfType ctx e
@@ -274,6 +333,7 @@ module Query =
     let private rowsOf (ctx: Ctx) (noun: Resolve.Noun) : Row list =
         match noun with
         | Resolve.Noun.Owner -> buildOwners ctx |> List.map rowOfOwner
+        | Resolve.Noun.Repo -> buildRepos ctx |> List.map rowOfRepo
         | _ ->
             let kind = match noun with Resolve.Noun.System -> Index.System | Resolve.Noun.App -> Index.App | _ -> Index.Type
             ctx.Index.Entities |> List.filter (fun e -> e.Kind = kind) |> List.map (rowOfEntity ctx)
@@ -460,11 +520,12 @@ module Query =
                 Error $"type ls needs --app or --system: the index holds {n} types, so list one app or system at a time."
             else
                 let ctx = ctxOf index
+                let derived = noun = Resolve.Noun.Owner || noun = Resolve.Noun.Repo
                 let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
                 let terms = options.Terms |> List.filter (fun t -> t.Trim() <> "")
                 let ordered =
                     if terms.IsEmpty then byName matching
-                    else rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                    else rank terms (if derived then None else options.Ranking) matching
                 let ordered =
                     match options.Sort with
                     | Some key -> sortBy key options.Descending ordered
@@ -481,7 +542,7 @@ module Query =
     /// One app level collaboration behind a roll-up.
     type RollupEdge = { From: Resolve.Ref; To: Resolve.Ref; Link: Index.Link }
 
-    /// What a system or owner uses (or is used by): the thing at the other end, the number of app edges, and with
+    /// What a system, owner or repo uses (or is used by): the thing at the other end, the number of app edges, and with
     /// `expand` those edges.
     type Rollup =
         { Other: Resolve.Ref
@@ -537,25 +598,34 @@ module Query =
             | _ -> Resolve.refOfEntity other
         rollup ctx uses expand mine (fun g -> g.Kind = "owner" && same g.Name owner.Name) groupOf
 
+    let private repoRollup (ctx: Ctx) (uses: bool) (expand: bool) (repo: RepoInfo) : Rollup list =
+        let mine = repo.Apps |> List.map (_.Id) |> Set.ofList
+        let groupOf (other: Index.Entity) =
+            match other.Kind with
+            | Index.App -> Resolve.repoRef (Resolve.repoOfApp other)
+            | _ -> Resolve.refOfEntity other
+        rollup ctx uses expand mine (fun g -> g.Kind = "repo" && same g.Id repo.Url) groupOf
+
     // ------------------------------------------------------------------------------------------ show
 
-    /// `show` of one thing. `Entity` is None for an owner (see `Owner`). The link lists are `(link, entity at the other
+    /// `show` of one thing. `Entity` is None for an owner or repo (see `Owner` and `Repo`). The link lists are `(link, entity at the other
     /// end)`: for an app, `Uses` and `UsedBy` are its collaborations with other apps, systems and people; for a type,
     /// its component dependencies, with `Collaborators` its collaborations and `Structure` its references and
-    /// inheritance (both ways). A system or owner has the roll-ups instead.
+    /// inheritance (both ways). A system, owner or repo has the roll-ups instead.
     type Show =
         { Ref: Resolve.Ref
           Entity: Index.Entity option
           Owner: OwnerInfo option
+          Repo: RepoInfo option
           /// An app or type: the system it is in (when the index has it).
           SystemRef: Resolve.Ref option
           /// A type: the app it is in (when the index has it).
           AppRef: Resolve.Ref option
-          /// A system or owner: its apps.
+          /// A system, owner or repo: its apps.
           Apps: Row list
-          /// A system: the owners of its apps.
+          /// A system or repo: the owners of its apps.
           Owners: string list
-          /// An app, system or owner: the number of types it holds.
+          /// An app, system, owner or repo: the number of types it holds.
           TypeCount: int
           Uses: (Index.Link * Index.Entity) list
           UsedBy: (Index.Link * Index.Entity) list
@@ -572,7 +642,7 @@ module Query =
     let show (index: Index.Index) (r: Resolve.Ref) : Show option =
         let ctx = ctxOf index
         let empty : Show =
-            { Ref = r; Entity = None; Owner = None; SystemRef = None; AppRef = None; Apps = []; Owners = []; TypeCount = 0; Uses = []; UsedBy = []
+            { Ref = r; Entity = None; Owner = None; Repo = None; SystemRef = None; AppRef = None; Apps = []; Owners = []; TypeCount = 0; Uses = []; UsedBy = []
               Collaborators = []; Structure = []; Links = { Out = []; In = [] }; UsesRollup = []; UsedByRollup = [] }
         match r.Kind with
         | "owner" ->
@@ -586,6 +656,18 @@ module Query =
                     TypeCount = o.Types
                     UsesRollup = ownerRollup ctx true false o
                     UsedByRollup = ownerRollup ctx false false o })
+        | "repo" ->
+            buildRepos ctx
+            |> List.tryFind (fun x -> same x.Url r.Id)
+            |> Option.map (fun x ->
+                { empty with
+                    Ref = Resolve.repoRef x.Url
+                    Repo = Some x
+                    Apps = x.Apps |> List.map (rowOfEntity ctx)
+                    Owners = x.Owners
+                    TypeCount = x.Types
+                    UsesRollup = repoRollup ctx true false x
+                    UsedByRollup = repoRollup ctx false false x })
         | _ ->
             Map.tryFind r.Id index.ById
             |> Option.map (fun e ->
@@ -634,7 +716,7 @@ module Query =
           Depth: int
           /// An app or type: the tree (an app's collaborations, a type's component dependencies).
           Branches: Index.Branch list
-          /// A system or owner: the app edges rolled up, with the edges themselves under `expand`.
+          /// A system, owner or repo: the app edges rolled up, with the edges themselves under `expand`.
           Rollups: Rollup list
           Expanded: bool }
 
@@ -643,7 +725,7 @@ module Query =
           Depth: int
           /// The link kinds followed; none: an app's collaborations, a type's component dependencies.
           Edges: Index.LinkKind list
-          /// A system or owner: list the underlying app edges.
+          /// A system, owner or repo: list the underlying app edges.
           Expand: bool }
 
     module RelationOptions =
@@ -681,6 +763,10 @@ module Query =
             buildOwners ctx
             |> List.tryFind (fun o -> same o.Name r.Name)
             |> Option.map (fun o -> { basis with Root = Resolve.ownerRef o.Name; Depth = 1; Rollups = ownerRollup ctx (way = Index.Out) options.Expand o })
+        | "repo" ->
+            buildRepos ctx
+            |> List.tryFind (fun x -> same x.Url r.Id)
+            |> Option.map (fun x -> { basis with Root = Resolve.repoRef x.Url; Depth = 1; Rollups = repoRollup ctx (way = Index.Out) options.Expand x })
         | _ ->
             match Map.tryFind r.Id index.ById with
             | None -> None
@@ -710,12 +796,13 @@ module Query =
 
     type Group = { Total: int; Rows: Row list }
 
-    /// `find` results by kind: systems, apps and owners, then the top types.
+    /// `find` results by kind: systems, apps, owners and repos, then the top types.
     type FindResult =
         { Terms: string list
           Systems: Group
           Apps: Group
           Owners: Group
+          Repos: Group
           Types: Group
           /// Types not shown.
           TypesMore: int
@@ -757,7 +844,8 @@ module Query =
                 if not (List.contains noun nouns) || not applies then { Total = 0; Rows = [] }
                 else
                     let matching = rowsOf ctx noun |> List.filter (keeps ctx noun options.Filters)
-                    let ranked = rank terms (if noun = Resolve.Noun.Owner then None else options.Ranking) matching
+                    let derived = noun = Resolve.Noun.Owner || noun = Resolve.Noun.Repo
+                    let ranked = rank terms (if derived then None else options.Ranking) matching
                     let ranked =
                         match options.Sort with
                         | Some key when List.contains key (sortKeysOf noun) -> sortBy key options.Descending ranked
@@ -769,6 +857,7 @@ module Query =
               Systems = group Resolve.Noun.System options.Limit
               Apps = group Resolve.Noun.App options.Limit
               Owners = group Resolve.Noun.Owner options.Limit
+              Repos = group Resolve.Noun.Repo options.Limit
               Types = types
               TypesMore = types.Total - types.Rows.Length
               TypesScope =
@@ -787,7 +876,9 @@ module Query =
           Apps: string list
           /// `System/App` of every app.
           QualifiedApps: string list
-          Owners: string list }
+          Owners: string list
+          /// The short names (`org/repo`) of the repositories.
+          Repos: string list }
 
     let names (index: Index.Index) : Names =
         let apps = index.Entities |> List.filter (fun e -> e.Kind = Index.App)
@@ -795,15 +886,16 @@ module Query =
         { Systems = index.Entities |> List.filter (fun e -> e.Kind = Index.System) |> List.map (_.Name) |> sorted
           Apps = apps |> List.map (_.Name) |> sorted
           QualifiedApps = apps |> List.map (fun a -> (Resolve.refOfEntity a).Qualified) |> sorted
-          Owners = Resolve.ownerNames index }
+          Owners = Resolve.ownerNames index
+          Repos = Resolve.repoUrls index |> List.filter (fun u -> u <> Resolve.UnknownRepo) |> List.map RepositorySettings.shortName |> sorted }
 
     /// The nouns whose names are completed, as written in `names.txt`. Types are not: there are too many.
-    let completableNouns = [ "app"; "system"; "owner" ]
+    let completableNouns = [ "app"; "system"; "owner"; "repo" ]
 
     /// `names.txt`: one `<noun><TAB><name>` per line. An app is listed by name and as `System/App`.
     let namesText (n: Names) : string =
         let lines (noun: string) (xs: string list) = xs |> List.distinct |> List.map (fun x -> noun + "\t" + x)
-        lines "owner" n.Owners @ lines "system" n.Systems @ lines "app" (n.Apps @ n.QualifiedApps)
+        lines "owner" n.Owners @ lines "repo" n.Repos @ lines "system" n.Systems @ lines "app" (n.Apps @ n.QualifiedApps)
         |> String.concat "\n"
 
     /// The names of `noun` in a `names.txt` text.

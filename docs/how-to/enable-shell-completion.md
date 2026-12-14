@@ -1,6 +1,6 @@
 # How to enable shell completion
 
-Tab completion for `haya` in Bash, Zsh, Fish, PowerShell or Nushell. It completes commands, flags and fixed values, and the names of apps, systems and owners from your cache. `haya` is the C# tool; the TypeScript CLI has no completions yet.
+Tab completion for `haya` in Bash, Zsh, Fish, PowerShell or Nushell. It completes commands, flags and fixed values, and the names of apps, systems, owners and repositories from your cache. `haya` is the C# tool; the TypeScript CLI has no completions yet.
 
 ## Install
 
@@ -26,6 +26,7 @@ In Bash use `eval`: the macOS system Bash 3.2 does not load a script with `sourc
   | `haya app show <TAB>`, and `uses`, `used-by`, `impact` | app names, and the `System/App` form |
   | `haya system show <TAB>` and the other verbs | system names |
   | `haya owner show <TAB>` and the other verbs | owner names |
+  | `haya repo show <TAB>` and the other verbs | repository names (`org/repo`) |
 
 - Not completed: `haya type ...` (a solution has too many types), and the terms of `find` and `ls`.
 

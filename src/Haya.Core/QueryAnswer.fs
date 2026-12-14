@@ -81,7 +81,7 @@ module QueryAnswer =
                      | Compact -> QueryText.Compact.ls page
                      | Json -> QueryText.Json.ls page)
         | Find (terms, filters, sort, descending) when terms |> List.forall (fun t -> t.Trim() = "") ->
-            // no terms: a filter lists, as the MCP find does (the first of apps, systems, owners that has them all)
+            // no terms: a filter lists, as the MCP find does (the first of apps, systems, owners, repos that has them all)
             match Query.listingNoun filters with
             | Some noun ->
                 let options : Query.ListOptions =
@@ -100,7 +100,7 @@ module QueryAnswer =
                     if names = "" then
                         "find needs terms or a filter to list: haya find <terms>, or for example haya find --kind database."
                     else
-                        $"No kind takes all of these filters together: {names}. Drop one, or use app ls, system ls, owner ls or type ls.")
+                        $"No kind takes all of these filters together: {names}. Drop one, or use app ls, system ls, owner ls, repo ls or type ls.")
         | Find (terms, filters, sort, descending) ->
             let options = { Query.FindOptions.defaults with Filters = filters; Ranking = rankOf terms; Sort = sort; Descending = descending }
             match Query.find index terms options with

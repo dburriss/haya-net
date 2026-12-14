@@ -19,7 +19,7 @@ cases show their shape rather than real rows).
 | Argument | Type | Used by | Meaning |
 | --- | --- | --- | --- |
 | `name` | string, required | `show`, `relations`, `impact` | The thing to look up. Blank counts as missing. Matched as described under [Names](#names). |
-| `entity` | string | all | The kind of thing: `system`, `app`, `owner` or `type`. `impact` accepts only `app` and `system`. Omit it to try every kind. |
+| `entity` | string | all | The kind of thing: `system`, `app`, `owner`, `repo` or `type`. `impact` accepts only `app` and `system`. Omit it to try every kind. |
 
 ### Names
 
@@ -34,7 +34,7 @@ When the name is not an exact match, the answer starts with `Resolved '<input>' 
 
 ## `find`
 
-Search systems, apps, owners (teams) and types by name or topic, or list a kind or filter without terms.
+Search systems, apps, owners (teams), repos and types by name or topic, or list a kind or filter without terms.
 
 | Argument | Type | Required | Default | Allowed values and meaning |
 | --- | --- | --- | --- | --- |
@@ -42,6 +42,7 @@ Search systems, apps, owners (teams) and types by name or topic, or list a kind 
 | `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. With `entity`, only that kind is listed. |
 | `system` | string | no | none | A system name. Narrows apps, owners and types. A JSON array of names is also taken, and matches any of them. |
 | `owner` | string | no | none | An owner name. Narrows systems, apps and types. Array as for `system`. |
+| `repo` | string | no | none | A repository: its url, `org/repo` or the name at the end of it. Narrows systems, apps and owners. Array as for `system`. |
 | `lifecycle` | string | no | none | A lifecycle value as the cache holds it. Narrows apps and types. Array as for `system`. |
 | `tier` | string | no | none | A tier value as the cache holds it. Narrows apps and types. Array as for `system`. |
 | `appKind` | string | no | none | `Api`, `Worker`, `Service`, `WebApp`, `Database` or `Queue`. Narrows apps only. Array as for `system`. |
@@ -75,7 +76,7 @@ system node counts (an external service known only as a system is used); a broke
 The ranking is the search of the cache's mode: lexical (BM25) by default, or hybrid when the cache was built with
 `haya cache build --search hybrid`. See [ADR023](../adr/ADR023-agent-query-index.md).
 
-**Output:** one row per hit: apps first, then systems, owners and the top types:
+**Output:** one row per hit: apps first, then systems, owners, repos and the top types:
 
 ```
 t:Example.CustomerPayment  type  CustomerPayment  Example/HayaEcomm.cs:103
@@ -91,12 +92,12 @@ and it is not an error.
 
 ## `show`
 
-Details of one system, app, owner or type.
+Details of one system, app, owner, repo or type.
 
 | Argument | Type | Required | Default | Allowed values and meaning |
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | none | See [Names](#names). |
-| `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. |
+| `entity` | string | no | every kind | `system`, `app`, `owner`, `repo` or `type`. |
 | `full` | boolean | no | `false` | Also lists members, constructors and the neighbours (up to 30 per side). |
 
 **Output:** the first line is the id, kind and name, for example `t:Example.PaymentService  type  PaymentService`. Then the
@@ -122,11 +123,11 @@ What something uses and what uses it.
 | Argument | Type | Required | Default | Allowed values and meaning |
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | none | See [Names](#names). |
-| `entity` | string | no | every kind | `system`, `app`, `owner` or `type`. |
+| `entity` | string | no | every kind | `system`, `app`, `owner`, `repo` or `type`. |
 | `direction` | string | no | `both` | `uses` (what it uses), `used-by` (what uses it) or `both`. |
 | `depth` | integer or `"all"` | no | `1` | Steps to follow: a whole number of 1 or more, or `"all"` for the whole chain (each entity once, so cycles end). Another value is an error that points to `impact`. Systems and owners have one level only. |
 | `edges` | string | no | every kind | Comma-separated link kinds to follow: `contains`, `references`, `inherits`, `uses`, `collaborates`. |
-| `expand` | boolean | no | `false` | For a system or owner: also list the app edges behind each roll-up count. |
+| `expand` | boolean | no | `false` | For a system, owner or repo: also list the app edges behind each roll-up count. |
 
 **Output:** a root line (the same headline as `show`), then `uses:` and `used by:` sections (only the one asked for when
 `direction` is set). Each link is a line, indented by level, with `->` for a link leaving the parent and `<-` for one arriving.
@@ -192,7 +193,7 @@ An error is an answer, not a protocol failure. The result has `isError: true` an
   close names of the same kind.
 - **Ambiguous name.** `Ambiguous: 'Payment' matches 2. Repeat with name and entity set to one of:` followed by the candidates,
   each as `<kind>: <qualified name>` (up to 12, then a count). Repeat the call with one of those.
-- **Invalid arguments.** `Unknown argument 'bogus' for show. Valid: name, entity, full.`, `Invalid entity 'thing'. Valid: system, app, owner, type.`,
+- **Invalid arguments.** `Unknown argument 'bogus' for show. Valid: name, entity, full.`, `Invalid entity 'thing'. Valid: system, app, owner, repo, type.`,
   `Invalid direction ...`, `Invalid depth ...`, `Unknown edge kind ...`, `Argument 'name' is required.`, `Argument 'full' must be true or false (got "yes").` (a wrong type names the value received)
   Arguments outside the schema are refused, not ignored. Boolean arguments also accept the strings `"true"` and `"false"` (any case); any other value is refused.
 - **Unknown tool.** `Unknown tool 'x'. Tools: find, show, relations, impact.`

@@ -34,7 +34,7 @@ module Program =
 
     let private dispatch (root: Command) (m: Matches) : Outcome =
         match Matches.subcommand m with
-        | Some(("system" | "app" | "owner" | "type") as noun, sub) ->
+        | Some(("system" | "app" | "owner" | "repo" | "type") as noun, sub) ->
             match Matches.subcommand sub with
             | Some(verb, verbMatches) -> explore root (Haya.Core.Resolve.Noun.tryParse noun) verb verbMatches
             | None -> UsageError(root, $"{noun} needs a verb")

@@ -35,6 +35,7 @@ module QueryCommand =
     let private filtersOf (m: Matches) : Query.Filters =
         { Systems = Matches.getMany Ids.FilterSystem m
           Owners = Matches.getMany Ids.FilterOwner m
+          Repos = Matches.getMany Ids.FilterRepo m
           Lifecycles = Matches.getMany Ids.FilterLifecycle m
           Tiers = Matches.getMany Ids.FilterTier m
           Kinds = Matches.getMany Ids.FilterKind m

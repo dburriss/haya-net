@@ -18,7 +18,7 @@ lexical only, and there is no `mcp`, `completions` or `--include-references`. Pa
 
 ## Explore (builds `.haya/cache` from the `.sln` (TS: `tsconfig.json`) in the cwd)
 
-`system | app | owner | type` take `ls`, `show`, and `uses`, `used-by`, `impact` (apps/systems). `find <terms>` searches all.
+`system | app | owner | repo | type` take `ls`, `show`, and `uses`, `used-by`, `impact` (apps/systems). `find <terms>` searches all.
 
 App rows of `ls` and `find` end with `uses N used-by N users N`: direct links, distinct things at the other end, one hop.
 `uses` counts apps and external services named only as a system, so `uses 1` does not mean it depends on another app;
@@ -45,7 +45,7 @@ shelling out: each is the CLI command of the same name with arguments instead of
 
 | Tool | Does | Arguments |
 | --- | --- | --- |
-| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`type`), filters `system`, `owner`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `edges`, `sort` (`density`, `worst`, `size`, ...), `descending`, `limit` |
+| `find` | search, or list when `terms` is blank or `*` | `terms`, `entity` (`system`/`app`/`owner`/`repo`/`type`), filters `system`, `owner`, `repo`, `tier`, `lifecycle`, `appKind`, `tech`, `app`, `tag`, `unused`, `noUses`, `edges`, `sort` (`density`, `worst`, `size`, ...), `descending`, `limit` |
 | `show` | one thing in detail | `name`, `entity`, `full` |
 | `relations` | what it uses / what uses it | `name`, `entity`, `direction` (`uses`/`used-by`/`both`), `depth` (1 or 2), `edges`, `expand` |
 | `impact` | what is affected when an app or system is down, and which teams | `name`, `entity` (`app`/`system`), `throughEvents` |

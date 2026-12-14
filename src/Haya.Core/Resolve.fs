@@ -12,6 +12,7 @@ module Resolve =
         | System
         | App
         | Owner
+        | Repo
         | Type
 
     module Noun =
@@ -20,6 +21,7 @@ module Resolve =
             | Noun.System -> "system"
             | Noun.App -> "app"
             | Noun.Owner -> "owner"
+            | Noun.Repo -> "repo"
             | Noun.Type -> "type"
 
         let tryParse (s: string) =
@@ -27,14 +29,16 @@ module Resolve =
             | "system" -> Some Noun.System
             | "app" -> Some Noun.App
             | "owner" -> Some Noun.Owner
+            | "repo" -> Some Noun.Repo
             | "type" -> Some Noun.Type
             | _ -> None
 
-        let all = [ Noun.System; Noun.App; Noun.Owner; Noun.Type ]
+        let all = [ Noun.System; Noun.App; Noun.Owner; Noun.Repo; Noun.Type ]
 
     /// A pointer to something a verb can be about. `Kind` is the entity kind (`system`, `app`, `type`, `user`) or
-    /// `owner`. `Qualified` is the form to type to pick exactly this one: `Name` for a system or owner, `System/App` for
-    /// an app, `System/App/FullName` for a type. For an owner `Id` is the name.
+    /// `owner` or `repo`. `Qualified` is the form to type to pick exactly this one: `Name` for a system, owner or repo,
+    /// `System/App` for an app, `System/App/FullName` for a type. For an owner `Id` is the name; for a repo it is the
+    /// normalised url and `Name` its short form (`org/repo`).
     type Ref =
         { Kind: string
           Id: string
@@ -67,6 +71,24 @@ module Resolve =
     let ownerRef (name: string) : Ref =
         { Kind = ownerKind; Id = name; Name = name; Qualified = name; System = ""; App = "" }
 
+    let private repoKind = "repo"
+
+    /// What a repository with no apps naming one is called, as for owners.
+    [<Literal>]
+    let UnknownRepo = "(unknown)"
+
+    /// The pointer for a repository given its normalised url (see `RepositorySettings.normalise`).
+    let repoRef (url: string) : Ref =
+        let name = RepositorySettings.shortName url
+        { Kind = repoKind; Id = url; Name = name; Qualified = name; System = ""; App = "" }
+
+    /// The normalised repository of an app: a slug is expanded with the built-in settings (apps analysed with configured
+    /// settings already carry a url), and an app that names none is `UnknownRepo`.
+    let repoOfApp (e: Index.Entity) : string =
+        match RepositorySettings.normalise RepositorySettings.builtIn e.Repository with
+        | "" -> UnknownRepo
+        | url -> url
+
     /// The pointer for an entity.
     let refOfEntity (e: Index.Entity) : Ref =
         let qualified =
@@ -86,17 +108,28 @@ module Resolve =
         |> List.distinctBy lower
         |> List.sortBy lower
 
+    /// The distinct repositories of the apps (compared ignoring case; the first spelling in order wins), in name order.
+    /// Apps that name none are one `UnknownRepo` entry.
+    let repoUrls (index: Index.Index) : string list =
+        index.Entities
+        |> List.filter (fun e -> e.Kind = Index.App)
+        |> List.map repoOfApp
+        |> List.sort
+        |> List.distinctBy lower
+        |> List.sortBy (fun u -> lower (RepositorySettings.shortName u), lower u)
+
     let private entityKindOf (noun: Noun) =
         match noun with
         | Noun.System -> Some Index.System
         | Noun.App -> Some Index.App
         | Noun.Type -> Some Index.Type
-        | Noun.Owner -> None
+        | Noun.Owner | Noun.Repo -> None
 
     /// Everything the noun can name.
     let candidates (index: Index.Index) (noun: Noun) : Ref list =
         match noun with
         | Noun.Owner -> ownerNames index |> List.map ownerRef
+        | Noun.Repo -> repoUrls index |> List.map repoRef
         | _ ->
             let kind = (entityKindOf noun).Value
             index.Entities |> List.filter (fun e -> e.Kind = kind) |> List.map refOfEntity
@@ -163,6 +196,7 @@ module Resolve =
     let private cands (index: Index.Index) (noun: Noun) : Cand list =
         match noun with
         | Noun.Owner -> candidates index noun |> List.map (fun r -> { Ref = r; Full = r.Name })
+        | Noun.Repo -> candidates index noun |> List.map (fun r -> { Ref = r; Full = r.Id })
         | _ ->
             let kind = (entityKindOf noun).Value
             index.Entities
@@ -193,6 +227,8 @@ module Resolve =
         let full = lower c.Full
         if name = q then Some 0
         elif noun = Noun.Type && (full = q || full.EndsWith("." + q)) then Some 1
+        // a repository: its url, or just the repository name at the end of `org/repo`
+        elif noun = Noun.Repo && (full = q || name.EndsWith("/" + q)) then Some (if full = q then 0 else 1)
         elif name.StartsWith q then Some 2
         else None
 
@@ -215,7 +251,7 @@ module Resolve =
         | Noun.App -> Some "app:"
         | Noun.System -> Some "sys:"
         | Noun.Type -> Some "type:"
-        | Noun.Owner -> None
+        | Noun.Owner | Noun.Repo -> None
 
     /// An id typed without its kind prefix (`ordering_orders_db` for `app:ordering_orders_db`): the whole slug, never a
     /// prefix of it, and only an entity of the noun's kind.
@@ -243,7 +279,7 @@ module Resolve =
         let input = name.Trim()
         let byId =
             match noun, Map.tryFind input index.ById with
-            | Noun.Owner, _ -> None
+            | (Noun.Owner | Noun.Repo), _ -> None
             | _, Some e when Some e.Kind = entityKindOf noun -> Some (refOfEntity e)
             | _ -> None
         match byId with
@@ -321,6 +357,6 @@ module Resolve =
             |> List.sortBy (fun r -> nouns |> List.findIndex (fun n -> Noun.name n = r.Kind), lower r.Qualified, r.Id)
             |> Ambiguous
 
-    /// `resolveAmong` over every kind: app, system, owner, type.
+    /// `resolveAmong` over every kind: app, system, owner, repo, type.
     let resolveAny (index: Index.Index) (name: string) : Resolution =
-        resolveAmong [ Noun.App; Noun.System; Noun.Owner; Noun.Type ] index name
+        resolveAmong [ Noun.App; Noun.System; Noun.Owner; Noun.Repo; Noun.Type ] index name

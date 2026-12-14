@@ -56,7 +56,7 @@ let ``every schema is a JSON object schema listing its required arguments`` () =
 [<Fact>]
 let ``the schemas declare the documented arguments`` () =
     let names (t: string) = McpTools.tools |> List.find (fun x -> x.Name = t) |> propertyNames |> Set.ofList
-    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ], names "find")
+    Assert.Equal<Set<string>>(Set.ofList [ "terms"; "entity"; "system"; "owner"; "repo"; "lifecycle"; "tier"; "appKind"; "tech"; "app"; "tag"; "unused"; "noUses"; "edges"; "sort"; "descending"; "limit" ], names "find")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "full" ], names "show")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "direction"; "depth"; "edges"; "expand" ], names "relations")
     Assert.Equal<Set<string>>(Set.ofList [ "name"; "entity"; "throughEvents" ], names "impact")
@@ -82,7 +82,7 @@ let ``a bad call is an error answer, never an exception`` () =
 
 [<Fact>]
 let ``invalid enumerations name the valid values`` () =
-    Assert.Contains("Invalid entity 'thing'. Valid: system, app, owner, type.", err "show" """{"name":"Dispatch","entity":"thing"}""")
+    Assert.Contains("Invalid entity 'thing'. Valid: system, app, owner, repo, type.", err "show" """{"name":"Dispatch","entity":"thing"}""")
     Assert.Contains("Valid: app, system.", err "impact" """{"name":"Billing team","entity":"owner"}""")
     Assert.Contains("Invalid direction 'sideways'. Valid: uses, used-by, both.", err "relations" """{"name":"Dispatch","direction":"sideways"}""")
     let depth = err "relations" """{"name":"Dispatch","depth":0}"""

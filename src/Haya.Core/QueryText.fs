@@ -238,6 +238,9 @@ module QueryText =
                         let uses = match r.UsesNames with Some ns -> [ "-> " + (if ns.IsEmpty then "(nothing)" else commas ns) ] | None -> []
                         [ name; r.Owner; links ] @ measured @ [ summary r.Summary ] @ uses
                     | Resolve.Noun.Owner -> [ name; plural r.Apps "app" "apps"; String.concat ", " r.Systems ]
+                    | Resolve.Noun.Repo ->
+                        [ name; plural r.Apps "app" "apps"; String.concat ", " r.Systems ]
+                        @ (if RepositorySettings.isUrl r.Id then [ r.Id ] else [])
                     | Resolve.Noun.Type ->
                         [ name; [ r.System; r.App ] |> List.filter (fun s -> s <> "") |> String.concat "/"; location r.Source r.Line ]
                 idCell o r.Id @ cells)
@@ -275,6 +278,23 @@ module QueryText =
         let show (o: Options) (s: Query.Show) : string =
             let title kind where = $"{s.Ref.Name}  ·  {kind}{where}" 
             match s.Entity, s.Owner with
+            | _, None when s.Repo.IsSome ->
+                let repo = s.Repo.Value
+                let head = [ title "repo" "" ]
+                let facts =
+                    fields
+                        [ "Url", (if RepositorySettings.isUrl repo.Url then repo.Url else "")
+                          "Systems", String.concat ", " repo.Systems
+                          "Owners", String.concat ", " repo.Owners
+                          "Lifecycle", lifecycleCounts repo.ByLifecycle
+                          "Tier", tierCounts repo.ByTier ]
+                let apps = section $"Apps ({s.Apps.Length})" (appRows o s.Apps)
+                let types = fields [ "Types", (if s.TypeCount > 0 then string s.TypeCount else "") ]
+                blocks
+                    [ head
+                      facts
+                      apps @ types
+                      rollupSection o "Used by" s.UsedByRollup @ rollupSection o "Uses" s.UsesRollup ]
             | _, Some owner ->
                 let head = [ title "owner" "" ]
                 let facts =
@@ -362,10 +382,10 @@ module QueryText =
             { Text = (if expanded then (idCell o r.Other.Id @ [ refDisplay r.Other ]) else idCell o r.Other.Id @ [ refDisplay r.Other; nEdges r.Count ]) |> String.concat "   "
               Kids = kids }
 
-        /// `uses` and `used-by`: a tree of what the root uses or is used by; for a system or owner the edges of its
+        /// `uses` and `used-by`: a tree of what the root uses or is used by; for a system, owner or repo the edges of its
         /// apps rolled up (with edge counts, or the edges themselves under `--expand`).
         let relation (o: Options) (r: Query.Relation) : string =
-            let rolled = r.Root.Kind = "owner" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
+            let rolled = r.Root.Kind = "owner" || r.Root.Kind = "repo" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
             let nodes =
                 if rolled then r.Rollups |> List.map (rollupNode o r.Expanded)
                 else r.Branches |> List.map (branchNode o)
@@ -400,7 +420,7 @@ module QueryText =
                     "Teams: " + (i.Teams |> List.map (fun (t, apps) -> $"{t} ({commas apps})") |> String.concat "; ")
                 String.concat "\n\n" ([ head; (table rows |> indent |> String.concat "\n"); teamsLine ] @ usersLine @ unmarkedNote i)
 
-        /// `find`: apps, systems and owners, then the top types and how to list the rest.
+        /// `find`: apps, systems, owners and repos, then the top types and how to list the rest.
         let find (o: Options) (f: Query.FindResult) : string =
             let heading (title: string) (g: Query.Group) =
                 if g.Total > g.Rows.Length then $"{title} ({g.Rows.Length} of {g.Total})" else title
@@ -415,6 +435,7 @@ module QueryText =
                 [ part "Apps" Resolve.Noun.App f.Apps
                   part "Systems" Resolve.Noun.System f.Systems
                   part "Owners" Resolve.Noun.Owner f.Owners
+                  part "Repos" Resolve.Noun.Repo f.Repos
                   types ]
             let terms = String.concat " " f.Terms
             if all |> List.forall List.isEmpty then $"No matches for '{terms}'."
@@ -442,6 +463,7 @@ module QueryText =
             let more =
                 match r.Kind with
                 | "owner" -> $"  {nApps r.Apps}"
+                | "repo" -> $"  {nApps r.Apps}"
                 | "system" -> $"  {nApps r.Apps}"
                 | _ -> ""
             // counts sit before the summary so that a long summary never pushes them out of a clipped line
@@ -474,7 +496,7 @@ module QueryText =
 
         /// Apps, systems and owners, then the top types.
         let find (f: Query.FindResult) : string =
-            let lines = (f.Apps.Rows @ f.Systems.Rows @ f.Owners.Rows @ f.Types.Rows) |> List.map rowLine
+            let lines = (f.Apps.Rows @ f.Systems.Rows @ f.Owners.Rows @ f.Repos.Rows @ f.Types.Rows) |> List.map rowLine
             let more = if f.TypesMore > 0 then [ $"... {f.TypesMore} more types. All of them: haya type ls {f.TypesScope}" ] else []
             if lines.IsEmpty then "No matches." else lines @ more |> String.concat "\n"
 
@@ -552,6 +574,19 @@ module QueryText =
         /// its systems, apps and counts.
         let show (full: bool) (s: Query.Show) : string =
             match s.Entity, s.Owner with
+            | None, None when s.Repo.IsSome ->
+                let r = s.Repo.Value
+                let count (xs: (string * int) list) = xs |> List.map (fun (v, n) -> $"{v} {n}") |> String.concat ", "
+                [ $"repo:{r.Url}  repo  {r.Name}"
+                  if not r.Systems.IsEmpty then $"systems: {commas r.Systems}"
+                  if not r.Owners.IsEmpty then $"owners: {commas r.Owners}"
+                  $"apps: {r.Apps.Length} ({commas (r.Apps |> List.map (_.Name))})"
+                  $"lifecycle: {count r.ByLifecycle}"
+                  $"tier: {count r.ByTier}"
+                  $"types: {r.Types}"
+                  yield! rollupLines "uses (rolled up)" s.UsesRollup
+                  yield! rollupLines "used by (rolled up)" s.UsedByRollup ]
+                |> String.concat "\n"
             | Some e, _ ->
                 get e s.Links full @ rollupLines "uses (rolled up)" s.UsesRollup @ rollupLines "used by (rolled up)" s.UsedByRollup
                 |> String.concat "\n"
@@ -571,11 +606,12 @@ module QueryText =
         /// An indented tree. `->` is a link leaving the parent, `<-` one arriving at it. Capped at about 60 lines. A
         /// system or owner lists its roll-ups.
         let relation (r: Query.Relation) : string =
-            let rolled = r.Root.Kind = "owner" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
+            let rolled = r.Root.Kind = "owner" || r.Root.Kind = "repo" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
             let arrow = if r.Way = Index.Out then "->" else "<-"
             let rootLine =
                 match r.RootEntity with
                 | Some e -> headlineOf e
+                | None when r.Root.Kind = "repo" -> $"repo:{r.Root.Id}  repo  {r.Root.Name}"
                 | None -> $"owner:{r.Root.Name}  owner  {r.Root.Name}"
             if rolled then
                 let rows =
@@ -667,7 +703,7 @@ module QueryText =
                   match r.UsesNames with
                   | Some ns -> "usesNames", J.strings ns
                   | None -> ()
-                  if r.Kind = "system" || r.Kind = "owner" then "apps", J.int r.Apps
+                  if r.Kind = "system" || r.Kind = "owner" || r.Kind = "repo" then "apps", J.int r.Apps
                   if r.Kind <> "type" then "types", J.int r.Types
                   if not r.Systems.IsEmpty then "systems", J.strings r.Systems
                   // raw sums only (ADR038): a reader derives the averages
@@ -763,7 +799,15 @@ module QueryText =
                     [ "systems", J.strings o.Systems
                       "byLifecycle", counts o.ByLifecycle
                       "byTier", counts o.ByTier ]
-            let isRollup = s.Owner.IsSome || (match s.Entity with Some e -> e.Kind = Index.System | None -> false)
+            let repoProps =
+                match s.Repo with
+                | None -> []
+                | Some r ->
+                    [ yield! optional "url" (if RepositorySettings.isUrl r.Url then r.Url else "")
+                      "systems", J.strings r.Systems
+                      "byLifecycle", counts r.ByLifecycle
+                      "byTier", counts r.ByTier ]
+            let isRollup = s.Owner.IsSome || s.Repo.IsSome || (match s.Entity with Some e -> e.Kind = Index.System | None -> false)
             let relations =
                 if isRollup then
                     [ "usedBy", s.UsedByRollup |> J.array rollupJson
@@ -784,6 +828,7 @@ module QueryText =
                   | None -> ()
                   yield! entityProps
                   yield! ownerProps
+                  yield! repoProps
                   if not s.Apps.IsEmpty then "apps", s.Apps |> J.array rowJson
                   if not s.Owners.IsEmpty then "owners", J.strings s.Owners
                   if s.Ref.Kind <> "type" && s.Ref.Kind <> "user" then "types", J.int s.TypeCount
@@ -794,7 +839,7 @@ module QueryText =
 
         /// `uses` or `used-by`: `{ schema, root, depth, uses | usedBy: [...] }`.
         let relation (r: Query.Relation) : string =
-            let rolled = r.Root.Kind = "owner" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
+            let rolled = r.Root.Kind = "owner" || r.Root.Kind = "repo" || (match r.RootEntity with Some e -> e.Kind = Index.System | None -> false)
             let key = if r.Way = Index.In then "usedBy" else "uses"
             document
                 [ "root", refJson r.Root
@@ -827,7 +872,7 @@ module QueryText =
                   // `--through-events` only: queue links with no interaction, which the event walk could not follow (ADR030)
                   if i.UnmarkedQueueLinks > 0 then "unmarkedQueueLinks", J.int i.UnmarkedQueueLinks ]
 
-        /// `find`: `{ schema, terms, systems, apps, owners, types, typesScope }`, each group `{ total, items }` and the
+        /// `find`: `{ schema, terms, systems, apps, owners, repos, types, typesScope }`, each group `{ total, items }` and the
         /// types also `more`.
         let find (f: Query.FindResult) : string =
             let group (g: Query.Group) = [ "total", J.int g.Total; "items", g.Rows |> J.array rowJson ]
@@ -836,6 +881,7 @@ module QueryText =
                   "systems", J.record (group f.Systems)
                   "apps", J.record (group f.Apps)
                   "owners", J.record (group f.Owners)
+                  "repos", J.record (group f.Repos)
                   "types", J.record (group f.Types @ [ "more", J.int f.TypesMore ])
                   yield! optional "typesScope" f.TypesScope ]
 

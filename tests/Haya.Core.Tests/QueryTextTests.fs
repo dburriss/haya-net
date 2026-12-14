@@ -114,7 +114,9 @@ let ``Human find groups and caps types`` () =
     let ls = lines text
     Assert.Equal("Apps", ls[0])
     Assert.StartsWith("  FraudCheck", ls[1])
-    Assert.Equal("Types", ls[3])
+    Assert.Equal("Repos", ls[3])
+    Assert.Contains("https://github.com/org/fraudcheck", ls[4])
+    Assert.Equal("Types", ls[6])
     Assert.Equal("  (4 more, haya type ls --app Billing/FraudCheck for all)", ls[ls.Length - 1])
     Assert.Equal(5, ls |> List.filter (fun l -> l.Contains "Billing/FraudCheck   " && l.Contains ".cs:")  |> List.length)
     Assert.Equal("No matches for 'zzz'.", QueryText.Human.find human (find [ "zzz" ]))
@@ -157,8 +159,8 @@ let ``Compact ls and find have ids, one line per hit`` () =
     Assert.Contains("--offset 2", text)
     Assert.Contains("Payments.cs:", text)
     let f = lines (QueryText.Compact.find (find [ "fraud" ]))
-    Assert.Equal(7, f.Length)
-    Assert.StartsWith("... 4 more types", f[6])
+    Assert.Equal(8, f.Length)
+    Assert.StartsWith("... 4 more types", f[7])
     Assert.Equal("No matches.", QueryText.Compact.find (find [ "zzz" ]))
 
 [<Fact>]

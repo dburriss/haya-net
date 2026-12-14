@@ -490,3 +490,80 @@ module Sorting =
         | Error e -> Assert.Equal("owner does not have --sort density. Its sort keys: name.", e)
         | Ok _ -> failwith "expected an error"
         Assert.True(Result.isOk (one Resolve.Noun.Owner Query.SortKey.Name))
+
+// ---------------------------------------------------------------- repos
+
+let private repoRef (name: string) =
+    match Resolve.resolve ix.Value Resolve.Noun.Repo name with
+    | Resolve.Found r -> r
+    | other -> failwithf "expected %s to resolve, got %A" name other
+
+[<Fact>]
+let ``Repos are derived from the apps: one per distinct repository, with a url`` () =
+    let repos = Query.repos ix.Value
+    Assert.Equal<string list>(
+        [ "org/basketapi"; "org/dispatch"; "org/fraudcheck"; "org/gateway"; "org/paymentsapi" ],
+        repos |> List.map (_.Name))
+    let gateway = repos |> List.find (fun r -> r.Name = "org/gateway")
+    Assert.Equal("https://github.com/org/gateway", gateway.Url)
+    // one repository holding two apps that sit in two systems
+    Assert.Equal(2, gateway.Apps.Length)
+    Assert.Equal<string list>([ "Billing"; "Ordering" ], gateway.Systems)
+
+[<Fact>]
+let ``repo ls lists rows with the url as id, and filters by system and owner`` () =
+    let p = ls Resolve.Noun.Repo (opts filters)
+    Assert.Equal(5, p.Total)
+    Assert.Equal("https://github.com/org/basketapi", p.Rows.Head.Id)
+    Assert.Equal<string list>(
+        [ "org/fraudcheck"; "org/gateway"; "org/paymentsapi" ],
+        names Resolve.Noun.Repo { filters with Systems = [ "Billing" ] })
+    Assert.Equal<string list>([ "org/dispatch" ], names Resolve.Noun.Repo { filters with Owners = [ "shipping team" ] })
+    Assert.Contains("repo does not have --repo", lsError Resolve.Noun.Repo (opts { filters with Repos = [ "x" ] }))
+
+[<Fact>]
+let ``--repo filters apps, systems and owners by repository url, org/repo or name`` () =
+    Assert.Equal<string list>([ "FraudCheck" ], names Resolve.Noun.App { filters with Repos = [ "org/fraudcheck" ] })
+    Assert.Equal<string list>([ "FraudCheck" ], names Resolve.Noun.App { filters with Repos = [ "fraudcheck" ] })
+    Assert.Equal<string list>([ "FraudCheck" ], names Resolve.Noun.App { filters with Repos = [ "https://github.com/org/fraudcheck.git" ] })
+    Assert.Equal<string list>([ "Gateway"; "Gateway" ], names Resolve.Noun.App { filters with Repos = [ "ORG/Gateway" ] })
+    Assert.Equal<string list>([ "Billing"; "Ordering" ], names Resolve.Noun.System { filters with Repos = [ "gateway" ] })
+    Assert.Equal<string list>([ "Shipping team" ], names Resolve.Noun.Owner { filters with Repos = [ "dispatch" ] })
+
+[<Fact>]
+let ``repo names resolve by url, org/repo and the name at the end`` () =
+    let r = repoRef "org/fraudcheck"
+    Assert.Equal("https://github.com/org/fraudcheck", r.Id)
+    Assert.Equal(r, repoRef "fraudcheck")
+    Assert.Equal(r, repoRef "https://github.com/org/fraudcheck")
+    match Resolve.resolve ix.Value Resolve.Noun.Repo "nothing/here" with
+    | Resolve.NotFound _ -> ()
+    | other -> failwithf "expected NotFound, got %A" other
+
+[<Fact>]
+let ``repo show lists its apps, owners and systems`` () =
+    let s = show (repoRef "gateway")
+    Assert.Equal<string list>([ "Gateway"; "Gateway" ], s.Apps |> List.map (_.Name))
+    Assert.Equal<string list>([ "Billing team"; "Ordering team" ], s.Owners)
+    Assert.Equal("https://github.com/org/gateway", s.Repo.Value.Url)
+
+[<Fact>]
+let ``repo uses and used-by roll the app edges up to the repos at the other end`` () =
+    let rel way name expand =
+        (Query.relation ix.Value way (repoRef name) { Query.RelationOptions.defaults with Expand = expand }).Value
+    let uses = rel Index.Out "basketapi" false
+    Assert.Equal<string list>([ "org/dispatch"; "org/fraudcheck"; "org/paymentsapi" ], uses.Rollups |> List.map (fun r -> r.Other.Name))
+    let usedBy = rel Index.In "basketapi" true
+    Assert.Equal<string list>([ "org/dispatch" ], usedBy.Rollups |> List.map (fun r -> r.Other.Name))
+    Assert.Equal(1, usedBy.Rollups.Head.Edges.Length)
+
+[<Fact>]
+let ``repository text is normalised: slug expanded, .git and trailing slash dropped`` () =
+    let norm = RepositorySettings.normalise
+    Assert.Equal("https://github.com/org/x", norm RepositorySettings.builtIn "org/x")
+    Assert.Equal("https://github.com/org/x", norm RepositorySettings.builtIn " https://github.com/org/x.git/ ")
+    Assert.Equal("https://git.example.com/org/x", norm { BaseUrl = "https://git.example.com"; Default = "" } "org/x")
+    Assert.Equal("org/x", norm RepositorySettings.none "org/x")
+    Assert.Equal("", norm RepositorySettings.builtIn "")
+    Assert.Equal("org/x", RepositorySettings.shortName "https://github.com/org/x")
+    Assert.Equal("github.com", RepositorySettings.shortName "https://github.com")

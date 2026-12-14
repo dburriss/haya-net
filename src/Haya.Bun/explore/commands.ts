@@ -14,7 +14,7 @@ import * as QueryAnswer from "../fable_output/Haya.Core/QueryAnswer.ts";
 import * as QueryText from "../fable_output/Haya.Core/QueryText.ts";
 import { fallbackNotice, filesOfPersisted } from "../fable_output/Haya.Core/Site.ts";
 import { IO_combine, IO_write } from "../fable_output/Haya.Core/IO.ts";
-import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "../fable_output/Haya.Core/Resolve.ts";
+import { Noun_App, Noun_Owner, Noun_Repo, Noun_System, Noun_Type, type Noun_$union } from "../fable_output/Haya.Core/Resolve.ts";
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Cache from "./cache.ts";
@@ -29,10 +29,11 @@ const nouns = [
   { name: "system", about: "Explore systems", impact: true, rolledUp: true },
   { name: "app", about: "Explore apps", impact: true, rolledUp: false },
   { name: "owner", about: "Explore owners (the teams named on apps and systems)", impact: false, rolledUp: true },
+  { name: "repo", about: "Explore repositories (the repositories named on apps)", impact: false, rolledUp: true },
   { name: "type", about: "Explore types (the classes inside apps)", impact: false, rolledUp: false },
 ] as const;
 
-const nounOf = { system: Noun_System, app: Noun_App, owner: Noun_Owner, type: Noun_Type } as const;
+const nounOf = { system: Noun_System, app: Noun_App, owner: Noun_Owner, repo: Noun_Repo, type: Noun_Type } as const;
 
 const flagNames = new Set<string>();
 
@@ -72,11 +73,12 @@ const repeatable = (y: Builder, name: string, help: string) => text(y, name, `${
 const filters = (y: Builder): Builder => {
   let r = repeatable(y, "system", "Only things in this system (not for systems)");
   r = repeatable(r, "owner", "Only things owned by this team (not for owners)");
-  r = repeatable(r, "lifecycle", "Only apps and types in apps with this lifecycle (not for systems and owners)");
-  r = repeatable(r, "tier", "Only apps and types in apps with this tier (not for systems and owners)");
+  r = repeatable(r, "repo", "Only things in this repository: its url, org/repo or the repository name (not for repos and types)");
+  r = repeatable(r, "lifecycle", "Only apps and types in apps with this lifecycle (not for systems, owners and repos)");
+  r = repeatable(r, "tier", "Only apps and types in apps with this tier (not for systems, owners and repos)");
   r = repeatable(r, "kind", "Only apps of this kind, such as api, worker or database (apps only)");
   r = repeatable(r, "tech", "Only apps using this technology (apps only)");
-  r = repeatable(r, "tag", "Only apps and types with this tag (not for systems and owners)");
+  r = repeatable(r, "tag", "Only apps and types with this tag (not for systems, owners and repos)");
   r = flag(r, "unused", "Only apps that no other app depends on: used-by is 0 (apps only)");
   r = flag(r, "no-uses", "Only apps that depend on no other app: uses is 0 (apps only)");
   r = flag(r, "edges", "Add the names each app uses, as `app uses` lists them (apps only)");
@@ -215,7 +217,7 @@ export const registerExplore = (y: Builder, run: (noun: string | undefined, verb
       () => {},
     );
   }
-  root = root.command("find [terms..]", "Search systems, apps, owners and types for some terms", findBuilder, (argv) => run(undefined, "find", argv as Flags));
+  root = root.command("find [terms..]", "Search systems, apps, owners, repos and types for some terms", findBuilder, (argv) => run(undefined, "find", argv as Flags));
   return root.command(
     "cache",
     "Manage the cache the explore commands read (default .haya/cache)",
@@ -274,6 +276,7 @@ const filtersOf = (f: Flags) =>
   new Query.Filters(
     ofArray(many(f, "system")),
     ofArray(many(f, "owner")),
+    ofArray(many(f, "repo")),
     ofArray(many(f, "lifecycle")),
     ofArray(many(f, "tier")),
     ofArray(many(f, "kind")),

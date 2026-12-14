@@ -345,11 +345,12 @@ let private namesText = lazy (Query.namesText (Query.names index.Value))
 let ``names.txt lists one noun and name per line, apps also as System/App`` () =
     let lines = namesText.Value.Split('\n') |> List.ofArray
     Assert.Contains("owner\tBilling team", lines)
+    Assert.Contains("repo\torg/fraudcheck", lines)
     Assert.Contains("system\tBilling", lines)
     Assert.Contains("app\tPaymentsApi", lines)
     Assert.Contains("app\tBilling/PaymentsApi", lines)
     Assert.Contains("app\tOrdering/Gateway", lines)
-    Assert.All(lines, fun l -> Assert.Matches("^(owner|system|app)\t.+", l))
+    Assert.All(lines, fun l -> Assert.Matches("^(owner|repo|system|app)\t.+", l))
 
 [<Fact>]
 let ``each noun completes only its own names`` () =

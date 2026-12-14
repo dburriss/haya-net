@@ -7,6 +7,7 @@ answered without analysing the solution again. Both CLIs have them, with the sam
 haya system  ls | show <name> | uses <name> | used-by <name> | impact <name>
 haya app     ls | show <name> | uses <name> | used-by <name> | impact <name>
 haya owner   ls | show <name> | uses <name> | used-by <name>
+haya repo    ls | show <name> | uses <name> | used-by <name>
 haya type    ls | show <name> | uses <name> | used-by <name>
 haya find [<terms>...]
 haya cache build [<input>...]
@@ -24,6 +25,13 @@ haya cache clear
 An `owner` is derived from the owner names on apps and systems. Its `show` lists what it owns, with counts by lifecycle and by tier,
 and `uses` and `used-by` roll up its apps. The same roll-up applies to a `system`: it shows the other systems or owners with an edge
 count, and `--expand` lists the app edges. Edges inside the system or owner are left out.
+
+A `repo` is derived the same way, from the `Repository` of the apps. It is named by its short form (`org/repo`) and its id is the normalised
+url: a slug such as `org/repo` is expanded with the repository settings (`repository.baseUrl`, ADR037; github.com when none are set), and a
+trailing `/` and `.git` are dropped, so two spellings of one repository are one `repo`. Apps that name no repository are listed as `(unknown)`.
+`repo show` lists the url, systems, owners, apps and counts by lifecycle and by tier, and `uses` and `used-by` roll up its apps' edges to
+the repositories at the other end, so the links that cross a repository boundary are visible. A `repo` is named by its url, `org/repo`, or the
+name at the end of it when that is unique. It has no `impact`.
 
 ## Names
 
@@ -52,24 +60,25 @@ On every verb:
 On `ls` and `find`, filters. Different filters combine with AND, a repeated filter matches any of its values. A filter a noun does
 not have is an error on `ls`, and leaves that kind out of `find`.
 
-| Filter | `system` | `app` | `owner` | `type` |
-| --- | :-: | :-: | :-: | :-: |
-| `--system` | | yes | yes | yes |
-| `--owner` | yes | yes | | yes |
-| `--lifecycle` | | yes | | yes |
-| `--tier` | | yes | | yes |
-| `--kind` (app kind) | | yes | | |
-| `--tech` | | yes | | |
-| `--app` | | | | yes |
-| `--tag` | | yes | | yes |
-| `--unused` | | yes | | |
-| `--no-uses` | | yes | | |
-| `--edges` | | yes | | |
+| Filter | `system` | `app` | `owner` | `repo` | `type` |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| `--system` | | yes | yes | yes | yes |
+| `--owner` | yes | yes | | yes | yes |
+| `--repo` (url, `org/repo` or name) | yes | yes | yes | | |
+| `--lifecycle` | | yes | | | yes |
+| `--tier` | | yes | | | yes |
+| `--kind` (app kind) | | yes | | | |
+| `--tech` | | yes | | | |
+| `--app` | | | | | yes |
+| `--tag` | | yes | | | yes |
+| `--unused` | | yes | | | |
+| `--no-uses` | | yes | | | |
+| `--edges` | | yes | | | |
 
 `--tag` is case-insensitive. On an app it is the app's own tags; on a type it is the type's own tags (a class's tags over all its attributes), not its app's. `find` also matches a tag as a search term.
 
 `--unused` and `--no-uses` are switches, not value filters. `--unused` keeps the apps nothing depends on (`used-by` is 0, see below), `--no-uses`
-the apps that depend on nothing (`uses` is 0); together they keep the isolated apps. They are rejected on `system`, `owner` and `type` `ls`, and leave those kinds out of `find`.
+the apps that depend on nothing (`uses` is 0); together they keep the isolated apps. They are rejected on `system`, `owner`, `repo` and `type` `ls`, and leave those kinds out of `find`.
 
 `--edges` is a switch that adds output rather than narrowing: each app row of `ls` and `find` also lists the names it uses, the entries `haya app uses <name>`
 gives at depth 1 (apps, system nodes and brokers; not users, not class level nodes), distinct and in name order, so a question over every dependency is one
@@ -80,7 +89,7 @@ call, not one `uses` per app. Compact ends the row with ` -> A, B` (` -> (nothin
 **Sorting.** `ls` and `find` take `--sort <key>`, which orders the rows instead of by name (or, with terms, instead of by relevance), before `--limit` and `--offset` cut. `--asc` and
 `--desc` set the direction and need `--sort`; giving both is an error.
 
-| Key | Orders by | `system` and `app` | `type` | `owner` |
+| Key | Orders by | `system` and `app` | `type` | `owner` and `repo` |
 | --- | --- | :-: | :-: | :-: |
 | `name` | the name, A to Z (`--desc` for Z to A) | yes | yes | yes |
 | `density` | cognitive complexity per 100 lines of code | yes | | |
@@ -129,12 +138,12 @@ compact: `unplaced: 12 types, 131 lines of code (in shared projects no app reach
 values as `metrics`. The line is left out when there is no such code, or none of it was measured.
 
 Also: `ls --limit N --offset N` (they cut after `--sort`); `uses` and `used-by`: `--depth N|all` (a whole number of 1 or more, default 1; `all` follows links until nothing new is reached, each entity once, so cycles end; for the apps and teams a failure reaches, `impact` is the better fit; systems and owners have one level only), `--edges contains,references,inherits,uses,collaborates`, and
-`--expand` on `system` and `owner`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
+`--expand` on `system`, `owner` and `repo`; `impact --through-events` (follow `Interaction = Publishes` to `Consumes` of the same queue, broker or app; says how many queue links have no interaction); `type show --full` (compact only).
 
-`find` needs terms or a filter. With filters and no terms it lists what they select, as `<noun> ls` does, for the first of apps, systems, owners that has
+`find` needs terms or a filter. With filters and no terms it lists what they select, as `<noun> ls` does, for the first of apps, systems, owners, repos that has
 every filter set (`haya find --kind database` lists the database apps, the same as the MCP `find`). With neither, or with filters no one kind shares, it is an error.
 
-`find` prints apps, systems and owners first, then the top 5 types with a `(N more, haya type ls ...)` line.
+`find` prints apps, systems, owners and repos first, then the top 5 types with a `(N more, haya type ls ...)` line.
 
 ## Output
 
@@ -186,7 +195,7 @@ The Bun CLI (`src/Haya.Bun`) has the same verbs, flags, output and exit codes, a
 error, exit 1). Load it as described in [Enable shell completion](../how-to/enable-shell-completion.md). The script calls back into
 `haya` for names (`HAYA_COMPLETE=<shell> haya app show Pa`).
 
-- Each noun completes only its own names: `app` completes app names and `System/App`, `system` systems, `owner` owners. `type` and the
+- Each noun completes only its own names: `app` completes app names and `System/App`, `system` systems, `owner` owners, `repo` repositories (`org/repo`). `type` and the
   terms of `find` and `ls` complete nothing.
 - The callback reads only `names.txt` beside `index.json`, one `<noun><TAB><name>` per line. A cache build writes it, and the next query
   writes it for an older cache. With no cache it returns nothing and builds nothing. It uses `cache.path` or the default directory.

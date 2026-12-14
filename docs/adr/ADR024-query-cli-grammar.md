@@ -12,7 +12,7 @@ People need a way to explore the architecture from a terminal. The design and it
 `research/haya-query-cli-design.md`.
 
 ### Decision
-- **Grammar: `haya <noun> <verb> [<name>]`.** Nouns are `system`, `app`, `owner` and `type`. Verbs are `ls`, `show`, `uses`,
+- **Grammar: `haya <noun> <verb> [<name>]`.** Nouns are `system`, `app`, `owner`, `repo` and `type`. Verbs are `ls`, `show`, `uses`,
   `used-by`, and `impact` (on `system` and `app` only). `find <terms...>` stays top level because search crosses kinds, and `cache`
   (`build`, `clear`) and the generators (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`) keep their verb-first shape. `haya query` is
   removed, with no alias. Say app and system, never container.
@@ -22,11 +22,13 @@ People need a way to explore the architecture from a terminal. The design and it
   qualified forms. A miss lists fuzzy-ranked suggestions of the same kind, and says when the name is an exact match of another kind
   ("There is a system 'Billing': haya system show Billing"). It never guesses. `--fuzzy` is **not** built; fuzzy resolution waits for
   better fuzzy features in Ferret.
-- **Filters.** `ls` and `find` take `--system --owner --lifecycle --tier --kind --tech --app`. Different filters AND, a repeated
+- **Filters.** `ls` and `find` take `--system --owner --repo --lifecycle --tier --kind --tech --app`. Different filters AND, a repeated
   filter ORs. A filter a noun does not have is rejected on `ls`. `type ls` needs `--app` or `--system`. A type's owner, lifecycle
   and tier come from its app.
 - **`owner` is derived** from the owner names on apps and systems. No new attributes and nothing new in the index. `system` and
   `owner` `uses`/`used-by` roll up the edges of their apps with a count (`--expand` lists them), and skip edges inside themselves.
+- **`repo` is derived** the same way, from the `Repository` of the apps (normalised: a slug expanded with the repository settings, `.git` and a
+  trailing `/` dropped; none is `(unknown)`). It rolls up like `owner` and has no `impact`. Added later, with a `--repo` filter on apps, systems and owners.
 - **Formats.** `--format auto|text|compact|json`, `--json` as shorthand. `auto` is compact when stdout is redirected and text on a
   terminal, so agents get the measured format with no flag. Compact keeps the PoC's format and its `haya index · ...` header (kept as is, see ADR025). Text
   is for people and has no header. JSON is the stable contract (`"schema": 1`), with `uses` and `usedBy` (ADR022). Anything that is
