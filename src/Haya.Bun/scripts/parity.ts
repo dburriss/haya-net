@@ -361,6 +361,16 @@ const exploreRun = (cmd: string[], cwd: string) => {
   const p = spawnTimed(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
+// The same, without blocking, for the pool. The time it adds up is summed process time, so it can exceed the section's wall time.
+const exploreRunAsync = async (cmd: string[], cwd: string) => {
+  const t0 = performance.now();
+  const p = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  const b = bucketOf(currentSection)[cmd[0] === "dotnet" ? "net" : "bun"];
+  b.calls++;
+  b.ms += performance.now() - t0;
+  return { code, out, err };
+};
 // the age in the compact header: both caches were built a moment ago
 const sameAge = (text: string) => text.replace(/(haya index · )(?:just now|\d+[mhd] ago)/g, "$1just now");
 const exploreExamples: { prefix: string; dotnetDir: string; sln: string; tsDir: string; apps: string[]; systems: string[]; terms: [string, string][]; types: string[]; pairs: [string, string][] }[] = [
@@ -401,13 +411,13 @@ const exploreExamples: { prefix: string; dotnetDir: string; sln: string; tsDir: 
 ];
 // compact and json for each question; --through-events only where the verb takes it
 const exploreQuestions = (e: (typeof exploreExamples)[number]): string[][] => {
-  const qs: string[][] = [["app", "ls"], ["system", "ls"], ["owner", "ls"], ["type", "ls", "--app", e.apps[0]!]];
+  const qs: string[][] = [["app", "ls"], ["system", "ls"], ["owner", "ls"], ["repo", "ls"], ["repo", "ls", "--system", e.systems[0]!], ["type", "ls", "--app", e.apps[0]!]];
   for (const a of e.apps) {
     qs.push(["app", "show", a], ["app", "uses", a], ["app", "used-by", a], ["app", "uses", a, "--depth", "2"], ["app", "impact", a], ["app", "impact", a, "--through-events"]);
   }
   for (const s of e.systems) qs.push(["system", "show", s], ["system", "uses", s], ["system", "used-by", s], ["system", "uses", s, "--expand"], ["system", "impact", s]);
   for (const t of e.types) qs.push(["type", "show", t], ["type", "uses", t]);
-  qs.push(["app", "show", "NoSuchApp"]);
+  qs.push(["app", "show", "NoSuchApp"], ["repo", "show", "NoSuchRepo"]);
   return qs;
 };
 // the C# and TypeScript sources and member naming differ by design (see sameMembers above), and so do source:line locations
@@ -421,8 +431,8 @@ const withoutNamespaces = (text: string) =>
     .replace(/~\d+/g, "")
     .replace(/^name: .*\n/gm, "")
     .replace(/^\s*"fullName": .*\n/gm, "");
-const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: ReturnType<typeof exploreRun>, e: (typeof exploreExamples)[number], orderless = false) => {
-  exploreTotal++;
+const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: ReturnType<typeof exploreRun>, e: (typeof exploreExamples)[number], orderless = false, say: (line: string) => void = console.log) => {
+  const n = ++exploreTotal;
   const norm = (text: string, isBun: boolean) => {
     let t = sameAge(text);
     if (isBun) {
@@ -438,34 +448,49 @@ const compareExplore = (label: string, net: ReturnType<typeof exploreRun>, bun: 
   // itself is checked on one shared cache below)
   const lines = (t: string) => (orderless ? t.split("\n").sort().join("\n") : t);
   const a = lines(norm(net.out, false)), b = lines(norm(bun.out, true));
-  if (net.code === bun.code && a === b) console.log(`PASS  ${label}`);
+  if (net.code === bun.code && a === b) say(`PASS  ${label}`);
   else {
     failed++;
-    console.log(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
-    const x = join(out, "net-explore.txt"), y = join(out, "bun-explore.txt");
+    say(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
+    const x = join(out, `net-explore-${n}.txt`), y = join(out, `bun-explore-${n}.txt`);
     writeFileSync(x, a);
     writeFileSync(y, b);
-    console.log(Bun.spawnSync(["diff", "-u", x, y], { stdout: "pipe" }).stdout.toString());
-    if (net.err.trim() !== bun.err.trim()) console.log(`stderr .NET: ${net.err.trim()}\nstderr Bun: ${bun.err.trim()}`);
+    say(Bun.spawnSync(["diff", "-u", x, y], { stdout: "pipe" }).stdout.toString());
+    if (net.err.trim() !== bun.err.trim()) say(`stderr .NET: ${net.err.trim()}\nstderr Bun: ${bun.err.trim()}`);
   }
 };
 section("explore");
+// The questions are independent reads of caches that are already built, so they run in a pool. Each task collects its own output
+// lines, which are printed in task order afterwards (the log reads the same on every run). The first question of an example runs
+// alone first: it builds both caches, and two first questions racing would both try to build.
+const exploreJobs = Number(process.env.HAYA_PARITY_JOBS ?? 6);
+const pool = async <T>(tasks: (() => Promise<T>)[], jobs: number): Promise<T[]> => {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(jobs, tasks.length) }, async () => {
+    while (next < tasks.length) { const i = next++; results[i] = await tasks[i]!(); }
+  }));
+  return results;
+};
 for (const e of exploreExamples) {
   const netCache = join(out, `cache-net-${e.prefix}`), bunCache = join(out, `cache-bun-${e.prefix}`);
   const netBase = [...netCmd];
-  const ask = (q: string[], format: string[]) => {
-    const net = exploreRun([...netBase, ...q, ...format, "--cache", netCache, "--input", e.sln], e.dotnetDir);
-    const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCache], e.tsDir);
-    compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")}`, net, bun, e);
-  };
+  const tasks: (() => Promise<string[]>)[] = [];
+  const both = async (q: string[], format: string[], netCacheDir: string, bunCacheDir: string) =>
+    Promise.all([
+      exploreRunAsync([...netBase, ...q, ...format, "--cache", netCacheDir, "--input", e.sln], e.dotnetDir),
+      exploreRunAsync(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCacheDir], e.tsDir),
+    ]);
+  const ask = (q: string[], format: string[], note = "", orderless = false) =>
+    tasks.push(async () => {
+      const lines: string[] = [];
+      const [net, bun] = await both(q, format, netCache, bunCache);
+      compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")}${note}`, net, bun, e, orderless, (l) => lines.push(l));
+      return lines;
+    });
   for (const q of exploreQuestions(e)) for (const format of [["--format", "compact"], ["--json"]]) ask(q, format);
   // `ls --sort`: the same rows (and the same measured things) on both sides, whatever order the numbers give
-  const askSorted = (q: string[], format: string[]) => {
-    const net = exploreRun([...netBase, ...q, ...format, "--cache", netCache, "--input", e.sln], e.dotnetDir);
-    const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", bunCache], e.tsDir);
-    compareExplore(`explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")} (same rows, order not compared)`, net, bun, e, true);
-  };
-  for (const noun of ["app", "system"]) for (const key of ["density", "size"]) askSorted([noun, "ls", "--sort", key], ["--format", "compact"]);
+  for (const noun of ["app", "system"]) for (const key of ["density", "size"]) ask([noun, "ls", "--sort", key], ["--format", "compact"], " (same rows, order not compared)", true);
   // text output (the default on a terminal) too, once per verb
   ask(["app", "show", e.apps[0]!], ["--format", "text"]);
   ask(["app", "impact", e.apps[0]!], ["--format", "text", "--ids"]);
@@ -473,15 +498,18 @@ for (const e of exploreExamples) {
   // answer (exit 0) and both find the thing the term names exactly
   for (const [term, id] of e.terms) {
     for (const q of [["find", term], ["app", "ls", term], ["system", "ls", term]]) {
-      exploreTotal++;
-      const net = exploreRun([...netBase, ...q, "--json", "--cache", netCache, "--input", e.sln], e.dotnetDir);
-      const bun = exploreRun(["bun", "run", hayaTs, ...q, "--json", "--cache", bunCache], e.tsDir);
-      const label = `explore-${e.prefix}: ${q.join(" ")} --json (exact name, not compared line by line)`;
-      const found = (r: ReturnType<typeof exploreRun>) => r.code === 0 && r.out.includes(`"id": "${id}"`);
-      // `app ls Ordering` and `system ls StorefrontApi` rightly find nothing of that id: only the matching noun must
-      const expectFound = q[0] === "find" || (q[0] === "app") === id.startsWith("app:");
-      if (net.code === bun.code && (!expectFound || (found(net) && found(bun)))) console.log(`PASS  ${label}`);
-      else { failed++; console.log(`FAIL  ${label}: .NET ${net.code} found=${found(net)}, Bun ${bun.code} found=${found(bun)}\n${bun.err}`); }
+      tasks.push(async () => {
+        const lines: string[] = [];
+        exploreTotal++;
+        const [net, bun] = await both(q, ["--json"], netCache, bunCache);
+        const label = `explore-${e.prefix}: ${q.join(" ")} --json (exact name, not compared line by line)`;
+        const found = (r: ReturnType<typeof exploreRun>) => r.code === 0 && r.out.includes(`"id": "${id}"`);
+        // `app ls Ordering` and `system ls StorefrontApi` rightly find nothing of that id: only the matching noun must
+        const expectFound = q[0] === "find" || (q[0] === "app") === id.startsWith("app:");
+        if (net.code === bun.code && (!expectFound || (found(net) && found(bun)))) lines.push(`PASS  ${label}`);
+        else { failed++; lines.push(`FAIL  ${label}: .NET ${net.code} found=${found(net)}, Bun ${bun.code} found=${found(bun)}\n${bun.err}`); }
+        return lines;
+      });
     }
   }
   // the ORDER of a sort: each tool sorts the same cache (built by .NET, then built by Bun), so the numbers are the same and the two
@@ -492,20 +520,26 @@ for (const e of exploreExamples) {
     for (const noun of ["app", "system"]) for (const key of sortKeys) cases.push([noun, "ls", "--sort", key], [noun, "ls", "--sort", key, "--asc"], [noun, "ls", "--sort", key, "--desc", "--limit", "2"]);
     if (e.apps[0]) for (const key of ["name", "size", "worst"]) cases.push(["type", "ls", "--app", e.apps[0], "--sort", key]);
     for (const q of cases) for (const format of [["--format", "compact"], ["--json"]]) {
-      exploreTotal++;
-      const net = exploreRun([...netBase, ...q, ...format, "--cache", cache, "--input", e.sln], e.dotnetDir);
-      const bun = exploreRun(["bun", "run", hayaTs, ...q, ...format, "--cache", cache], e.tsDir);
-      const label = `explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")} (${owner} cache, same order on both tools)`;
-      if (net.code === bun.code && sameAge(net.out) === sameAge(bun.out)) console.log(`PASS  ${label}`);
-      else {
-        failed++;
-        console.log(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
-        writeFileSync(join(out, "net-sort.txt"), net.out);
-        writeFileSync(join(out, "bun-sort.txt"), bun.out);
-        console.log(Bun.spawnSync(["diff", "-u", join(out, "net-sort.txt"), join(out, "bun-sort.txt")], { stdout: "pipe" }).stdout.toString());
-      }
+      tasks.push(async () => {
+        const lines: string[] = [];
+        const n = ++exploreTotal;
+        const [net, bun] = await both(q, format, cache, cache);
+        const label = `explore-${e.prefix}: ${q.join(" ")} ${format.join(" ")} (${owner} cache, same order on both tools)`;
+        if (net.code === bun.code && sameAge(net.out) === sameAge(bun.out)) lines.push(`PASS  ${label}`);
+        else {
+          failed++;
+          lines.push(`FAIL  ${label} (exit ${net.code} vs ${bun.code})`);
+          writeFileSync(join(out, `net-sort-${n}.txt`), net.out);
+          writeFileSync(join(out, `bun-sort-${n}.txt`), bun.out);
+          lines.push(Bun.spawnSync(["diff", "-u", join(out, `net-sort-${n}.txt`), join(out, `bun-sort-${n}.txt`)], { stdout: "pipe" }).stdout.toString());
+        }
+        return lines;
+      });
     }
   }
+  const [first, ...rest] = tasks;
+  for (const l of await first!()) console.log(l);
+  for (const lines of await pool(rest, exploreJobs)) for (const l of lines) console.log(l);
   // a cache written by one tool is read by the other: the Bun tool answers from the cache .NET built, and the other way round
   const crossBun = exploreRun(["bun", "run", hayaTs, "app", "ls", "--format", "compact", "--cache", netCache], e.tsDir);
   const crossNet = exploreRun([...netBase, "app", "ls", "--format", "compact", "--cache", bunCache], e.dotnetDir);
