@@ -26,7 +26,24 @@ current than a Markdown file in the repo, and that is easier than a page in an e
 - **Highlight what matters.** Responsibilities and collaborators, not every type and method.
 - **Give threads to pull.** Every entry links back to source that is always up to date, so a reader can follow it into the code.
 - **Make it visual and explorable.** Diagrams and an interactive explorer, so you can find your own way around.
+- **Give agents a queryable view.** A structured, queryable view of the system architecture (the explore commands and MCP tools), so an agent can ask who uses what, who owns it and what breaks, instead of reading the code.
 - **Compose across repositories.** Each codebase describes itself, and those descriptions merge into one picture, so hundreds of applications across hundreds of repositories can be tied together.
+
+## What it does
+
+- **CRC documents.** Components, Responsibilities and Collaborators as Markdown, with a "Noteworthy components" table for classes marked `[Important]`, optionally with embedded diagrams. See the [CLI reference](docs/reference/cli.md).
+- **C4 diagrams.** Level 1 (system context) and level 2 (containers) as Mermaid. See [Generate C4 diagrams](docs/how-to/generate-diagrams.md).
+- **Interactive explorer.** `diagram -f html` writes one self-contained page that starts with every system collapsed and lets you open systems, follow relationships, search and filter, for systems too big for a static diagram. See [Explore the system graph](docs/how-to/explore-the-system-graph.md), or try the [live example site](https://dburriss.github.io/haya-net/), built in CI from [examples/org-explorer](examples/org-explorer) (the explorer is one of its pages).
+- **Backstage catalog.** One component per application with dependencies. See [Publish to Backstage](docs/how-to/publish-to-backstage.md).
+- **Datadog Software Catalog.** `entity.datadog.yaml` with services, datastores, queues, systems and their dependencies. See [Publish to Datadog](docs/how-to/publish-to-datadog.md).
+- **Static site.** `haya site generate` writes a browsable site of owners, systems and apps, with the explorer, from the cache. `haya site serve` serves it over http, as html or json. See the [CLI reference](docs/reference/cli.md#site-generate).
+- **Coding agents.** `haya mcp` serves the architecture queries (`find`, `show`, `relations`, `impact`) to an AI coding agent such as Claude Code, over MCP, from a cache of the solution. C# only. See [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md).
+- **Describe files.** A JSON/YAML description of an application that every other command accepts as input. See the [describe format](docs/reference/describe-format.md).
+- **Many systems at once.** Merge several codebases, C# and TypeScript mixed, into one picture. See [Document several systems together](docs/how-to/document-multiple-systems.md).
+- **Same output on both stacks.** The C# tool (`Haya.Tool`) and the TypeScript tool (`Haya.Bun`) share one rendering core. See [Architecture](docs/explanation/architecture.md).
+
+Haya is not a replacement for good documentation practices. It keeps a minimum level of documentation next to the code,
+so it stays current and a new joiner has somewhere to start exploring.
 
 ## Get started
 
@@ -77,22 +94,6 @@ Start with the tutorial for your stack:
 - [Custom TypeScript annotations](docs/tutorials/custom-attributes-typescript.md)
 
 See the annotated [C# example](examples/dotnet/Example/HayaEcomm.cs) and its [generated CRC](examples/dotnet/Example/CRC.md). For several apps in one project, see the [monorepo example](examples/monorepo).
-
-## What it does
-
-- **CRC documents.** Components, Responsibilities and Collaborators as Markdown, with a "Noteworthy components" table for classes marked `[Important]`, optionally with embedded diagrams. See the [CLI reference](docs/reference/cli.md).
-- **C4 diagrams.** Level 1 (system context) and level 2 (containers) as Mermaid. See [Generate C4 diagrams](docs/how-to/generate-diagrams.md).
-- **Interactive explorer.** `diagram -f html` writes one self-contained page that starts with every system collapsed and lets you open systems, follow relationships, search and filter, for systems too big for a static diagram. See [Explore the system graph](docs/how-to/explore-the-system-graph.md), or try the [live example site](https://dburriss.github.io/haya-net/), built in CI from [examples/org-explorer](examples/org-explorer) (the explorer is one of its pages).
-- **Backstage catalog.** One component per application with dependencies. See [Publish to Backstage](docs/how-to/publish-to-backstage.md).
-- **Datadog Software Catalog.** `entity.datadog.yaml` with services, datastores, queues, systems and their dependencies. See [Publish to Datadog](docs/how-to/publish-to-datadog.md).
-- **Static site.** `haya site generate` writes a browsable site of owners, systems and apps, with the explorer, from the cache. `haya site serve` serves it over http, as html or json. See the [CLI reference](docs/reference/cli.md#site-generate).
-- **Coding agents.** `haya mcp` serves the architecture queries (`find`, `show`, `relations`, `impact`) to an AI coding agent such as Claude Code, over MCP, from a cache of the solution. C# only. See [Use Haya with an AI coding agent](docs/how-to/use-haya-with-an-ai-agent.md).
-- **Describe files.** A JSON/YAML description of an application that every other command accepts as input. See the [describe format](docs/reference/describe-format.md).
-- **Many systems at once.** Merge several codebases, C# and TypeScript mixed, into one picture. See [Document several systems together](docs/how-to/document-multiple-systems.md).
-- **Same output on both stacks.** The C# tool (`Haya.Tool`) and the TypeScript tool (`Haya.Bun`) share one rendering core. See [Architecture](docs/explanation/architecture.md).
-
-Haya is not a replacement for good documentation practices. It keeps a minimum level of documentation next to the code,
-so it stays current and a new joiner has somewhere to start exploring.
 
 ## Documentation
 
