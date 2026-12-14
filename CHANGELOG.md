@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 ### Changed
 - A describe file carries what system totals need (ADR039). Describe 0.14 adds an optional `shared` to an app: its own totals, the measured types of shared projects it counts, and the unplaced ones. A cache, site, MCP server or explorer built from describe files alone now shows the system totals, `Unplaced`, the systems list columns, the overview's Code summary, `system ls` and `system show` code rows and the explorer's system colours that a build from the source shows, with a type that several apps share counted once in its system. Merging describe files joins shared types by source and name. Describe files before 0.14 still read: a system is then the sum of its apps.
 - The index format is 0.6 (an older cache is rebuilt once). The type graphs of a cache no longer have `poolKeys` or a shared graph; `Explore.sprintHtmlWith` and `Diagram.generateDiagramWith` are gone (the type graphs no longer feed the html).
