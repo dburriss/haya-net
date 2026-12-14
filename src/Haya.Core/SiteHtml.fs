@@ -172,16 +172,18 @@ module SiteHtml =
         | None -> ""
 
     /// The measured classes of an app as a table under its roll-up (ADR038); "" when none was measured.
-    let private classMetrics (classes: ClassMetricsRow list) =
+    let private classMetrics (path: string) (classes: ClassMetricsRow list) =
         if classes.IsEmpty then ""
         else
             let num (n: int) = metricSpan (string (n * 100)) (string n)
             table
-                [ "Class"; "Lines of code"; "Cyclomatic"; "Cognitive"; "Worst method" ]
+                [ "Class"; "Lines of code"; "Cyclomatic"; "Cognitive"; "Worst method"; "" ]
                 [ for r in classes ->
-                    [ esc r.Class.Name + (if r.Class.Source = "" then "" else " <span class=\"muted\">" + esc r.Class.Source + "</span>")
+                    let name = if r.Class.Url = "" then esc r.Class.Name else "<a href=\"" + esc r.Class.Url + "\">" + esc r.Class.Name + "</a>"
+                    [ name + (if r.Class.Source = "" then "" else " <span class=\"muted\">" + esc r.Class.Source + "</span>")
                       num r.Metrics.Lloc; num r.Metrics.Cc; num r.Metrics.CogC
-                      esc ("cc " + string r.Metrics.MaxCc + ", cognitive " + string r.Metrics.MaxCogC) ] ]
+                      esc ("cc " + string r.Metrics.MaxCc + ", cognitive " + string r.Metrics.MaxCogC)
+                      "<a class=\"open\" href=\"" + esc (prefixOf path + r.ExplorerLink) + "\" title=\"Open in the explorer\">Explorer</a>" ] ]
 
     let private systemDetail (path: string) (s: SystemDetail) =
         h1 s.Name
@@ -229,7 +231,7 @@ module SiteHtml =
         + section "Uses" (connections path a.Uses)
         + section "Used by" (connections path a.UsedBy)
         + metricFacts a.Totals
-        + (if a.Totals.IsNone then section "Code Metrics" (classMetrics a.Classes) else classMetrics a.Classes)
+        + (if a.Totals.IsNone then section "Code Metrics" (classMetrics path a.Classes) else classMetrics path a.Classes)
 
     let private capabilities (path: string) (rows: CapabilityRow list) =
         let apps (c: CapabilityRow) =

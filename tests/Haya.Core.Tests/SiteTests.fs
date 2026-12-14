@@ -523,6 +523,8 @@ let ``An app page lists its measured classes, worst first, and Code Metrics is i
     // A1: 100 lines of code, cc 10, cognitive 20; A2 follows it (cognitive 0); A3 was not measured
     Assert.Contains("<span class=\"m\" data-sort=\"2000\">20</span>", h)
     Assert.Contains("cc 3, cognitive 3", h)
+    // each class has a button into the explorer, opened on it with the app's classes shown
+    Assert.Contains("class=\"open\" href=\"../../../explorer/index.html#show=shop_alpha&amp;classes=shop_alpha&amp;select=shop_alpha__a1\" title=\"Open in the explorer\">Explorer</a>", h)
     let last = h.LastIndexOf "<h2>"
     let metrics = h.Substring last
     Assert.StartsWith("<h2>Code Metrics</h2>", metrics)

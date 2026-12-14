@@ -75,6 +75,7 @@ module SiteJson =
             [ yield "name", str r.Class.Name
               yield! opt "source" r.Class.Source
               yield! opt "url" r.Class.Url
+              yield "explorer", str r.ExplorerLink
               yield "metrics", Encode.codeMetrics r.Metrics ])
 
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]

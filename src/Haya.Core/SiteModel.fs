@@ -41,7 +41,7 @@ module SiteModel =
     type ComponentRef = { Name: string; Source: string; Url: string }
 
     /// One measured class of an app (ADR038): the class and its own size and complexity.
-    type ClassMetricsRow = { Class: ComponentRef; Metrics: Analysis.CodeMetrics }
+    type ClassMetricsRow = { Class: ComponentRef; Metrics: Analysis.CodeMetrics; ExplorerLink: string }
 
     /// A responsibility of an app (a row of its CRC) and the components that carry it.
     type ResponsibilityRow = { Description: string; Components: ComponentRef list }
@@ -269,6 +269,17 @@ module SiteModel =
         let v = System.Uri.EscapeDataString id
         ExplorerPath + "#show=" + v + "&select=" + v
 
+    /// The explorer opened on a class of an app: the app's classes shown and the class selected (ADR019). The class's id is the
+    /// graph's: the app's id, `__` and the class name as a diagram id, with `_2`, `_3` for classes of the same name in other files.
+    let private classExplorerLink (app: Index.Entity) (siblings: Index.Entity list) (c: Index.Entity) =
+        let appId = if app.Id.StartsWith "app:" then app.Id.Substring 4 else app.Id
+        let before =
+            siblings |> List.map (fun t -> t.Name, t.Source) |> List.sort
+            |> List.takeWhile (fun x -> x <> (c.Name, c.Source)) |> List.filter (fun (n, _) -> n = c.Name) |> List.length
+        let id = appId + "__" + Naming.mermaidId c.Name + (if before = 0 then "" else "_" + string (before + 1))
+        let v (x: string) = System.Uri.EscapeDataString x
+        ExplorerPath + "#show=" + v appId + "&classes=" + v appId + "&select=" + v id
+
     let private componentsIn (index: Index.Index) (app: Index.Entity) : Index.Entity list =
         index.Entities
         |> List.filter (fun t -> t.Kind = Index.Type && t.Annotated && t.App = app.Name && t.System = app.System)
@@ -432,7 +443,7 @@ module SiteModel =
                       Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a; Totals = a.Totals
                       Classes =
                         components
-                        |> List.choose (fun c -> c.Metrics |> Option.map (fun m -> { Class = componentRef c; Metrics = m }))
+                        |> List.choose (fun c -> c.Metrics |> Option.map (fun m -> { Class = componentRef c; Metrics = m; ExplorerLink = classExplorerLink a components c }))
                         |> List.sortBy (fun r -> -r.Metrics.CogC, r.Class.Name) } ]
 
         [ overview; ownerList ]

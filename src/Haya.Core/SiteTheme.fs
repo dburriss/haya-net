@@ -69,6 +69,8 @@ table.sortable th[data-dir="desc"]::after { content: " \25BC"; font-size: 10px; 
 .card .n { font-size: 28px; font-weight: 700; display: block; }
 ul.plain { margin: 4px 0; padding-left: 20px; }
 .muted { color: var(--muted); }
+td:last-child > a.open { display: inline-block; white-space: nowrap; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+table td:has(> a.open) { text-align: right; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
 """
 
