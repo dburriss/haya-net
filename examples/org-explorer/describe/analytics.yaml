@@ -42,6 +42,17 @@ apps:
         componentSource: Analytics/EventCollector/EventCollector.ts
         repository: shop/datawarehouse
         owner: Analytics team
+    metrics:
+      types: 8
+      annotatedTypes: 4
+      annotatedLloc: 236
+      loc: 405
+      lloc: 276
+      cc: 8
+      cogc: 8
+      methods: 4
+      maxCc: 3
+      maxCogC: 4
     app:
       name: EventCollector
       tags:
@@ -63,6 +74,17 @@ apps:
     language: javascript
   -
     collaborators: []
+    metrics:
+      types: 12
+      annotatedTypes: 1
+      annotatedLloc: 87
+      loc: 399
+      lloc: 241
+      cc: 21
+      cogc: 18
+      methods: 9
+      maxCc: 3
+      maxCogC: 2
     app:
       name: DataWarehouse
       tags:
@@ -127,6 +149,17 @@ apps:
         owner: ''
         kind: Agent
         user: true
+    metrics:
+      types: 17
+      annotatedTypes: 4
+      annotatedLloc: 132
+      loc: 369
+      lloc: 288
+      cc: 85
+      cogc: 119
+      methods: 29
+      maxCc: 8
+      maxCogC: 9
     app:
       name: ReportingUi
       tags:
@@ -146,4 +179,4 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.11'
+version: '0.13'

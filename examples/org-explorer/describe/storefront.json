@@ -89,6 +89,18 @@
           "user": true
         }
       ],
+      "metrics": {
+        "types": 25,
+        "annotatedTypes": 7,
+        "annotatedLloc": 350,
+        "loc": 749,
+        "lloc": 602,
+        "cc": 212,
+        "cogc": 106,
+        "methods": 56,
+        "maxCc": 6,
+        "maxCogC": 4
+      },
       "app": {
         "name": "WebShop",
         "tags": ["customer-facing", "web"],
@@ -206,6 +218,18 @@
           "user": true
         }
       ],
+      "metrics": {
+        "types": 12,
+        "annotatedTypes": 7,
+        "annotatedLloc": 224,
+        "loc": 412,
+        "lloc": 289,
+        "cc": 159,
+        "cogc": 222,
+        "methods": 36,
+        "maxCc": 8,
+        "maxCogC": 11
+      },
       "app": {
         "name": "MobileBff",
         "tags": ["customer-facing", "mobile"],
@@ -244,6 +268,18 @@
           "owner": "Storefront team"
         }
       ],
+      "metrics": {
+        "types": 5,
+        "annotatedTypes": 2,
+        "annotatedLloc": 108,
+        "loc": 179,
+        "lloc": 132,
+        "cc": 26,
+        "cogc": 36,
+        "methods": 6,
+        "maxCc": 8,
+        "maxCogC": 7
+      },
       "app": {
         "name": "ContentCms",
         "tags": ["content"],
@@ -266,6 +302,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 5,
+        "annotatedTypes": 1,
+        "annotatedLloc": 39,
+        "loc": 197,
+        "lloc": 71,
+        "cc": 22,
+        "cogc": 11,
+        "methods": 6,
+        "maxCc": 7,
+        "maxCogC": 9
+      },
       "app": {
         "name": "ContentDb",
         "tags": ["content", "storage"],
@@ -288,5 +336,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.11"
+  "version": "0.13"
 }

@@ -46,6 +46,18 @@
           "owner": "Ordering team"
         }
       ],
+      "metrics": {
+        "types": 9,
+        "annotatedTypes": 4,
+        "annotatedLloc": 332,
+        "loc": 515,
+        "lloc": 382,
+        "cc": 94,
+        "cogc": 85,
+        "methods": 27,
+        "maxCc": 6,
+        "maxCogC": 5
+      },
       "app": {
         "name": "ShipmentApi",
         "tags": ["shipping", "customer-facing"],
@@ -69,6 +81,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 20,
+        "annotatedTypes": 1,
+        "annotatedLloc": 63,
+        "loc": 366,
+        "lloc": 291,
+        "cc": 65,
+        "cogc": 80,
+        "methods": 20,
+        "maxCc": 8,
+        "maxCogC": 10
+      },
       "app": {
         "name": "ShipmentDb",
         "tags": ["shipping", "storage", "pii"],
@@ -120,6 +144,18 @@
           "owner": ""
         }
       ],
+      "metrics": {
+        "types": 14,
+        "annotatedTypes": 3,
+        "annotatedLloc": 105,
+        "loc": 273,
+        "lloc": 193,
+        "cc": 94,
+        "cogc": 105,
+        "methods": 21,
+        "maxCc": 5,
+        "maxCogC": 4
+      },
       "app": {
         "name": "CarrierGateway",
         "tags": ["shipping", "external-integration"],
@@ -172,6 +208,18 @@
           "owner": "Shipping team"
         }
       ],
+      "metrics": {
+        "types": 10,
+        "annotatedTypes": 3,
+        "annotatedLloc": 120,
+        "loc": 251,
+        "lloc": 211,
+        "cc": 25,
+        "cogc": 17,
+        "methods": 7,
+        "maxCc": 8,
+        "maxCogC": 7
+      },
       "app": {
         "name": "OrderTracking",
         "tags": ["shipping", "customer-facing"],
@@ -195,5 +243,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.11"
+  "version": "0.13"
 }

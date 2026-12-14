@@ -14,6 +14,17 @@ apps:
         componentSource: Identity/AuthApi/AuthApi.cs
         repository: shop/userdb
         owner: Identity team
+    metrics:
+      types: 14
+      annotatedTypes: 2
+      annotatedLloc: 112
+      loc: 261
+      lloc: 208
+      cc: 49
+      cogc: 70
+      methods: 14
+      maxCc: 8
+      maxCogC: 10
     app:
       name: AuthApi
       tags:
@@ -37,6 +48,17 @@ apps:
           - security
   -
     collaborators: []
+    metrics:
+      types: 19
+      annotatedTypes: 1
+      annotatedLloc: 37
+      loc: 375
+      lloc: 217
+      cc: 42
+      cogc: 28
+      methods: 9
+      maxCc: 8
+      maxCogC: 6
     app:
       name: UserDb
       tags:
@@ -71,6 +93,17 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
         repository: shop/userdb
         owner: Identity team
+    metrics:
+      types: 17
+      annotatedTypes: 2
+      annotatedLloc: 76
+      loc: 371
+      lloc: 271
+      cc: 25
+      cogc: 17
+      methods: 21
+      maxCc: 2
+      maxCogC: 2
     app:
       name: ProfileApi
       tags:
@@ -92,4 +125,4 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
     language: dotnet
 detail: apps
-version: '0.11'
+version: '0.13'

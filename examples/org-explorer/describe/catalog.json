@@ -121,6 +121,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 68,
+            "lloc": 37,
+            "cc": 6,
+            "cogc": 2,
+            "methods": 2,
+            "maxCc": 5,
+            "maxCogC": 2
+          },
           "name": "CatalogApi",
           "source": "Catalog/CatalogApi/CatalogApi.ts"
         },
@@ -146,6 +155,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 104,
+            "lloc": 88,
+            "cc": 27,
+            "cogc": 32,
+            "methods": 7,
+            "maxCc": 5,
+            "maxCogC": 6
+          },
           "name": "CatalogDbClient",
           "source": "Catalog/CatalogApi/CatalogApi.ts"
         },
@@ -171,6 +189,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 211,
+            "lloc": 179,
+            "cc": 25,
+            "cogc": 28,
+            "methods": 10,
+            "maxCc": 6,
+            "maxCogC": 4
+          },
           "name": "PricingServiceClient",
           "source": "Catalog/CatalogApi/CatalogApi.ts"
         },
@@ -196,10 +223,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 140,
+            "lloc": 115,
+            "cc": 25,
+            "cogc": 22,
+            "methods": 8,
+            "maxCc": 7,
+            "maxCogC": 4
+          },
           "name": "StockLevelsClient",
           "source": "Catalog/CatalogApi/CatalogApi.ts"
         }
       ],
+      "metrics": {
+        "types": 13,
+        "annotatedTypes": 4,
+        "annotatedLloc": 419,
+        "loc": 635,
+        "lloc": 491,
+        "cc": 140,
+        "cogc": 96,
+        "methods": 60,
+        "maxCc": 7,
+        "maxCogC": 6
+      },
       "app": {
         "name": "CatalogApi",
         "tags": ["catalog", "customer-facing"],
@@ -223,6 +271,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 10,
+        "annotatedTypes": 1,
+        "annotatedLloc": 67,
+        "loc": 255,
+        "lloc": 157,
+        "cc": 17,
+        "cogc": 7,
+        "methods": 7,
+        "maxCc": 5,
+        "maxCogC": 3
+      },
       "app": {
         "name": "CatalogDb",
         "tags": ["catalog", "storage"],
@@ -290,6 +350,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 187,
+            "lloc": 172,
+            "cc": 56,
+            "cogc": 34,
+            "methods": 13,
+            "maxCc": 8,
+            "maxCogC": 6
+          },
           "name": "PricingService",
           "source": "Catalog/PricingService/PricingService.ts"
         },
@@ -315,10 +384,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 124,
+            "lloc": 118,
+            "cc": 23,
+            "cogc": 18,
+            "methods": 10,
+            "maxCc": 4,
+            "maxCogC": 4
+          },
           "name": "PricingRulesClient",
           "source": "Catalog/PricingService/PricingService.ts"
         }
       ],
+      "metrics": {
+        "types": 20,
+        "annotatedTypes": 2,
+        "annotatedLloc": 290,
+        "loc": 531,
+        "lloc": 470,
+        "cc": 121,
+        "cogc": 178,
+        "methods": 143,
+        "maxCc": 8,
+        "maxCogC": 6
+      },
       "app": {
         "name": "PricingService",
         "tags": ["pricing"],
@@ -355,10 +445,31 @@
               "parameters": []
             }
           ],
+          "metrics": {
+            "loc": 222,
+            "lloc": 197,
+            "cc": 20,
+            "cogc": 28,
+            "methods": 13,
+            "maxCc": 2,
+            "maxCogC": 2
+          },
           "name": "PricingRules",
           "source": "Catalog/PricingRules/PricingRules.ts"
         }
       ],
+      "metrics": {
+        "types": 14,
+        "annotatedTypes": 1,
+        "annotatedLloc": 197,
+        "loc": 392,
+        "lloc": 327,
+        "cc": 150,
+        "cogc": 158,
+        "methods": 52,
+        "maxCc": 2,
+        "maxCogC": 2
+      },
       "app": {
         "name": "PricingRules",
         "tags": ["pricing", "rules-engine"],
@@ -432,6 +543,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 112,
+            "lloc": 93,
+            "cc": 18,
+            "cogc": 23,
+            "methods": 8,
+            "maxCc": 4,
+            "maxCogC": 3
+          },
           "name": "SearchApi",
           "source": "Catalog/SearchApi/SearchApi.cs"
         },
@@ -457,10 +577,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 83,
+            "lloc": 44,
+            "cc": 6,
+            "cogc": 4,
+            "methods": 3,
+            "maxCc": 4,
+            "maxCogC": 3
+          },
           "name": "SearchIndexerClient",
           "source": "Catalog/SearchApi/SearchApi.cs"
         }
       ],
+      "metrics": {
+        "types": 5,
+        "annotatedTypes": 2,
+        "annotatedLloc": 137,
+        "loc": 268,
+        "lloc": 170,
+        "cc": 51,
+        "cogc": 41,
+        "methods": 28,
+        "maxCc": 4,
+        "maxCogC": 3
+      },
       "app": {
         "name": "SearchApi",
         "tags": ["search", "customer-facing"],
@@ -529,6 +670,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 61,
+            "lloc": 38,
+            "cc": 10,
+            "cogc": 4,
+            "methods": 3,
+            "maxCc": 5,
+            "maxCogC": 4
+          },
           "name": "SearchIndexer",
           "source": "Catalog/SearchIndexer/SearchIndexer.ts"
         },
@@ -554,10 +704,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 139,
+            "lloc": 131,
+            "cc": 30,
+            "cogc": 21,
+            "methods": 8,
+            "maxCc": 9,
+            "maxCogC": 8
+          },
           "name": "CatalogEventsClient",
           "source": "Catalog/SearchIndexer/SearchIndexer.ts"
         }
       ],
+      "metrics": {
+        "types": 12,
+        "annotatedTypes": 2,
+        "annotatedLloc": 169,
+        "loc": 310,
+        "lloc": 239,
+        "cc": 116,
+        "cogc": 111,
+        "methods": 104,
+        "maxCc": 9,
+        "maxCogC": 8
+      },
       "app": {
         "name": "SearchIndexer",
         "tags": ["search", "batch"],
@@ -581,6 +752,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 4,
+        "annotatedTypes": 1,
+        "annotatedLloc": 82,
+        "loc": 260,
+        "lloc": 121,
+        "cc": 15,
+        "cogc": 12,
+        "methods": 8,
+        "maxCc": 3,
+        "maxCogC": 4
+      },
       "app": {
         "name": "CatalogEvents",
         "tags": ["event-driven", "catalog"],
@@ -652,6 +835,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 198,
+            "lloc": 170,
+            "cc": 57,
+            "cogc": 40,
+            "methods": 14,
+            "maxCc": 7,
+            "maxCogC": 6
+          },
           "name": "ImageService",
           "source": "Catalog/ImageService/ImageService.ts"
         },
@@ -677,10 +869,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 135,
+            "lloc": 96,
+            "cc": 14,
+            "cogc": 15,
+            "methods": 8,
+            "maxCc": 3,
+            "maxCogC": 2
+          },
           "name": "ImageStoreClient",
           "source": "Catalog/ImageService/ImageService.ts"
         }
       ],
+      "metrics": {
+        "types": 6,
+        "annotatedTypes": 2,
+        "annotatedLloc": 266,
+        "loc": 413,
+        "lloc": 306,
+        "cc": 97,
+        "cogc": 85,
+        "methods": 54,
+        "maxCc": 7,
+        "maxCogC": 6
+      },
       "app": {
         "name": "ImageService",
         "tags": ["media"],
@@ -704,6 +917,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 20,
+        "annotatedTypes": 1,
+        "annotatedLloc": 41,
+        "loc": 261,
+        "lloc": 193,
+        "cc": 40,
+        "cogc": 55,
+        "methods": 30,
+        "maxCc": 3,
+        "maxCogC": 2
+      },
       "app": {
         "name": "ImageStore",
         "tags": ["media", "storage"],
@@ -794,6 +1019,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 105,
+            "lloc": 69,
+            "cc": 8,
+            "cogc": 6,
+            "methods": 4,
+            "maxCc": 5,
+            "maxCogC": 6
+          },
           "name": "ProductImporter",
           "source": "Catalog/ProductImporter/ProductImporter.ts"
         },
@@ -819,6 +1053,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 114,
+            "lloc": 81,
+            "cc": 35,
+            "cogc": 14,
+            "methods": 8,
+            "maxCc": 7,
+            "maxCogC": 8
+          },
           "name": "CatalogDbClient",
           "source": "Catalog/ProductImporter/ProductImporter.ts"
         },
@@ -844,10 +1087,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 136,
+            "lloc": 119,
+            "cc": 23,
+            "cogc": 16,
+            "methods": 10,
+            "maxCc": 4,
+            "maxCogC": 5
+          },
           "name": "SupplierFeedClient",
           "source": "Catalog/ProductImporter/ProductImporter.ts"
         }
       ],
+      "metrics": {
+        "types": 26,
+        "annotatedTypes": 3,
+        "annotatedLloc": 269,
+        "loc": 671,
+        "lloc": 545,
+        "cc": 173,
+        "cogc": 158,
+        "methods": 98,
+        "maxCc": 7,
+        "maxCogC": 8
+      },
       "app": {
         "name": "ProductImporter",
         "tags": ["legacy", "batch", "suppliers"],
@@ -890,10 +1154,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 126,
+            "lloc": 102,
+            "cc": 12,
+            "cogc": 10,
+            "methods": 6,
+            "maxCc": 7,
+            "maxCogC": 5
+          },
           "name": "SupplierFeed",
           "source": "Catalog/SupplierFeed/SupplierFeed.ts"
         }
       ],
+      "metrics": {
+        "types": 14,
+        "annotatedTypes": 1,
+        "annotatedLloc": 102,
+        "loc": 322,
+        "lloc": 258,
+        "cc": 142,
+        "cogc": 23,
+        "methods": 123,
+        "maxCc": 7,
+        "maxCogC": 5
+      },
       "app": {
         "name": "SupplierFeed",
         "tags": ["legacy", "suppliers", "external-integration"],
@@ -974,6 +1259,15 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 157,
+            "lloc": 132,
+            "cc": 18,
+            "cogc": 23,
+            "methods": 7,
+            "maxCc": 3,
+            "maxCogC": 3
+          },
           "name": "ReviewsApi",
           "source": "Catalog/ReviewsApi/ReviewsApi.ts"
         },
@@ -999,10 +1293,31 @@
               ]
             }
           ],
+          "metrics": {
+            "loc": 167,
+            "lloc": 146,
+            "cc": 14,
+            "cogc": 11,
+            "methods": 9,
+            "maxCc": 2,
+            "maxCogC": 3
+          },
           "name": "ReviewsDbClient",
           "source": "Catalog/ReviewsApi/ReviewsApi.ts"
         }
       ],
+      "metrics": {
+        "types": 20,
+        "annotatedTypes": 2,
+        "annotatedLloc": 278,
+        "loc": 454,
+        "lloc": 368,
+        "cc": 194,
+        "cogc": 64,
+        "methods": 58,
+        "maxCc": 3,
+        "maxCogC": 3
+      },
       "app": {
         "name": "ReviewsApi",
         "tags": ["reviews", "customer-facing", "pii"],
@@ -1026,6 +1341,18 @@
     },
     {
       "collaborators": [],
+      "metrics": {
+        "types": 13,
+        "annotatedTypes": 1,
+        "annotatedLloc": 53,
+        "loc": 358,
+        "lloc": 209,
+        "cc": 117,
+        "cogc": 104,
+        "methods": 26,
+        "maxCc": 7,
+        "maxCogC": 5
+      },
       "app": {
         "name": "ReviewsDb",
         "tags": ["reviews", "pii", "storage"],
@@ -1048,5 +1375,5 @@
     }
   ],
   "detail": "members",
-  "version": "0.11"
+  "version": "0.13"
 }

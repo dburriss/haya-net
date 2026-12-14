@@ -14,6 +14,17 @@ apps:
         componentSource: Warehouse/StockReservation/StockReservation.cs
         repository: shop/stockdb
         owner: Warehouse team
+    metrics:
+      types: 17
+      annotatedTypes: 2
+      annotatedLloc: 70
+      loc: 304
+      lloc: 190
+      cc: 51
+      cogc: 46
+      methods: 42
+      maxCc: 3
+      maxCogC: 4
     app:
       name: StockReservation
       tags:
@@ -48,6 +59,17 @@ apps:
         componentSource: Warehouse/StockLevels/StockLevels.cs
         repository: shop/stockdb
         owner: Warehouse team
+    metrics:
+      types: 17
+      annotatedTypes: 2
+      annotatedLloc: 108
+      loc: 459
+      lloc: 318
+      cc: 110
+      cogc: 55
+      methods: 25
+      maxCc: 7
+      maxCogC: 5
     app:
       name: StockLevels
       tags:
@@ -68,6 +90,17 @@ apps:
     language: dotnet
   -
     collaborators: []
+    metrics:
+      types: 7
+      annotatedTypes: 1
+      annotatedLloc: 67
+      loc: 286
+      lloc: 139
+      cc: 66
+      cogc: 59
+      methods: 21
+      maxCc: 9
+      maxCogC: 8
     app:
       name: StockDb
       tags:
@@ -129,6 +162,17 @@ apps:
         owner: ''
         kind: Person
         user: true
+    metrics:
+      types: 9
+      annotatedTypes: 4
+      annotatedLloc: 308
+      loc: 461
+      lloc: 363
+      cc: 47
+      cogc: 56
+      methods: 24
+      maxCc: 6
+      maxCogC: 6
     app:
       name: PickingApp
       tags:
@@ -149,4 +193,4 @@ apps:
         componentSource: Warehouse/PickingApp/PickingApp.ts
     language: javascript
 detail: apps
-version: '0.11'
+version: '0.13'

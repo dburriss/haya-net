@@ -17,6 +17,18 @@
           "owner": ""
         }
       ],
+      "metrics": {
+        "types": 9,
+        "annotatedTypes": 2,
+        "annotatedLloc": 72,
+        "loc": 221,
+        "lloc": 142,
+        "cc": 27,
+        "cogc": 22,
+        "methods": 6,
+        "maxCc": 10,
+        "maxCogC": 6
+      },
       "app": {
         "name": "EmailGateway",
         "tags": ["email", "external-integration", "pii"],
@@ -55,6 +67,18 @@
           "owner": ""
         }
       ],
+      "metrics": {
+        "types": 14,
+        "annotatedTypes": 2,
+        "annotatedLloc": 62,
+        "loc": 330,
+        "lloc": 194,
+        "cc": 21,
+        "cogc": 24,
+        "methods": 7,
+        "maxCc": 5,
+        "maxCogC": 4
+      },
       "app": {
         "name": "SmsGateway",
         "tags": ["sms", "external-integration", "pii"],
@@ -78,5 +102,5 @@
     }
   ],
   "detail": "apps",
-  "version": "0.11"
+  "version": "0.13"
 }

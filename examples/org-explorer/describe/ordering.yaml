@@ -69,6 +69,14 @@ apps:
               -
                 name: basketId
                 type: string
+        metrics:
+          loc: 105
+          lloc: 91
+          cc: 21
+          cogc: 8
+          methods: 14
+          maxCc: 5
+          maxCogC: 3
         name: BasketApi
         source: Ordering/BasketApi/BasketApi.cs
       -
@@ -86,6 +94,14 @@ apps:
               -
                 name: request
                 type: PricingServiceRequest
+        metrics:
+          loc: 107
+          lloc: 98
+          cc: 24
+          cogc: 14
+          methods: 7
+          maxCc: 7
+          maxCogC: 8
         name: PricingServiceClient
         source: Ordering/BasketApi/BasketApi.cs
       -
@@ -103,8 +119,27 @@ apps:
               -
                 name: request
                 type: BasketCacheRequest
+        metrics:
+          loc: 126
+          lloc: 93
+          cc: 24
+          cogc: 14
+          methods: 7
+          maxCc: 5
+          maxCogC: 5
         name: BasketCacheClient
         source: Ordering/BasketApi/BasketApi.cs
+    metrics:
+      types: 11
+      annotatedTypes: 3
+      annotatedLloc: 282
+      loc: 426
+      lloc: 330
+      cc: 103
+      cogc: 97
+      methods: 36
+      maxCc: 7
+      maxCogC: 8
     app:
       name: BasketApi
       tags:
@@ -126,6 +161,17 @@ apps:
     language: dotnet
   -
     collaborators: []
+    metrics:
+      types: 5
+      annotatedTypes: 1
+      annotatedLloc: 38
+      loc: 194
+      lloc: 90
+      cc: 40
+      cogc: 32
+      methods: 15
+      maxCc: 8
+      maxCogC: 9
     app:
       name: BasketCache
       tags:
@@ -223,6 +269,14 @@ apps:
               -
                 name: paymentToken
                 type: string
+        metrics:
+          loc: 87
+          lloc: 49
+          cc: 33
+          cogc: 40
+          methods: 8
+          maxCc: 12
+          maxCogC: 13
         name: CheckoutApi
         source: Ordering/CheckoutApi/CheckoutApi.cs
       -
@@ -240,6 +294,14 @@ apps:
               -
                 name: request
                 type: OrderServiceRequest
+        metrics:
+          loc: 133
+          lloc: 95
+          cc: 52
+          cogc: 52
+          methods: 14
+          maxCc: 11
+          maxCogC: 7
         name: OrderServiceClient
         source: Ordering/CheckoutApi/CheckoutApi.cs
       -
@@ -257,6 +319,14 @@ apps:
               -
                 name: request
                 type: PaymentsApiRequest
+        metrics:
+          loc: 92
+          lloc: 83
+          cc: 29
+          cogc: 41
+          methods: 7
+          maxCc: 10
+          maxCogC: 11
         name: PaymentsApiClient
         source: Ordering/CheckoutApi/CheckoutApi.cs
       -
@@ -274,8 +344,27 @@ apps:
               -
                 name: request
                 type: FraudCheckRequest
+        metrics:
+          loc: 176
+          lloc: 144
+          cc: 12
+          cogc: 7
+          methods: 8
+          maxCc: 4
+          maxCogC: 2
         name: FraudCheckClient
         source: Ordering/CheckoutApi/CheckoutApi.cs
+    metrics:
+      types: 10
+      annotatedTypes: 4
+      annotatedLloc: 371
+      loc: 594
+      lloc: 437
+      cc: 162
+      cogc: 176
+      methods: 45
+      maxCc: 12
+      maxCogC: 13
     app:
       name: CheckoutApi
       tags:
@@ -409,6 +498,14 @@ apps:
               -
                 name: basket
                 type: Basket
+        metrics:
+          loc: 69
+          lloc: 44
+          cc: 4
+          cogc: 2
+          methods: 2
+          maxCc: 3
+          maxCogC: 2
         name: OrderService
         source: Ordering/OrderService/OrderService.cs
       -
@@ -426,6 +523,14 @@ apps:
               -
                 name: request
                 type: OrdersDbRequest
+        metrics:
+          loc: 159
+          lloc: 143
+          cc: 36
+          cogc: 14
+          methods: 8
+          maxCc: 13
+          maxCogC: 9
         name: OrdersDbClient
         source: Ordering/OrderService/OrderService.cs
       -
@@ -443,6 +548,14 @@ apps:
               -
                 name: request
                 type: OrderEventsRequest
+        metrics:
+          loc: 105
+          lloc: 72
+          cc: 11
+          cogc: 9
+          methods: 4
+          maxCc: 5
+          maxCogC: 6
         name: OrderEventsClient
         source: Ordering/OrderService/OrderService.cs
       -
@@ -460,6 +573,14 @@ apps:
               -
                 name: request
                 type: StockReservationRequest
+        metrics:
+          loc: 68
+          lloc: 42
+          cc: 6
+          cogc: 4
+          methods: 3
+          maxCc: 4
+          maxCogC: 2
         name: StockReservationClient
         source: Ordering/OrderService/OrderService.cs
       -
@@ -477,8 +598,27 @@ apps:
               -
                 name: request
                 type: TaxEngineRequest
+        metrics:
+          loc: 108
+          lloc: 94
+          cc: 18
+          cogc: 13
+          methods: 7
+          maxCc: 4
+          maxCogC: 5
         name: TaxEngineClient
         source: Ordering/OrderService/OrderService.cs
+    metrics:
+      types: 24
+      annotatedTypes: 5
+      annotatedLloc: 395
+      loc: 777
+      lloc: 623
+      cc: 94
+      cogc: 175
+      methods: 214
+      maxCc: 13
+      maxCogC: 9
     app:
       name: OrderService
       tags:
@@ -510,6 +650,17 @@ apps:
     language: dotnet
   -
     collaborators: []
+    metrics:
+      types: 18
+      annotatedTypes: 1
+      annotatedLloc: 67
+      loc: 290
+      lloc: 220
+      cc: 76
+      cogc: 99
+      methods: 40
+      maxCc: 3
+      maxCogC: 4
     app:
       name: OrdersDb
       tags:
@@ -531,6 +682,17 @@ apps:
         componentSource: Ordering/OrdersDb/OrdersDb.cs
   -
     collaborators: []
+    metrics:
+      types: 15
+      annotatedTypes: 1
+      annotatedLloc: 31
+      loc: 292
+      lloc: 157
+      cc: 71
+      cogc: 56
+      methods: 33
+      maxCc: 5
+      maxCogC: 5
     app:
       name: OrderEvents
       tags:
@@ -606,6 +768,14 @@ apps:
               -
                 name: orderEvent
                 type: OrderEvent
+        metrics:
+          loc: 171
+          lloc: 150
+          cc: 29
+          cogc: 35
+          methods: 9
+          maxCc: 8
+          maxCogC: 11
         name: OrderReadModel
         source: Ordering/OrderReadModel/OrderReadModel.cs
       -
@@ -623,6 +793,14 @@ apps:
               -
                 name: request
                 type: OrderEventsRequest
+        metrics:
+          loc: 250
+          lloc: 214
+          cc: 16
+          cogc: 19
+          methods: 12
+          maxCc: 2
+          maxCogC: 2
         name: OrderEventsClient
         source: Ordering/OrderReadModel/OrderReadModel.cs
       -
@@ -640,8 +818,27 @@ apps:
               -
                 name: request
                 type: OrdersViewDbRequest
+        metrics:
+          loc: 143
+          lloc: 117
+          cc: 27
+          cogc: 35
+          methods: 9
+          maxCc: 8
+          maxCogC: 10
         name: OrdersViewDbClient
         source: Ordering/OrderReadModel/OrderReadModel.cs
+    metrics:
+      types: 11
+      annotatedTypes: 3
+      annotatedLloc: 481
+      loc: 692
+      lloc: 569
+      cc: 120
+      cogc: 110
+      methods: 48
+      maxCc: 8
+      maxCogC: 11
     app:
       name: OrderReadModel
       tags:
@@ -663,6 +860,17 @@ apps:
     language: dotnet
   -
     collaborators: []
+    metrics:
+      types: 17
+      annotatedTypes: 1
+      annotatedLloc: 75
+      loc: 340
+      lloc: 219
+      cc: 161
+      cogc: 208
+      methods: 59
+      maxCc: 4
+      maxCogC: 5
     app:
       name: OrdersViewDb
       tags:
@@ -760,6 +968,14 @@ apps:
               -
                 name: reason
                 type: string
+        metrics:
+          loc: 165
+          lloc: 131
+          cc: 51
+          cogc: 46
+          methods: 13
+          maxCc: 11
+          maxCogC: 8
         name: ReturnsApi
         source: Ordering/ReturnsApi/ReturnsApi.cs
       -
@@ -777,6 +993,14 @@ apps:
               -
                 name: request
                 type: OrderServiceRequest
+        metrics:
+          loc: 157
+          lloc: 134
+          cc: 54
+          cogc: 54
+          methods: 12
+          maxCc: 8
+          maxCogC: 6
         name: OrderServiceClient
         source: Ordering/ReturnsApi/ReturnsApi.cs
       -
@@ -794,6 +1018,14 @@ apps:
               -
                 name: request
                 type: RefundServiceRequest
+        metrics:
+          loc: 88
+          lloc: 48
+          cc: 4
+          cogc: 3
+          methods: 2
+          maxCc: 3
+          maxCogC: 3
         name: RefundServiceClient
         source: Ordering/ReturnsApi/ReturnsApi.cs
       -
@@ -811,8 +1043,27 @@ apps:
               -
                 name: request
                 type: LegacyErpRequest
+        metrics:
+          loc: 149
+          lloc: 131
+          cc: 10
+          cogc: 7
+          methods: 7
+          maxCc: 4
+          maxCogC: 3
         name: LegacyErpClient
         source: Ordering/ReturnsApi/ReturnsApi.cs
+    metrics:
+      types: 9
+      annotatedTypes: 4
+      annotatedLloc: 444
+      loc: 654
+      lloc: 499
+      cc: 129
+      cogc: 153
+      methods: 75
+      maxCc: 11
+      maxCogC: 8
     app:
       name: ReturnsApi
       tags:
@@ -837,4 +1088,4 @@ apps:
         componentSource: Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
-version: '0.11'
+version: '0.13'

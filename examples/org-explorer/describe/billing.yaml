@@ -58,6 +58,14 @@ apps:
               -
                 name: amountInCents
                 type: long
+        metrics:
+          loc: 115
+          lloc: 96
+          cc: 11
+          cogc: 10
+          methods: 8
+          maxCc: 3
+          maxCogC: 3
         name: PaymentsApi
         source: Billing/PaymentsApi/PaymentsApi.cs
       -
@@ -75,6 +83,14 @@ apps:
               -
                 name: request
                 type: PaymentGatewayRequest
+        metrics:
+          loc: 161
+          lloc: 135
+          cc: 17
+          cogc: 7
+          methods: 9
+          maxCc: 6
+          maxCogC: 5
         name: PaymentGatewayClient
         source: Billing/PaymentsApi/PaymentsApi.cs
       -
@@ -92,8 +108,27 @@ apps:
               -
                 name: request
                 type: VisaRequest
+        metrics:
+          loc: 97
+          lloc: 72
+          cc: 7
+          cogc: 6
+          methods: 3
+          maxCc: 3
+          maxCogC: 4
         name: VisaClient
         source: Billing/PaymentsApi/PaymentsApi.cs
+    metrics:
+      types: 19
+      annotatedTypes: 3
+      annotatedLloc: 303
+      loc: 525
+      lloc: 415
+      cc: 56
+      cogc: 55
+      methods: 164
+      maxCc: 6
+      maxCogC: 5
     app:
       name: PaymentsApi
       tags:
@@ -211,6 +246,14 @@ apps:
               -
                 name: chargeId
                 type: string
+        metrics:
+          loc: 161
+          lloc: 136
+          cc: 33
+          cogc: 16
+          methods: 11
+          maxCc: 9
+          maxCogC: 9
         name: PaymentGateway
         source: Billing/PaymentGateway/PaymentGateway.cs
       -
@@ -228,6 +271,14 @@ apps:
               -
                 name: request
                 type: StripeRequest
+        metrics:
+          loc: 181
+          lloc: 170
+          cc: 28
+          cogc: 28
+          methods: 11
+          maxCc: 7
+          maxCogC: 9
         name: StripeClient
         source: Billing/PaymentGateway/PaymentGateway.cs
       -
@@ -245,6 +296,14 @@ apps:
               -
                 name: request
                 type: VisaRequest
+        metrics:
+          loc: 64
+          lloc: 53
+          cc: 14
+          cogc: 7
+          methods: 3
+          maxCc: 11
+          maxCogC: 7
         name: VisaClient
         source: Billing/PaymentGateway/PaymentGateway.cs
       -
@@ -262,8 +321,27 @@ apps:
               -
                 name: request
                 type: LedgerServiceRequest
+        metrics:
+          loc: 232
+          lloc: 193
+          cc: 49
+          cogc: 24
+          methods: 14
+          maxCc: 9
+          maxCogC: 9
         name: LedgerServiceClient
         source: Billing/PaymentGateway/PaymentGateway.cs
+    metrics:
+      types: 15
+      annotatedTypes: 4
+      annotatedLloc: 552
+      loc: 810
+      lloc: 684
+      cc: 226
+      cogc: 126
+      methods: 145
+      maxCc: 11
+      maxCogC: 9
     app:
       name: PaymentGateway
       tags:
@@ -332,6 +410,14 @@ apps:
               -
                 name: entry
                 type: LedgerEntry
+        metrics:
+          loc: 158
+          lloc: 122
+          cc: 35
+          cogc: 14
+          methods: 14
+          maxCc: 4
+          maxCogC: 5
         name: LedgerService
         source: Billing/LedgerService/LedgerService.cs
       -
@@ -349,8 +435,27 @@ apps:
               -
                 name: request
                 type: LedgerDbRequest
+        metrics:
+          loc: 87
+          lloc: 76
+          cc: 47
+          cogc: 24
+          methods: 12
+          maxCc: 13
+          maxCogC: 8
         name: LedgerDbClient
         source: Billing/LedgerService/LedgerService.cs
+    metrics:
+      types: 25
+      annotatedTypes: 2
+      annotatedLloc: 198
+      loc: 492
+      lloc: 405
+      cc: 181
+      cogc: 229
+      methods: 79
+      maxCc: 13
+      maxCogC: 8
     app:
       name: LedgerService
       tags:
@@ -372,6 +477,17 @@ apps:
     language: dotnet
   -
     collaborators: []
+    metrics:
+      types: 9
+      annotatedTypes: 1
+      annotatedLloc: 78
+      loc: 270
+      lloc: 190
+      cc: 101
+      cogc: 130
+      methods: 31
+      maxCc: 5
+      maxCogC: 5
     app:
       name: LedgerDb
       tags:
@@ -465,6 +581,14 @@ apps:
               -
                 name: reason
                 type: string
+        metrics:
+          loc: 76
+          lloc: 44
+          cc: 16
+          cogc: 11
+          methods: 6
+          maxCc: 6
+          maxCogC: 5
         name: RefundService
         source: Billing/RefundService/RefundService.cs
       -
@@ -482,6 +606,14 @@ apps:
               -
                 name: request
                 type: PaymentGatewayRequest
+        metrics:
+          loc: 203
+          lloc: 170
+          cc: 46
+          cogc: 28
+          methods: 13
+          maxCc: 9
+          maxCogC: 10
         name: PaymentGatewayClient
         source: Billing/RefundService/RefundService.cs
       -
@@ -499,8 +631,27 @@ apps:
               -
                 name: request
                 type: LedgerServiceRequest
+        metrics:
+          loc: 155
+          lloc: 123
+          cc: 29
+          cogc: 41
+          methods: 8
+          maxCc: 6
+          maxCogC: 7
         name: LedgerServiceClient
         source: Billing/RefundService/RefundService.cs
+    metrics:
+      types: 23
+      annotatedTypes: 3
+      annotatedLloc: 337
+      loc: 594
+      lloc: 457
+      cc: 131
+      cogc: 186
+      methods: 107
+      maxCc: 9
+      maxCogC: 10
     app:
       name: RefundService
       tags:
@@ -556,6 +707,14 @@ apps:
               -
                 name: order
                 type: Order
+        metrics:
+          loc: 78
+          lloc: 55
+          cc: 14
+          cogc: 6
+          methods: 4
+          maxCc: 5
+          maxCogC: 6
         name: FraudCheck
         source: Billing/FraudCheck/FraudCheck.ts
       -
@@ -573,8 +732,27 @@ apps:
               -
                 name: request
                 type: FraudModelRequest
+        metrics:
+          loc: 79
+          lloc: 49
+          cc: 27
+          cogc: 32
+          methods: 6
+          maxCc: 14
+          maxCogC: 10
         name: FraudModelClient
         source: Billing/FraudCheck/FraudCheck.ts
+    metrics:
+      types: 12
+      annotatedTypes: 2
+      annotatedLloc: 104
+      loc: 277
+      lloc: 184
+      cc: 127
+      cogc: 88
+      methods: 63
+      maxCc: 14
+      maxCogC: 10
     app:
       name: FraudCheck
       tags:
@@ -609,8 +787,27 @@ apps:
               -
                 name: features
                 type: Record<string, number>
+        metrics:
+          loc: 105
+          lloc: 99
+          cc: 29
+          cogc: 32
+          methods: 9
+          maxCc: 9
+          maxCogC: 10
         name: FraudModel
         source: Billing/FraudModel/FraudModel.ts
+    metrics:
+      types: 20
+      annotatedTypes: 1
+      annotatedLloc: 99
+      loc: 297
+      lloc: 251
+      cc: 212
+      cogc: 165
+      methods: 129
+      maxCc: 9
+      maxCogC: 10
     app:
       name: FraudModel
       tags:
@@ -710,6 +907,14 @@ apps:
               -
                 name: orderPlaced
                 type: OrderPlaced
+        metrics:
+          loc: 213
+          lloc: 186
+          cc: 44
+          cogc: 31
+          methods: 11
+          maxCc: 13
+          maxCogC: 8
         name: InvoiceWorker
         source: Billing/InvoiceWorker/InvoiceWorker.cs
       -
@@ -727,6 +932,14 @@ apps:
               -
                 name: request
                 type: OrderEventsRequest
+        metrics:
+          loc: 68
+          lloc: 37
+          cc: 3
+          cogc: 3
+          methods: 2
+          maxCc: 2
+          maxCogC: 1
         name: OrderEventsClient
         source: Billing/InvoiceWorker/InvoiceWorker.cs
       -
@@ -744,6 +957,14 @@ apps:
               -
                 name: request
                 type: LedgerServiceRequest
+        metrics:
+          loc: 106
+          lloc: 92
+          cc: 9
+          cogc: 7
+          methods: 6
+          maxCc: 3
+          maxCogC: 3
         name: LedgerServiceClient
         source: Billing/InvoiceWorker/InvoiceWorker.cs
       -
@@ -761,8 +982,27 @@ apps:
               -
                 name: request
                 type: EmailGatewayRequest
+        metrics:
+          loc: 214
+          lloc: 180
+          cc: 20
+          cogc: 18
+          methods: 12
+          maxCc: 3
+          maxCogC: 2
         name: EmailGatewayClient
         source: Billing/InvoiceWorker/InvoiceWorker.cs
+    metrics:
+      types: 27
+      annotatedTypes: 4
+      annotatedLloc: 495
+      loc: 848
+      lloc: 702
+      cc: 306
+      cogc: 181
+      methods: 253
+      maxCc: 13
+      maxCogC: 8
     app:
       name: InvoiceWorker
       tags:
@@ -787,4 +1027,4 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.11'
+version: '0.13'
