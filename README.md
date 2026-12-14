@@ -16,6 +16,17 @@
   <a href="https://github.com/dburriss/haya-net/blob/main/LICENSE"><img src="https://img.shields.io/github/license/dburriss/haya-net" alt="License"></a>
 </p>
 
+## Goals
+
+Documentation goes stale in proportion to how far it sits from the code it describes. A code comment is easier to keep
+current than a Markdown file in the repo, and that is easier than a page in an external wiki. Haya is built on that:
+
+- **Put the meaning in the code.** Say what a class is for, and who it works with, right next to it, as an annotation.
+- **Generate the docs.** CRC documents, diagrams and catalogs come from those annotations, so they change when the code does.
+- **Highlight what matters.** Responsibilities and collaborators, not every type and method.
+- **Give threads to pull.** Every entry links back to source that is always up to date, so a reader can follow it into the code.
+- **Make it visual and explorable.** Diagrams and an interactive explorer, so you can find your own way around.
+
 ## Get started
 
 Install the tool and the attributes package (alpha, hence `--prerelease`; .NET 10 SDK required):
