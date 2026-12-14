@@ -55,12 +55,29 @@ module Site =
               DatadogCatalogPath,
               Datadog.generateCatalog { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" } apps ]
 
-    /// Every file of the site of a persisted index: the explorer (at components detail, as `diagram -f html -d components`
-    /// draws it) is built from the index's apps and the viewer settings, then `files`. Both CLIs call this so their output
-    /// is the same.
+    /// The detail the explorer is built at: always `Detail.Members` (classes, their constructors, members, dependencies and
+    /// metrics), unless the cache holds nothing at that depth (it was built from describe files without members and with no
+    /// type graphs), when it is `Detail.Components`.
+    let detailOfPersisted (persisted: Index.Persisted) (apps: Analysis.App list) : Detail =
+        let hasMembers =
+            apps
+            |> List.exists (fun a ->
+                a.Components |> List.exists (fun c -> not c.Members.IsEmpty || not c.Constructors.IsEmpty || not c.Dependencies.IsEmpty || c.Metrics.IsSome))
+        if not persisted.TypeGraphs.IsEmpty || hasMembers then Detail.Members else Detail.Components
+
+    /// What to tell the user when the explorer could not be built at members detail; None at full detail.
+    let fallbackNotice (persisted: Index.Persisted) : string option =
+        match Index.apps persisted with
+        | Ok apps when not apps.IsEmpty && detailOfPersisted persisted apps <> Detail.Members ->
+            Some "The cache was built from describe files without members: the explorer shows the classes only, with no constructors, members, dependencies or code metrics per class. Describe with --detail members --metrics, or build the cache from the solution."
+        | _ -> None
+
+    /// Every file of the site of a persisted index: the explorer (at members detail, see `detailOfPersisted`) is built from the
+    /// index's apps and the viewer settings, then `files`. Both CLIs call this so their output is the same.
     let filesOfPersisted (viewer: ViewerSettings) (persisted: Index.Persisted) (index: Index.Index) : Result<(string * string) list, string> =
         Index.apps persisted
-        |> Result.map (fun apps -> files (Explore.sprintHtmlWith viewer Detail.Components persisted.TypeGraphs apps) index @ catalogFiles apps)
+        |> Result.map (fun apps ->
+            files (Explore.sprintHtmlWith viewer (detailOfPersisted persisted apps) persisted.TypeGraphs apps) index @ catalogFiles apps)
 
     // ------------------------------------------------------------------------------------------ negotiation
 

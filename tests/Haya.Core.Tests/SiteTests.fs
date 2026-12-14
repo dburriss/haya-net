@@ -515,3 +515,36 @@ let ``The sort script reads data-sort, numbers as numbers and empty ones last`` 
     Assert.Contains("[data-sort]", SiteTheme.js)
     Assert.Contains("Number(kx) - Number(ky)", SiteTheme.js)
     Assert.Contains("localeCompare", SiteTheme.js)
+
+[<Fact>]
+let ``An app page lists its measured classes, worst first, and Code Metrics is its last section`` () =
+    let h = html metricRoutes.Value "apps/shop/alpha/index.html"
+    Assert.Contains("<th>Class</th><th>Lines of code</th><th>Cyclomatic</th><th>Cognitive</th><th>Worst method</th>", h)
+    // A1: 100 lines of code, cc 10, cognitive 20; A2 follows it (cognitive 0); A3 was not measured
+    Assert.Contains("<span class=\"m\" data-sort=\"2000\">20</span>", h)
+    Assert.Contains("cc 3, cognitive 3", h)
+    let last = h.LastIndexOf "<h2>"
+    let metrics = h.Substring last
+    Assert.StartsWith("<h2>Code Metrics</h2>", metrics)
+    Assert.Contains("<table", metrics)
+    Assert.True(metrics.IndexOf "A1" < metrics.IndexOf "A2")
+    Assert.DoesNotContain("A3", metrics)
+
+[<Fact>]
+let ``The app document has the classes with their metrics, an unmeasured app has none`` () =
+    let json p = Site.render explorer Site.Json (page metricRoutes.Value p)
+    let alpha = json "apps/shop/alpha/index.html"
+    Assert.Contains("\"classes\"", alpha)
+    Assert.Contains("\"name\": \"A1\"", alpha.Replace("\"name\":\"A1\"", "\"name\": \"A1\""))
+    Assert.DoesNotContain("\"classes\"", json "apps/legacy/foxtrot/index.html")
+    Assert.DoesNotContain("Cyclomatic", html metricRoutes.Value "apps/legacy/foxtrot/index.html")
+
+[<Fact>]
+let ``The explorer is at members detail unless the cache holds only what a describe file without members had`` () =
+    let full = Index.persist "2026-01-01T00:00:00Z" [ "Shop.sln" ] "lexical" QueryFixture.apps QueryFixture.typeGraphs
+    Assert.Equal(Detail.Members, Site.detailOfPersisted full QueryFixture.apps)
+    Assert.Equal(None, Site.fallbackNotice full)
+    let apps = [ appOf "Alpha" "Shop" "Team X" "" ]
+    let bare = Index.persist "2026-01-01T00:00:00Z" [ "alpha.json" ] "lexical" apps []
+    Assert.Equal(Detail.Components, Site.detailOfPersisted bare apps)
+    Assert.True((Site.fallbackNotice bare).IsSome)

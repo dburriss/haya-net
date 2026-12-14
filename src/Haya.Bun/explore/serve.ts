@@ -4,6 +4,8 @@
 import type { ViewerSettings } from "../fable_output/Haya.Core/Types.ts";
 import * as Serve from "../fable_output/Haya.Core/Serve.ts";
 import * as Cache from "./cache.ts";
+import { fallbackNotice } from "../fable_output/Haya.Core/Site.ts";
+import { value } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 
 /** How often a request may trigger the staleness check (a stat walk over the source tree). */
 export const checkIntervalMs = 2000;
@@ -37,6 +39,8 @@ export const listen = (src: ServeSource): Serving => {
   if (first.tag === 1) throw new Error(first.fields[0]);
   // the site being served; swapped whole, so a request reads a store and snapshot that belong together
   let current = { store: src.store, snapshot: first.fields[0] };
+  const notice = fallbackNotice(src.store.persisted);
+  if (notice !== undefined) src.say(`Note: ${value(notice)}`);
   let lastCheck = performance.now();
   let inflight: Promise<void> | undefined;
   // the change a failed rebuild was for: not retried until a newer or different file shows up

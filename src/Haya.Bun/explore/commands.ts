@@ -12,7 +12,7 @@ import * as Index from "../fable_output/Haya.Core/Index.ts";
 import * as Query from "../fable_output/Haya.Core/Query.ts";
 import * as QueryAnswer from "../fable_output/Haya.Core/QueryAnswer.ts";
 import * as QueryText from "../fable_output/Haya.Core/QueryText.ts";
-import { filesOfPersisted } from "../fable_output/Haya.Core/Site.ts";
+import { fallbackNotice, filesOfPersisted } from "../fable_output/Haya.Core/Site.ts";
 import { IO_combine, IO_write } from "../fable_output/Haya.Core/IO.ts";
 import { Noun_App, Noun_Owner, Noun_System, Noun_Type, type Noun_$union } from "../fable_output/Haya.Core/Resolve.ts";
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
@@ -491,7 +491,8 @@ export const siteGenerate = async (f: Flags, cwd: string, start: Start = saying(
   const files = Array.from(made.fields[0]);
   const folder = str(f, "output-path") ?? Config.outputPath(src.config, "site", "./site");
   for (const [path, content] of files) IO_write(IO_combine(folder, path), content);
-  return { code: 0, out: `Wrote ${files.length} files to ${folder}`, err: "" };
+  const notice = opt(fallbackNotice(src.store.persisted));
+  return { code: 0, out: `Wrote ${files.length} files to ${folder}`, err: notice === undefined ? "" : `Note: ${notice}` };
 };
 
 export interface ServeArgs {

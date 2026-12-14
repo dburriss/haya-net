@@ -51,6 +51,6 @@ persisted type graphs; they are not put on entities of unannotated types and no 
 - Old caches are rejected (index 0.4 to 0.5) and are rebuilt once. Old describe files still read.
 - App totals in a project shared by several apps can overlap by design; the system total cannot.
 - `Index.Unplaced` (the types of shared projects that no app reaches) is shown by `system ls` (text, compact and the JSON `unplaced`) and by the site's overview and systems list.
-- The site's page documents keep version 0.1: `metrics` is an optional key added to them.
+- The site's page documents keep version 0.1: `metrics` is an optional key added to them, and an app document has an optional `classes` (each measured class's own metrics). The site's explorer is always built at members detail, so the class panel shows them; it falls back to components when a describe-built cache holds no members. Code Metrics is the last section of every page and panel.
 - Viewer heat colouring is decided: the explorer can colour system and app borders by a metric, by percentile rank (ADR012 extended; see [Complexity colours](../explanation/complexity-colours.md)). The graph document is 0.11 (`metrics` on app and system nodes and on components).
 - Not decided here, tracked in the research notes: `haya hotspots`, a cognitive-load composite, a threshold-based share of complex methods.

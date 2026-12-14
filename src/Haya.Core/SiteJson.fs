@@ -70,6 +70,13 @@ module SiteJson =
     let private capabilityJson (c: CapabilityRow) =
         record [ yield "id", str c.Id; yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
 
+    let private classMetricsJson (r: ClassMetricsRow) =
+        record (
+            [ yield "name", str r.Class.Name
+              yield! opt "source" r.Class.Source
+              yield! opt "url" r.Class.Url
+              yield "metrics", Encode.codeMetrics r.Metrics ])
+
     let private header (kind: string) (page: Page) = [ "version", str Version; "kind", str kind; "path", str (pathOf page) ]
 
     /// The document of a page. The explorer's is a pointer to its html.
@@ -133,8 +140,9 @@ module SiteJson =
                 @ optItems "collaborators" collaboratorJson a.Collaborators
                 @ optItems "uses" connectionJson a.Uses
                 @ optItems "usedBy" connectionJson a.UsedBy
+                @ [ "explorer", str a.ExplorerLink ]
                 @ optTotals a.Totals
-                @ [ "explorer", str a.ExplorerLink ])
+                @ optItems "classes" classMetricsJson a.Classes)
         | Capabilities rows -> record (header "capabilities" p @ [ "capabilities", array capabilityJson rows ])
         | Explorer -> record (header "explorer" p @ [ "html", str ExplorerPath ])
 

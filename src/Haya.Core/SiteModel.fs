@@ -40,6 +40,9 @@ module SiteModel =
     /// repository ("" when the repository or the file is unknown, or the type is from a compiled reference).
     type ComponentRef = { Name: string; Source: string; Url: string }
 
+    /// One measured class of an app (ADR038): the class and its own size and complexity.
+    type ClassMetricsRow = { Class: ComponentRef; Metrics: Analysis.CodeMetrics }
+
     /// A responsibility of an app (a row of its CRC) and the components that carry it.
     type ResponsibilityRow = { Description: string; Components: ComponentRef list }
 
@@ -109,7 +112,9 @@ module SiteModel =
           /// Where the explorer opens on this app (a path with a hash, ADR019).
           ExplorerLink: string
           /// Size and complexity over the app's types (ADR038); None when not measured.
-          Totals: Analysis.CodeTotals option }
+          Totals: Analysis.CodeTotals option
+          /// The app's measured annotated classes, the most cognitively complex first; empty when none was measured.
+          Classes: ClassMetricsRow list }
 
     type Page =
         | Overview of Counts
@@ -424,7 +429,11 @@ module SiteModel =
                     { App = appInfo paths a; Types = types
                       Responsibilities = responsibilities
                       Collaborators = collaboratorsOf index paths components
-                      Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a; Totals = a.Totals } ]
+                      Uses = uses; UsedBy = usedBy; ExplorerLink = explorerLink a; Totals = a.Totals
+                      Classes =
+                        components
+                        |> List.choose (fun c -> c.Metrics |> Option.map (fun m -> { Class = componentRef c; Metrics = m }))
+                        |> List.sortBy (fun r -> -r.Metrics.CogC, r.Class.Name) } ]
 
         [ overview; ownerList ]
         @ ownerDetails

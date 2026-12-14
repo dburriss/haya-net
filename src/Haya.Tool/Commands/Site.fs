@@ -50,6 +50,7 @@ module SiteCommand =
             match Site.filesOfPersisted (Config.viewer cfg) store.Persisted store.Index with
             | Error e -> fail e
             | Ok files ->
+                Site.fallbackNotice store.Persisted |> Option.iter (eprintfn "Note: %s")
                 let folder = output |> Option.defaultWith (fun () -> Config.outputPath cfg "site" defaultOutput)
                 for (path, content) in files do
                     IO.write (IO.combine folder path) content |> ignore
@@ -93,6 +94,7 @@ module SiteCommand =
             match Serve.prepare viewer store0.Persisted store0.Index with
             | Error e -> return fail e
             | Ok snapshot0 ->
+                Site.fallbackNotice store0.Persisted |> Option.iter (eprintfn "Note: %s")
                 let options: Serve.Options = { Cors = cors }
                 let realPort = if port = 0 then freePort () else port
                 let listener = new HttpListener()

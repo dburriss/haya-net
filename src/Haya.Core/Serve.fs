@@ -36,7 +36,7 @@ module Serve =
     let prepare (viewer: ViewerSettings) (persisted: Index.Persisted) (index: Index.Index) : Result<Snapshot, string> =
         Index.apps persisted
         |> Result.map (fun apps ->
-            let snapshot = ofIndex (Explore.sprintHtmlWith viewer Detail.Components persisted.TypeGraphs apps) index
+            let snapshot = ofIndex (Explore.sprintHtmlWith viewer (Site.detailOfPersisted persisted apps) persisted.TypeGraphs apps) index
             { snapshot with Assets = Site.catalogFiles apps |> List.fold (fun m (p, c) -> Map.add p c m) snapshot.Assets })
 
     let private assetTypes =
