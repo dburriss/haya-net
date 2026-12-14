@@ -179,4 +179,4 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.13'
+version: '0.14'

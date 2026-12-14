@@ -3,6 +3,7 @@
 Date: 2026-12-14  
 Status: Accepted  
 Author: dburriss  
+Amended by: [ADR039](ADR039-describe-carries-system-metrics.md) (persistence: describe 0.14 and index 0.6)  
 Builds on: [ADR018](ADR018-component-dependencies.md) (the type graph), [ADR023](ADR023-agent-query-index.md) and [ADR024](ADR024-query-cli-grammar.md) (the index), [ADR027](ADR027-app-and-user-attributes.md) (which app a class belongs to)
 
 ### Context
@@ -43,7 +44,7 @@ classes. A system counts distinct types, so overlap is not counted twice; types 
 explore commands, MCP and `site generate` / `site serve` show them. The measuring is syntactic: it binds no code. With the switch on and nothing else asking for edges, the type graph is built from
 declarations only. The TypeScript analyser leaves Haya's own annotations package and test files unmeasured, as the C# one leaves test projects.
 
-**Persistence.** Describe format 0.13 (optional `metrics`), index format 0.5. Per-type values are kept on every measured type node, because the cache reload recomputes the roll-ups from the
+**Persistence** (the cache reload below is replaced by [ADR039](ADR039-describe-carries-system-metrics.md): the roll-ups are worked out from the described apps). Describe format 0.13 (optional `metrics`), index format 0.5. Per-type values are kept on every measured type node, because the cache reload recomputes the roll-ups from the
 persisted type graphs; they are not put on entities of unannotated types and no query prints them.
 
 ### Consequences

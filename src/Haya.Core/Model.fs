@@ -179,6 +179,30 @@ type CodeTotals = {
     AnnotatedLloc: int
 }
 
+/// One type of a project shared by several apps (ADR039), kept so a system's total can count it once. Identified by where it is
+/// declared (`Source`, `Name`), as a component is: the type graph's `Key` differs between the analysers and is never written out.
+type SharedType = {
+    Name: string
+    /// Relative to the analysed root, as for a component.
+    Source: string
+    /// An annotated class (it counts in `AnnotatedTypes` and `AnnotatedLloc`).
+    Annotated: bool
+    Metrics: CodeMetrics
+}
+
+/// What a describe file keeps so that totals above the app can be rebuilt without the type graph (ADR039): the part of an
+/// app's code that adding the apps up would count twice, and the code no app owns. Only written when the analysed code has
+/// projects that belong to no single app.
+type SharedCode = {
+    /// The totals of the app's types in its own projects: `App.Metrics` without the shared types below.
+    Own: CodeTotals
+    /// The measured types of the shared projects that the app owns or reaches, by key.
+    Types: SharedType list
+    /// The measured types of the shared projects that no app of the analysis owns or reaches. Written on every app of the
+    /// analysis, so any subset of its apps still says it; a type that an app of another file reaches is placed (see `Totals.unplaced`).
+    Unplaced: SharedType list
+}
+
 /// Another annotated class of the same app that a class reaches in code (ADR018): directly, or through unannotated types.
 type ComponentDependency = {
     /// The class reached.
@@ -226,6 +250,8 @@ type App = {
     Components: ComponentDetail list
     /// Size and complexity of the app's code, over every analysed type of the app (ADR038); None when not measured.
     Metrics: CodeTotals option
+    /// The shared-project part of `Metrics` and the unplaced code (ADR039); None when there are no shared projects, or when not measured.
+    Shared: SharedCode option
 }
 
 module App =
@@ -238,7 +264,8 @@ module App =
           Importants = descriptors |> Descriptor.importants
           Language = Language.Unknown
           Components = []
-          Metrics = None }
+          Metrics = None
+          Shared = None }
 
     /// The same app with the details of its classes, in the shared order (`ComponentDetail.normalise`).
     let withComponents (components: ComponentDetail list) (app: App) =
@@ -564,7 +591,8 @@ module Partition =
                   Importants = mine |> List.choose (function Important i -> Some { i with App = "" } | _ -> None)
                   Language = Language.Unknown
                   Components = []
-                  Metrics = None }
+                  Metrics = None
+                  Shared = None }
                 |> App.withComponents comps
             // the projects whose own app this is: where it is declared, and the projects that join it
             let theirs =

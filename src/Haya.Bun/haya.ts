@@ -29,7 +29,7 @@ import { apps as decodeApps, isDescribeFile } from "./fable_output/Haya.Core/Dec
 import { apps as mergeApps } from "./fable_output/Haya.Core/Merge.ts";
 import { serialize } from "./fable_output/Haya.Core/Describe.ts";
 import { sprintMarkdown } from "./fable_output/Haya.Core/Crc.ts";
-import { generateDiagramWith } from "./fable_output/Haya.Core/Diagram.ts";
+import { generateDiagram } from "./fable_output/Haya.Core/Diagram.ts";
 import { generateCatalog } from "./fable_output/Haya.Core/Backstage.ts";
 import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.Core/Datadog.ts";
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
@@ -257,7 +257,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const html = format === "html";
       const out = argv["output-path"] ?? Config.outputPath(cfg, "diagram", html ? "./diagram.html" : "./c4-system-context.mermaid");
       const cmd = new DiagramCommand(ofArray(argv.inputPaths), out, details[detail], html ? DiagramFormat.Html : DiagramFormat.Mermaid, Config.viewer(cfg), process.cwd());
-      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds, tg) => generateDiagramWith(cmd, ofArray(tg), ds), Config.repository(cfg), detail === "members", busyOn(), html);
+      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), html);
     },
   )
   .command(siteCommand(dispatchSite))

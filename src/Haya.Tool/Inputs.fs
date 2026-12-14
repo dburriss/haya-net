@@ -65,7 +65,7 @@ module Inputs =
                             let name = match p.App.Info with Some m -> m.Name | None -> ""
                             let mine = nodes |> List.filter (belongs p)
                             let keys = mine |> List.map (_.Key) |> Set.ofList
-                            yield { Index.TypeGraph.App = name; Nodes = mine; Edges = edges |> List.filter (fun e -> keys.Contains e.From); PoolKeys = []; Shared = false } ]
+                            yield { Index.TypeGraph.App = name; Nodes = mine; Edges = edges |> List.filter (fun e -> keys.Contains e.From) } ]
                     let pool = nodes |> List.filter (fun n -> not (partitioned |> List.exists (fun p -> belongs p n)))
                     Index.attribute partitioned own pool edges
                 | None -> partitioned |> List.map (_.App), []

@@ -203,7 +203,7 @@ let ``resolveAny takes the app when an app and its main type share an exact name
     let node : Index.TypeGraph =
         { App = "Dispatch"
           Nodes = [ { Key = "Dispatch::global::Shop.Dispatch"; Name = "Dispatch"; Source = "Dispatch.cs"; Abstract = false; Line = 1; Metrics = None } ]
-          Edges = [] ; PoolKeys = []; Shared = false }
+          Edges = [] }
     let both = Index.ofGraph (Graph.ofApps Detail.Members apps) (node :: typeGraphs)
     Assert.Equal("app", (found (Resolve.resolveAny both "Dispatch")).Kind)
     // the type is still reachable by naming the kind

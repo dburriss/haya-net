@@ -100,7 +100,7 @@ so read it together with the panel's numbers (the panel shows the same rows as `
 
 A level stays plain when fewer than 3 of its nodes were measured (there is nothing to rank) or when every value is equal. A node with no
 metrics (an app known only from a collaborator, a system outside what you documented) is plain too. A system is ranked by its own
-roll-up, not by its apps.
+roll-up, not by its apps. That roll-up counts a type that several apps share once, and a graph built from describe files alone has it too (describe 0.14, [ADR039](../adr/ADR039-describe-carries-system-metrics.md)).
 
 ## Changing the numbers
 

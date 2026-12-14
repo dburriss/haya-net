@@ -125,4 +125,4 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
     language: dotnet
 detail: apps
-version: '0.13'
+version: '0.14'

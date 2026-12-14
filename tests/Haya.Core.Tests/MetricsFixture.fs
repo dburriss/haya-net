@@ -24,7 +24,7 @@ let private appOf name system owner (components: ComponentDetail list) : App =
 
 let private partitioned (app: App) projects : PartitionedApp = { App = app; Projects = projects }
 
-let private ownGraph name nodes : Index.TypeGraph = { App = name; Nodes = nodes; Edges = []; PoolKeys = []; Shared = false }
+let private ownGraph name nodes : Index.TypeGraph = { App = name; Nodes = nodes; Edges = [] }
 
 let private edge f t : TypeEdge = { From = f; To = t; Inherits = false }
 

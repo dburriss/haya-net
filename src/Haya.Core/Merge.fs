@@ -50,6 +50,14 @@ module Merge =
                         match existing.Metrics, app.Metrics with
                         | Some x, Some y -> Some (Totals.combine x y)
                         | x, None -> x
-                        | None, y -> y }
+                        | None, y -> y
+                      // the shared types are joined by key, so a type that both parts hold counts once in a system (ADR039)
+                      Shared =
+                        if existing.Shared.IsNone && app.Shared.IsNone then None
+                        else
+                            match Totals.sharedOf existing, Totals.sharedOf app with
+                            | Some x, Some y -> Some (Totals.combineShared x y)
+                            | x, None -> x
+                            | None, y -> y }
                 acc |> List.mapi (fun j x -> if j = i then merged else x), warnings @ extra
         input |> List.fold step ([], [])

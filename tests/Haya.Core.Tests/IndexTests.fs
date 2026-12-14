@@ -64,9 +64,7 @@ let private typeGraph : Index.TypeGraph =
           edge facade iface true
           edge service repo false
           edge service service false                                   // a self edge is dropped
-          { From = service.Key; To = "Orders::global::Not.There"; Inherits = false } ] // an unknown node is dropped
-      PoolKeys = []
-      Shared = false }
+          { From = service.Key; To = "Orders::global::Not.There"; Inherits = false } ] } // an unknown node is dropped
 
 let private build () =
     Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ typeGraph ]
@@ -132,7 +130,7 @@ let ``TypeScript keys use the type name`` () =
 let ``A duplicate id gets ~2, ~3 in a fixed order`` () =
     let at source line key = { Key = key; Name = "Dup"; Source = source; Abstract = false; Line = line; Metrics = None }
     let nodes = [ at "b.cs" 1 "A::global::N.Dup"; at "a.cs" 9 "B::global::N.Dup"; at "a.cs" 2 "C::global::N.Dup" ]
-    let g : Index.TypeGraph = { App = "Orders"; Nodes = nodes; Edges = [] ; PoolKeys = []; Shared = false }
+    let g : Index.TypeGraph = { App = "Orders"; Nodes = nodes; Edges = [] }
     let build order = Index.ofGraph (Graph.ofApps Detail.Members [ app ]) [ { g with Nodes = order } ]
     let a = build nodes
     let b = build (List.rev nodes)
@@ -339,7 +337,7 @@ let private example =
             let! a = sln |> Descriptors.getAnalysisWithOptions { Members = true; TypeGraph = true; Metrics = false } Roslyn.ReferenceOptions.none "" Descriptors.attributeNames
             let apps = [ App.ofDescriptors a.Descriptors |> App.withComponents a.Components ]
             let nodes, edges = a.TypeGraph.Value
-            let ix = Index.ofGraph (Graph.ofApps Detail.Members apps) [ { App = "PaymentsApi"; Nodes = nodes; Edges = edges ; PoolKeys = []; Shared = false } ]
+            let ix = Index.ofGraph (Graph.ofApps Detail.Members apps) [ { App = "PaymentsApi"; Nodes = nodes; Edges = edges } ]
             return ix
         } |> Async.AwaitTask |> Async.RunSynchronously)
 
@@ -388,7 +386,7 @@ let private impactIndex () =
           appOf "Db" "Team D" []
           appOf "Reports" "Team R" [ "Db", Direction.Upstream ]
           { appOf "Reports2" "Team R" [] with Collaborators = [ person ] } ]
-    let tg : Index.TypeGraph = { App = "Db"; Nodes = [ tnode "Db::global::Shop.Db.Store" "Store" 1 ]; Edges = [] ; PoolKeys = []; Shared = false }
+    let tg : Index.TypeGraph = { App = "Db"; Nodes = [ tnode "Db::global::Shop.Db.Store" "Store" 1 ]; Edges = [] }
     Index.ofGraph (Graph.ofApps Detail.Members apps) [ tg ]
 
 let private affected (i: Index.Impact) = i.Affected |> List.map (fun a -> a.Entity.Name, a.Hop)

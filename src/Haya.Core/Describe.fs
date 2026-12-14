@@ -22,8 +22,11 @@ module Describe =
     /// `repository.default`) when the describe file is made (ADR037).
     /// 0.13 added the optional `metrics` of an app (size and complexity over its analysed types) and of a class at `--detail members`
     /// (ADR038). Older files are still read: no `metrics` means not measured.
+    /// 0.14 added the optional `shared` of an app, written when the analysed code has projects that belong to no single app: the app's
+    /// own totals, the measured shared types it owns or reaches and the unplaced ones, so a system's total counts each type once even
+    /// when read from describe files alone (ADR039). Older files are still read: a system total is then the sum of the apps' totals.
     [<Literal>]
-    let Version = "0.13"
+    let Version = "0.14"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

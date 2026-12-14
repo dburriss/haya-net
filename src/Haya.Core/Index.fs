@@ -11,9 +11,10 @@ module Index =
 
     /// Version of the persisted index document. 0.3 added `Important` to an entity (ADR028). 0.4 followed the describe document's
     /// `interaction` of a collaborator (ADR030): an older cache has no interactions, so it is rebuilt rather than read.
-    /// 0.5 added the code metrics of types and apps and the `shared` type graph (ADR038).
+    /// 0.5 added the code metrics of types and apps and the `shared` type graph (ADR038). 0.6 followed describe 0.14 (ADR039): the shared
+    /// types and the unplaced code are in the described apps, so the type graphs are only the apps' own, with no `poolKeys` or `shared` one.
     [<Literal>]
-    let Version = "0.5"
+    let Version = "0.6"
 
     module internal Text =
         open System
@@ -107,12 +108,7 @@ module Index =
     type TypeGraph =
         { App: string
           Nodes: TypeNode list
-          Edges: TypeEdge list
-          /// The keys of the types of projects that belong to no single app that this app owns or reaches (ADR038); they are
-          /// the nodes of the `Shared` graph. Empty when every type of the app is in its own projects.
-          PoolKeys: string list
-          /// The types of projects that belong to no single app (`App` is ""). Only measured, never made into entities.
-          Shared: bool }
+          Edges: TypeEdge list }
 
     type Entity =
         { /// `sys:<node id>`, `app:<node id>`, `user:<node id>` or `t:<FQN>` (`~2`, `~3` on a duplicate).
@@ -299,8 +295,7 @@ module Index =
     let ofGraph (graph: Graph.Graph) (typeGraphs: TypeGraph list) : Index =
         let nodeById = graph.Nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
         let appNodes = graph.Nodes |> List.filter (fun n -> n.Kind = Graph.NodeKind.App)
-        // the shared graph only feeds the metrics (ADR038); its types are not entities
-        let entityGraphs = typeGraphs |> List.filter (fun tg -> not tg.Shared)
+        let entityGraphs = typeGraphs
         let findApp (name: string) =
             if name = "" then None
             else
@@ -385,25 +380,14 @@ module Index =
                 Constructors = c.Comp |> Option.map (_.Constructors) |> Option.defaultValue []
                 Metrics = c.Comp |> Option.bind (_.Metrics) }
 
-        // ---- the metrics of apps (as described) and of systems (their apps' types, each counted once) and the unplaced types
-        let annotatedNames = appNodes |> List.collect (fun a -> a.Components |> List.map (fun c -> c.Name, c.Source)) |> Set.ofList
-        let isAnnotated (n: TypeNode) = annotatedNames.Contains (n.Name, n.Source)
-        let sharedByKey = typeGraphs |> List.filter (_.Shared) |> List.collect (_.Nodes) |> List.map (fun n -> n.Key, n) |> Map.ofList
-        let appGraphs = entityGraphs |> List.choose (fun tg -> findApp tg.App |> Option.map (fun a -> a, tg))
-        let totalsOfSystem (sys: Graph.Node) =
-            let mine = appGraphs |> List.filter (fun (a, _) -> a.Parent = Some sys.Id) |> List.map snd
-            Totals.ofSystem isAnnotated sharedByKey (mine |> List.map (fun tg -> tg.Nodes, tg.PoolKeys)) |> Totals.nonEmpty
-        let unplaced =
-            let placed = typeGraphs |> List.collect (_.PoolKeys) |> Set.ofList
-            sharedByKey |> Map.toList |> List.filter (fun (k, _) -> not (placed.Contains k)) |> List.map snd
-            |> Totals.ofNodes isAnnotated |> Totals.nonEmpty
+        // ---- the metrics of apps and of systems come from the described apps (ADR039): the graph holds them, with the unplaced code
+        let unplaced = graph.Unplaced
 
         let nodeEntity (n: Graph.Node) =
             let system = if n.Kind = Graph.NodeKind.System then n.Name else systemOf n
             { emptyEntity with
                 Totals = (match n.Kind with
-                          | Graph.NodeKind.System -> totalsOfSystem n
-                          | Graph.NodeKind.App -> n.Metrics
+                          | Graph.NodeKind.System | Graph.NodeKind.App -> n.Metrics
                           | _ -> None)
                 Id = nodeEntityId n
                 Kind = (match n.Kind with
@@ -502,7 +486,8 @@ module Index =
     ///   reach: breadth first over the edges, through unannotated types, stopping at an annotated class (as ADR018); reaching
     ///   an abstract type by use also reaches its implementers. A type several apps reach counts in each of them.
     /// - A pool type no app owns or reaches is unplaced.
-    /// The apps come back with their `Metrics`, their graphs with `PoolKeys`, and, when there is a pool, a `Shared` graph of it.
+    /// The apps come back with their `Metrics` and, when there is a pool, their `Shared` (ADR039): their own totals, the pool types
+    /// they count and the unplaced ones, which is all a describe file needs to rebuild system totals. The graphs are the apps' own.
     let attribute (apps: PartitionedApp list) (own: TypeGraph list) (pool: TypeNode list) (edges: TypeEdge list) : Haya.Core.Analysis.App list * TypeGraph list =
         let componentsOf (p: PartitionedApp) = p.App.Components |> List.map (fun c -> c.Name, c.Source) |> Set.ofList
         let annotated = apps |> List.map componentsOf |> List.fold Set.union Set.empty
@@ -530,23 +515,33 @@ module Index =
                     walk (Set.union seen (Set.ofList next)) next
             walk (Set.ofList starts) starts
         let named (p: PartitionedApp) = match p.App.Info with Some i -> i.Name | None -> ""
+        let sharedType (n: TypeNode) : SharedType option =
+            n.Metrics |> Option.map (fun m -> { Name = n.Name; Source = n.Source; Annotated = isAnnotated n; Metrics = m })
         let results =
             apps
             |> List.map (fun p ->
                 let graph =
                     own |> List.tryFind (fun g -> g.App = named p)
-                    |> Option.defaultValue { App = named p; Nodes = []; Edges = []; PoolKeys = []; Shared = false }
+                    |> Option.defaultValue { App = named p; Nodes = []; Edges = [] }
                 let mine = componentsOf p
                 let starts = allNodes |> List.filter (fun n -> mine.Contains (n.Name, n.Source)) |> List.map (_.Key)
                 let reached = if pool.IsEmpty then Set.empty else reachedFrom starts
                 let owned =
                     pool |> List.filter (fun n -> if isAnnotated n then mine.Contains (n.Name, n.Source) else reached.Contains n.Key)
+                let ownTotals = Totals.ofNodes isAnnotated graph.Nodes
                 let totals = Totals.ofNodes isAnnotated (graph.Nodes @ owned) |> Totals.nonEmpty
-                { p.App with Metrics = totals }, { graph with PoolKeys = owned |> List.map (_.Key) |> List.sort })
-        let shared =
-            if pool.IsEmpty then []
-            else [ { App = ""; Nodes = pool; Edges = []; PoolKeys = []; Shared = true } ]
-        results |> List.map fst, (results |> List.map snd) @ shared
+                let keys (ns: TypeNode list) = ns |> List.choose sharedType |> List.sortBy Totals.sharedIdentity
+                p.App, graph, ownTotals, totals, keys owned, owned |> List.map (_.Key))
+        let placed = results |> List.collect (fun (_, _, _, _, _, ks) -> ks) |> Set.ofList
+        let unplaced = pool |> List.filter (fun n -> not (placed.Contains n.Key)) |> List.choose sharedType |> List.sortBy Totals.sharedIdentity
+        let apps' =
+            results
+            |> List.map (fun (app, _, ownTotals, totals, owned, _) ->
+                { app with
+                    Metrics = totals
+                    // nothing measured in the shared projects (none, or the analyser leaves them unmeasured): the total is all the app's own
+                    Shared = if totals.IsNone || (owned.IsEmpty && unplaced.IsEmpty) then None else Some { Own = ownTotals; Types = owned; Unplaced = unplaced } })
+        apps', results |> List.map (fun (_, g, _, _, _, _) -> g)
 
     // ------------------------------------------------------------------------------------------ queries
 
@@ -922,10 +917,7 @@ module Index =
         Json.record
             [ "app", Json.str tg.App
               "nodes", tg.Nodes |> Json.array node
-              "edges", tg.Edges |> Json.array edge
-              // optional (0.5): only written when the app owns or reaches types of projects shared by several apps
-              if not tg.PoolKeys.IsEmpty then "poolKeys", Json.strings tg.PoolKeys
-              if tg.Shared then "shared", JsonValue.Boolean true ]
+              "edges", tg.Edges |> Json.array edge ]
 
     let private typeGraphOfJson (v: JsonValue) : TypeGraph =
         { App = Json.getStr "app" v
@@ -936,9 +928,7 @@ module Index =
                     Abstract = Json.getBool "abstract" n; Line = Json.getInt "line" n; Metrics = Decode.optionalMetrics n })
           Edges =
               Json.items "edges" v
-              |> List.map (fun e -> { From = Json.getStr "from" e; To = Json.getStr "to" e; Inherits = Json.getBool "inherits" e })
-          PoolKeys = Json.items "poolKeys" v |> List.choose (function JsonValue.String s -> Some s | _ -> None)
-          Shared = Json.getBool "shared" v }
+              |> List.map (fun e -> { From = Json.getStr "from" e; To = Json.getStr "to" e; Inherits = Json.getBool "inherits" e }) }
 
     /// `index.json`: `{ version, createdAt, inputs, search, describe, typeGraphs }`.
     let encode (p: Persisted) : string =

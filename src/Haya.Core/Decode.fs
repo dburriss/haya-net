@@ -55,12 +55,27 @@ module Decode =
     /// The optional `metrics` of a class (0.13); missing means not measured.
     let optionalMetrics (v: JsonValue) : CodeMetrics option = prop "metrics" v |> Option.map codeMetricsOf
 
+    /// A `metrics` object of an app, or the `own` of its `shared` (ADR038, ADR039).
+    let private totalsOf (m: JsonValue) : CodeTotals =
+        { Total = codeMetricsOf m; Types = intOf "types" m
+          AnnotatedTypes = intOf "annotatedTypes" m; AnnotatedLloc = intOf "annotatedLloc" m }
+
     /// The optional `metrics` of an app (0.13); missing means not measured.
-    let optionalTotals (v: JsonValue) : CodeTotals option =
-        prop "metrics" v
-        |> Option.map (fun m ->
-            { Total = codeMetricsOf m; Types = intOf "types" m
-              AnnotatedTypes = intOf "annotatedTypes" m; AnnotatedLloc = intOf "annotatedLloc" m })
+    let optionalTotals (v: JsonValue) : CodeTotals option = prop "metrics" v |> Option.map totalsOf
+
+    let private sharedType (v: JsonValue) : SharedType =
+        { Name = str "name" v
+          Source = str "source" v
+          Annotated = (match prop "annotated" v with Some (JsonValue.Boolean b) -> b | _ -> false)
+          Metrics = (match prop "metrics" v with Some m -> codeMetricsOf m | None -> CodeMetrics.zero) }
+
+    /// The optional `shared` of an app (0.14, ADR039); missing means no shared projects, or not measured.
+    let optionalShared (v: JsonValue) : SharedCode option =
+        prop "shared" v
+        |> Option.map (fun s ->
+            { Own = (match prop "own" s with Some o -> totalsOf o | None -> Totals.empty)
+              Types = items "types" s |> List.map sharedType
+              Unplaced = items "unplaced" s |> List.map sharedType })
 
     /// The optional `tags` array (0.10); missing means none.
     let private tags (v: JsonValue) =
@@ -216,7 +231,7 @@ module Decode =
         // 0.5 at `--detail members`; missing (and in 0.0 to 0.4) means none
         |> App.withComponents (items "components" doc |> List.map componentDetail)
         // 0.13; missing means not measured
-        |> fun (a: App) -> { a with Metrics = optionalTotals doc }
+        |> fun (a: App) -> { a with Metrics = optionalTotals doc; Shared = optionalShared doc }
 
     /// Version 0.1 documents hold an `apps` array; version 0.0 documents are a single app.
     let private ofDocument (doc: JsonValue) : Result<App list, string> =

@@ -169,8 +169,9 @@ const mapMetrics = (value: unknown, f: (o: Record<string, unknown>, key: string)
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      // `unplaced` (the code of shared projects no app reaches, `system ls` and the site's overview) is a metrics object too
-      if ((k === "metrics" || k === "unplaced") && v && typeof v === "object") {
+      // `unplaced` (the code of shared projects no app reaches, `system ls` and the site's overview) is a metrics object too; so is the `own`
+      // of an app's `shared` (ADR039). In a describe file `unplaced` is a list of types, each with its `metrics`, and is walked as any list.
+      if ((k === "metrics" || k === "own" || (k === "unplaced" && !Array.isArray(v))) && v && typeof v === "object") {
         const mapped = f(v as Record<string, unknown>, k);
         if (mapped !== undefined) out[k] = mapped;
       } else out[k] = mapMetrics(v, f);
@@ -187,6 +188,18 @@ const mapJson = (text: string, f: (o: Record<string, unknown>, key: string) => R
   }
 };
 const maskMetrics = (text: string) => mapJson(text, (o) => Object.fromEntries(Object.keys(o).map((k) => [k, 0]))) ?? text;
+// The C# custom-attributes example keeps its attribute definitions in a project of their own that no app owns (so they are unplaced code,
+// carried in `shared`, ADR039); the TypeScript twin is one package, in which they are the app's own types. The two fixtures differ in
+// layout there, so that file is compared without `shared`.
+const withoutShared = (text: string) => {
+  try {
+    const doc = JSON.parse(text);
+    for (const app of doc.apps ?? []) delete app.shared;
+    return JSON.stringify(doc, null, 2);
+  } catch {
+    return text;
+  }
+};
 const withoutMetrics = (text: string) => {
   // an `unplaced` object stays (empty) so that it is checked to be there on both sides, or on neither
   const asJson = mapJson(text, (_o, key) => (key === "unplaced" ? {} : undefined));
@@ -214,7 +227,7 @@ const withoutMetrics = (text: string) => {
     .replace(/<dl class="facts"><\/dl>/g, "");
 };
 const check = (file: string, net: string, actual: string, say: (line: string) => void = console.log) => {
-  const norm = file.includes("describe-metrics") ? maskMetrics : file.endsWith(".html") ? withoutMetrics : (t: string) => t;
+  const norm = file.includes("describe-metrics") ? (file.startsWith("custom-") ? (t: string) => maskMetrics(withoutShared(t)) : maskMetrics) : file.endsWith(".html") ? withoutMetrics : (t: string) => t;
   const expected = norm(readFileSync(net, "utf8"));
   actual = norm(actual);
   if (file.includes("describe-metrics")) writeFileSync(net, expected);
@@ -316,6 +329,7 @@ compareExamples(
     ["src/admin/admin-portal.ts", "Admin/AdminPortal.cs"],
     ["src/admin/refunds-page.ts", "Admin/RefundsPage.cs"],
     ["src/shared/audit-log.ts", "Shared/AuditLog.cs"],
+    ["src/shared/legacy-report.ts", "Shared/LegacyReport.cs"],
     ["src/storefront/pricing-rules.ts", "Storefront/PricingRules.cs"],
     ["src/storefront/discount-codes.ts", "Storefront/DiscountCodes.cs"],
   ],

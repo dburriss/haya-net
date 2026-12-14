@@ -161,9 +161,8 @@ describe("cache", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     const graphs = Array.from(built.value.persisted.TypeGraphs);
-    // one graph per app, and the types of the packages that belong to no app (the annotations package) in the shared one (ADR038)
-    expect(graphs.filter((g) => !g.Shared).length).toBe(2);
-    expect(graphs.filter((g) => g.Shared).length).toBe(1);
+    // one graph per app; the types of the packages that belong to no app (the annotations package) are in the apps' `Shared` (ADR039)
+    expect(graphs.length).toBe(2);
     expect(graphs.every((g) => Array.from(g.Nodes).length > 0)).toBe(true);
   });
 });

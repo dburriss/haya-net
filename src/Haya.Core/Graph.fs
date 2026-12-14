@@ -66,8 +66,8 @@ module Graph =
           Responsibilities: string list
           /// Apps with a `Meta` only: each class that carries a responsibility or collaborator, once, by name then source.
           Components: Component list
-          /// Apps: size and complexity over every analysed type of the app (ADR038), when measured. Systems: the totals of their apps
-          /// added up here (a type that several apps share is counted in each; `Index` has the exact figure).
+          /// Apps: size and complexity over every analysed type of the app (ADR038), when measured. Systems: the types of their apps,
+          /// each counted once (`Totals.ofApps`, ADR039).
           Metrics: CodeTotals option }
 
     type Edge =
@@ -86,7 +86,8 @@ module Graph =
           /// The ids of the classes at the `To` end, as `FromComponents`.
           ToComponents: string list }
 
-    type Graph = { Nodes: Node list; Edges: Edge list }
+    /// `Unplaced`: the code of shared projects that no app owns or reaches (ADR038, ADR039), when measured.
+    type Graph = { Nodes: Node list; Edges: Edge list; Unplaced: CodeTotals option }
 
     let private emptyNode =
         { Id = ""; Kind = NodeKind.App; Name = ""; Parent = None; OwnSystem = false; HasMeta = false
@@ -244,10 +245,10 @@ module Graph =
             |> List.distinct
             |> List.filter (fun s -> s <> "")
             |> List.map (fun s ->
-                let measured = appNodes |> List.filter (fun a -> a.Parent = Some (systemId s)) |> List.choose (_.Metrics)
+                let mine = ownApps |> List.filter (fun (m, _) -> m.System = s) |> List.map snd
                 { emptyNode with
                     Id = systemId s; Kind = NodeKind.System; Name = s; OwnSystem = true
-                    Metrics = (if measured.IsEmpty then None else Some (List.reduce Totals.combine measured)) })
+                    Metrics = Totals.ofApps mine })
         let otherSystemNodes =
             otherSystems
             |> List.map (fun c ->
@@ -334,4 +335,4 @@ module Graph =
             // a node with its own meta wins over the same id declared from a collaborator
             |> List.distinctBy (_.Id)
             |> List.sortBy (_.Id)
-        { Nodes = nodes; Edges = edges }
+        { Nodes = nodes; Edges = edges; Unplaced = Totals.unplaced apps }

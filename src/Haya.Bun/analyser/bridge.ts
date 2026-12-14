@@ -187,8 +187,6 @@ export const toFableApps = (analysis: Analysis, repository: RepositorySettings =
         p.App.Info === undefined ? "" : unwrapOption(p.App.Info).Name,
         ofArray(mine.map(nodeOf)),
         ofArray(graph.edges.filter((e) => keys.has(e.from)).map(edgeOf)),
-        empty(),
-        false,
       );
     });
     const inSomeApp = new Set(partitionedApps.flatMap((p) => Array.from(p.Projects)));

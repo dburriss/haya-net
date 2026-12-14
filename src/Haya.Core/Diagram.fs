@@ -321,8 +321,7 @@ module Diagram =
         |> SB.lines dependencies
         |> SB.toString
 
-    /// The diagram; `typeGraphs` only matter to the html explorer, whose system metrics are then the index's totals.
-    let generateDiagramWith (cmd: DiagramCommand) (typeGraphs: Index.TypeGraph list) (apps: App list) =
+    let generateDiagram (cmd: DiagramCommand) (apps: App list) =
         match (cmd.Detail, cmd.DiagramFormat) with
         | Systems, Mermaid -> sprintMermaidC4L1 apps
         | Apps, Mermaid -> sprintMermaidC4L2 apps
@@ -330,6 +329,5 @@ module Diagram =
         | Components, Mermaid
         | Members, Mermaid -> sprintMermaidC4L3 cmd.Detail apps
         // the explorer always shows systems and apps; the detail only decides whether the classes are in it
-        | detail, Html -> Explore.sprintHtmlWith cmd.Viewer detail typeGraphs apps
+        | detail, Html -> Explore.sprintHtml cmd.Viewer detail apps
 
-    let generateDiagram (cmd: DiagramCommand) (apps: App list) = generateDiagramWith cmd [] apps

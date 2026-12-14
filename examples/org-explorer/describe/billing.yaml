@@ -119,16 +119,50 @@ apps:
         name: VisaClient
         source: Billing/PaymentsApi/PaymentsApi.cs
     metrics:
-      types: 19
+      types: 20
       annotatedTypes: 3
       annotatedLloc: 303
-      loc: 525
-      lloc: 415
-      cc: 56
-      cogc: 55
-      methods: 164
+      loc: 566
+      lloc: 446
+      cc: 61
+      cogc: 58
+      methods: 168
       maxCc: 6
       maxCogC: 5
+    shared:
+      own:
+        types: 19
+        annotatedTypes: 3
+        annotatedLloc: 303
+        loc: 525
+        lloc: 415
+        cc: 56
+        cogc: 55
+        methods: 164
+        maxCc: 6
+        maxCogC: 5
+      types:
+        - name: PaymentRef
+          source: Billing/Contracts/PaymentRef.cs
+          metrics:
+            loc: 41
+            lloc: 31
+            cc: 5
+            cogc: 3
+            methods: 4
+            maxCc: 2
+            maxCogC: 1
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: PaymentsApi
       tags:
@@ -332,16 +366,50 @@ apps:
         name: LedgerServiceClient
         source: Billing/PaymentGateway/PaymentGateway.cs
     metrics:
-      types: 15
+      types: 16
       annotatedTypes: 4
       annotatedLloc: 552
-      loc: 810
-      lloc: 684
-      cc: 226
-      cogc: 126
-      methods: 145
+      loc: 851
+      lloc: 715
+      cc: 231
+      cogc: 129
+      methods: 149
       maxCc: 11
       maxCogC: 9
+    shared:
+      own:
+        types: 15
+        annotatedTypes: 4
+        annotatedLloc: 552
+        loc: 810
+        lloc: 684
+        cc: 226
+        cogc: 126
+        methods: 145
+        maxCc: 11
+        maxCogC: 9
+      types:
+        - name: PaymentRef
+          source: Billing/Contracts/PaymentRef.cs
+          metrics:
+            loc: 41
+            lloc: 31
+            cc: 5
+            cogc: 3
+            methods: 4
+            maxCc: 2
+            maxCogC: 1
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: PaymentGateway
       tags:
@@ -446,16 +514,50 @@ apps:
         name: LedgerDbClient
         source: Billing/LedgerService/LedgerService.cs
     metrics:
-      types: 25
+      types: 26
       annotatedTypes: 2
       annotatedLloc: 198
-      loc: 492
-      lloc: 405
-      cc: 181
-      cogc: 229
-      methods: 79
+      loc: 569
+      lloc: 465
+      cc: 192
+      cogc: 238
+      methods: 86
       maxCc: 13
       maxCogC: 8
+    shared:
+      own:
+        types: 25
+        annotatedTypes: 2
+        annotatedLloc: 198
+        loc: 492
+        lloc: 405
+        cc: 181
+        cogc: 229
+        methods: 79
+        maxCc: 13
+        maxCogC: 8
+      types:
+        - name: LedgerEntry
+          source: Billing/Contracts/LedgerEntry.cs
+          metrics:
+            loc: 77
+            lloc: 60
+            cc: 11
+            cogc: 9
+            methods: 7
+            maxCc: 4
+            maxCogC: 3
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: LedgerService
       tags:
@@ -488,6 +590,30 @@ apps:
       methods: 31
       maxCc: 5
       maxCogC: 5
+    shared:
+      own:
+        types: 9
+        annotatedTypes: 1
+        annotatedLloc: 78
+        loc: 270
+        lloc: 190
+        cc: 101
+        cogc: 130
+        methods: 31
+        maxCc: 5
+        maxCogC: 5
+      types: []
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: LedgerDb
       tags:
@@ -642,16 +768,60 @@ apps:
         name: LedgerServiceClient
         source: Billing/RefundService/RefundService.cs
     metrics:
-      types: 23
+      types: 25
       annotatedTypes: 3
       annotatedLloc: 337
-      loc: 594
-      lloc: 457
-      cc: 131
-      cogc: 186
-      methods: 107
+      loc: 712
+      lloc: 548
+      cc: 147
+      cogc: 198
+      methods: 118
       maxCc: 9
       maxCogC: 10
+    shared:
+      own:
+        types: 23
+        annotatedTypes: 3
+        annotatedLloc: 337
+        loc: 594
+        lloc: 457
+        cc: 131
+        cogc: 186
+        methods: 107
+        maxCc: 9
+        maxCogC: 10
+      types:
+        - name: PaymentRef
+          source: Billing/Contracts/PaymentRef.cs
+          metrics:
+            loc: 41
+            lloc: 31
+            cc: 5
+            cogc: 3
+            methods: 4
+            maxCc: 2
+            maxCogC: 1
+        - name: LedgerEntry
+          source: Billing/Contracts/LedgerEntry.cs
+          metrics:
+            loc: 77
+            lloc: 60
+            cc: 11
+            cogc: 9
+            methods: 7
+            maxCc: 4
+            maxCogC: 3
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: RefundService
       tags:
@@ -753,6 +923,30 @@ apps:
       methods: 63
       maxCc: 14
       maxCogC: 10
+    shared:
+      own:
+        types: 12
+        annotatedTypes: 2
+        annotatedLloc: 104
+        loc: 277
+        lloc: 184
+        cc: 127
+        cogc: 88
+        methods: 63
+        maxCc: 14
+        maxCogC: 10
+      types: []
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: FraudCheck
       tags:
@@ -808,6 +1002,30 @@ apps:
       methods: 129
       maxCc: 9
       maxCogC: 10
+    shared:
+      own:
+        types: 20
+        annotatedTypes: 1
+        annotatedLloc: 99
+        loc: 297
+        lloc: 251
+        cc: 212
+        cogc: 165
+        methods: 129
+        maxCc: 9
+        maxCogC: 10
+      types: []
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: FraudModel
       tags:
@@ -1003,6 +1221,30 @@ apps:
       methods: 253
       maxCc: 13
       maxCogC: 8
+    shared:
+      own:
+        types: 27
+        annotatedTypes: 4
+        annotatedLloc: 495
+        loc: 848
+        lloc: 702
+        cc: 306
+        cogc: 181
+        methods: 253
+        maxCc: 13
+        maxCogC: 8
+      types: []
+      unplaced:
+        - name: DraftInvoiceTemplate
+          source: Billing/Contracts/DraftInvoiceTemplate.cs
+          metrics:
+            loc: 120
+            lloc: 95
+            cc: 21
+            cogc: 30
+            methods: 8
+            maxCc: 7
+            maxCogC: 9
     app:
       name: InvoiceWorker
       tags:
@@ -1027,4 +1269,4 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.13'
+version: '0.14'

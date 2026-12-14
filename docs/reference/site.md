@@ -42,7 +42,8 @@ The system and app pages end with a `Code Metrics` section holding the roll-up r
 
 The overview adds a Code section (types measured, lines of code, annotated share) when anything was measured, and the overview and the systems list
 say `Unplaced: 12 types, 131 lines of code, in shared projects that no app reaches.` when such code exists. The overview figures add up the
-systems and the unplaced code; a type reached by apps of two systems counts once in each system, so it counts twice there.
+systems and the unplaced code; a type reached by apps of two systems counts once in each system, so it counts twice there. These figures are the same
+whether the cache was built from the source or from describe files alone: a [describe file](describe-format.md) from 0.14 carries the shared types and the unplaced code ([ADR039](../adr/ADR039-describe-carries-system-metrics.md)). A file from before 0.14 gives a system the sum of its apps, which counts a shared type once per app.
 
 Names become folders in lower case, ASCII only; two names that slug alike get `-2`, `-3` in name order. An app with no system is under
 `apps/_/`. An owner with no apps (named only on an external system) has no page and shows as plain text. Empty metadata is blank.

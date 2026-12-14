@@ -140,6 +140,30 @@ apps:
       methods: 36
       maxCc: 7
       maxCogC: 8
+    shared:
+      own:
+        types: 11
+        annotatedTypes: 3
+        annotatedLloc: 282
+        loc: 426
+        lloc: 330
+        cc: 103
+        cogc: 97
+        methods: 36
+        maxCc: 7
+        maxCogC: 8
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: BasketApi
       tags:
@@ -172,6 +196,30 @@ apps:
       methods: 15
       maxCc: 8
       maxCogC: 9
+    shared:
+      own:
+        types: 5
+        annotatedTypes: 1
+        annotatedLloc: 38
+        loc: 194
+        lloc: 90
+        cc: 40
+        cogc: 32
+        methods: 15
+        maxCc: 8
+        maxCogC: 9
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: BasketCache
       tags:
@@ -355,16 +403,50 @@ apps:
         name: FraudCheckClient
         source: Ordering/CheckoutApi/CheckoutApi.cs
     metrics:
-      types: 10
+      types: 11
       annotatedTypes: 4
       annotatedLloc: 371
-      loc: 594
-      lloc: 437
-      cc: 162
-      cogc: 176
-      methods: 45
+      loc: 658
+      lloc: 485
+      cc: 171
+      cogc: 182
+      methods: 53
       maxCc: 12
       maxCogC: 13
+    shared:
+      own:
+        types: 10
+        annotatedTypes: 4
+        annotatedLloc: 371
+        loc: 594
+        lloc: 437
+        cc: 162
+        cogc: 176
+        methods: 45
+        maxCc: 12
+        maxCogC: 13
+      types:
+        - name: Money
+          source: Ordering/Common/Money.cs
+          metrics:
+            loc: 64
+            lloc: 48
+            cc: 9
+            cogc: 6
+            methods: 8
+            maxCc: 3
+            maxCogC: 2
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: CheckoutApi
       tags:
@@ -609,16 +691,70 @@ apps:
         name: TaxEngineClient
         source: Ordering/OrderService/OrderService.cs
     metrics:
-      types: 24
+      types: 27
       annotatedTypes: 5
       annotatedLloc: 395
-      loc: 777
-      lloc: 623
-      cc: 94
-      cogc: 175
-      methods: 214
+      loc: 921
+      lloc: 733
+      cc: 113
+      cogc: 186
+      methods: 230
       maxCc: 13
       maxCogC: 9
+    shared:
+      own:
+        types: 24
+        annotatedTypes: 5
+        annotatedLloc: 395
+        loc: 777
+        lloc: 623
+        cc: 94
+        cogc: 175
+        methods: 214
+        maxCc: 13
+        maxCogC: 9
+      types:
+        - name: Money
+          source: Ordering/Common/Money.cs
+          metrics:
+            loc: 64
+            lloc: 48
+            cc: 9
+            cogc: 6
+            methods: 8
+            maxCc: 3
+            maxCogC: 2
+        - name: Address
+          source: Ordering/Common/Address.cs
+          metrics:
+            loc: 52
+            lloc: 40
+            cc: 6
+            cogc: 3
+            methods: 5
+            maxCc: 2
+            maxCogC: 1
+        - name: OrderStatus
+          source: Ordering/Common/OrderStatus.cs
+          metrics:
+            loc: 28
+            lloc: 22
+            cc: 4
+            cogc: 2
+            methods: 3
+            maxCc: 2
+            maxCogC: 1
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: OrderService
       tags:
@@ -661,6 +797,30 @@ apps:
       methods: 40
       maxCc: 3
       maxCogC: 4
+    shared:
+      own:
+        types: 18
+        annotatedTypes: 1
+        annotatedLloc: 67
+        loc: 290
+        lloc: 220
+        cc: 76
+        cogc: 99
+        methods: 40
+        maxCc: 3
+        maxCogC: 4
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: OrdersDb
       tags:
@@ -693,6 +853,30 @@ apps:
       methods: 33
       maxCc: 5
       maxCogC: 5
+    shared:
+      own:
+        types: 15
+        annotatedTypes: 1
+        annotatedLloc: 31
+        loc: 292
+        lloc: 157
+        cc: 71
+        cogc: 56
+        methods: 33
+        maxCc: 5
+        maxCogC: 5
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: OrderEvents
       tags:
@@ -839,6 +1023,30 @@ apps:
       methods: 48
       maxCc: 8
       maxCogC: 11
+    shared:
+      own:
+        types: 11
+        annotatedTypes: 3
+        annotatedLloc: 481
+        loc: 692
+        lloc: 569
+        cc: 120
+        cogc: 110
+        methods: 48
+        maxCc: 8
+        maxCogC: 11
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: OrderReadModel
       tags:
@@ -871,6 +1079,30 @@ apps:
       methods: 59
       maxCc: 4
       maxCogC: 5
+    shared:
+      own:
+        types: 17
+        annotatedTypes: 1
+        annotatedLloc: 75
+        loc: 340
+        lloc: 219
+        cc: 161
+        cogc: 208
+        methods: 59
+        maxCc: 4
+        maxCogC: 5
+      types: []
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: OrdersViewDb
       tags:
@@ -1054,16 +1286,60 @@ apps:
         name: LegacyErpClient
         source: Ordering/ReturnsApi/ReturnsApi.cs
     metrics:
-      types: 9
+      types: 11
       annotatedTypes: 4
       annotatedLloc: 444
-      loc: 654
-      lloc: 499
-      cc: 129
-      cogc: 153
-      methods: 75
+      loc: 770
+      lloc: 587
+      cc: 144
+      cogc: 162
+      methods: 88
       maxCc: 11
       maxCogC: 8
+    shared:
+      own:
+        types: 9
+        annotatedTypes: 4
+        annotatedLloc: 444
+        loc: 654
+        lloc: 499
+        cc: 129
+        cogc: 153
+        methods: 75
+        maxCc: 11
+        maxCogC: 8
+      types:
+        - name: Money
+          source: Ordering/Common/Money.cs
+          metrics:
+            loc: 64
+            lloc: 48
+            cc: 9
+            cogc: 6
+            methods: 8
+            maxCc: 3
+            maxCogC: 2
+        - name: Address
+          source: Ordering/Common/Address.cs
+          metrics:
+            loc: 52
+            lloc: 40
+            cc: 6
+            cogc: 3
+            methods: 5
+            maxCc: 2
+            maxCogC: 1
+      unplaced:
+        - name: LegacyPricingRules
+          source: Ordering/Common/LegacyPricingRules.cs
+          metrics:
+            loc: 190
+            lloc: 150
+            cc: 38
+            cogc: 61
+            methods: 12
+            maxCc: 11
+            maxCogC: 17
     app:
       name: ReturnsApi
       tags:
@@ -1088,4 +1364,4 @@ apps:
         componentSource: Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
-version: '0.13'
+version: '0.14'

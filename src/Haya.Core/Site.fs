@@ -77,7 +77,7 @@ module Site =
     let filesOfPersisted (viewer: ViewerSettings) (persisted: Index.Persisted) (index: Index.Index) : Result<(string * string) list, string> =
         Index.apps persisted
         |> Result.map (fun apps ->
-            files (Explore.sprintHtmlWith viewer (detailOfPersisted persisted apps) persisted.TypeGraphs apps) index @ catalogFiles apps)
+            files (Explore.sprintHtml viewer (detailOfPersisted persisted apps) apps) index @ catalogFiles apps)
 
     // ------------------------------------------------------------------------------------------ negotiation
 

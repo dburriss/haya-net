@@ -15,6 +15,16 @@ constructors, public members and dependencies on the app's other classes (a `com
 Every app's code is C# (`.cs`) or TypeScript (`.ts`), the two languages Haya analyses, and the member types are written in
 the class's own language (`Task<…>` or `Promise<…>`).
 
+Every app also has code metrics (`describe --metrics`: lines, cyclomatic and cognitive complexity), so the site's lists carry the metric
+columns, the overview a Code summary, and the explorer can colour systems and apps by **Density**, **Worst** or **Size**
+([ADR038](../../docs/adr/ADR038-code-metrics.md)). The numbers are invented, not measured, but they add up: a class's figures fit inside its app's,
+and an app's inside its system's. The members-detail files (Ordering, Billing, Catalog) also give each class its own metrics; the others are at apps
+detail, so only their apps and systems have them. Ordering and Billing show the multi-app case: each was analysed with a project shared by several of its
+apps (`Ordering/Common`, `Billing/Contracts`), so those apps have a `shared` block listing the shared types they reach (`Money` is in three Ordering apps and counted
+once in Ordering) and the code nobody reaches (`LegacyPricingRules`, `DraftInvoiceTemplate`), which the site states as `Unplaced`. The site is built from these
+files alone, which is what [ADR039](../../docs/adr/ADR039-describe-carries-system-metrics.md) makes possible. After editing a number, run
+`bun examples/org-explorer/check-metrics.ts` to check that they still add up.
+
 The live site (`haya site generate`, with the explorer at `/explorer/`) is built in CI from this folder (`.github/workflows/pages.yml`) on every push to `main` that touches `src/` or
 here. For the how-to, see [Document several systems together](../../docs/how-to/document-multiple-systems.md).
 
@@ -50,4 +60,6 @@ mise run org-explorer:open       # opens output/explorer.html in your default br
   [ADR018](../../docs/adr/ADR018-component-dependencies.md).
 - Select **Customer** (a person outside the organisation, dashed) to see the apps it uses; double-click to show them.
 - Switch a **Kind**, **Tier** or **Lifecycle** filter off and watch matching apps fade.
+- Use **Colour by** → **Density** to colour the systems by cognitive complexity per 100 lines of code: Billing, Ordering and Storefront stand out. Select **Ordering** to see its Code Metrics, then **OrderService**, which reaches all three shared types of the system.
+- Open the **Systems** page of the site: `Unplaced: 2 types, 245 lines of code, in shared projects that no app reaches`.
 - Press **/** to jump to search, and **r** to reset the view.

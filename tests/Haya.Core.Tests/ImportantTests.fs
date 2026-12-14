@@ -98,7 +98,7 @@ let private describe format apps =
 let ``Describe writes importants only when there are some, and they round-trip`` () =
     let json = describe DataFormat.Json [ withImportant ]
     Assert.Contains("\"importants\"", json)
-    Assert.Contains("\"version\": \"0.13\"", json)
+    Assert.Contains("\"version\": \"0.14\"", json)
     match Decode.apps "x.json" json with
     | Ok [ a ] -> Assert.Equal<ImportantDescriptor list>(withImportant.Importants, a.Importants)
     | other -> failwith $"%A{other}"
@@ -196,5 +196,5 @@ let ``The index marks an important type, summarises it by its reason, and is ver
     let orders = (Index.tryFind ix "t:Orders").Value
     Assert.False orders.Important
     Assert.Equal("Takes orders", orders.Summary)
-    Assert.Equal("0.5", Index.Version)
+    Assert.Equal("0.6", Index.Version)
     Assert.Contains("\"important\": true", Serializer.toJson (Index.entityJson false cache))

@@ -62,16 +62,16 @@ let typeGraphs : Index.TypeGraph list =
           [ tnode "Pay::global::Shop.Payments.PaymentService" "PaymentService" "Payments.cs" 10
             tnode "Pay::global::Shop.Payments.CardGateway" "CardGateway" "Payments.cs" 20
             tnode "Pay::global::Shop.Payments.AttemptStore" "AttemptStore" "Payments.cs" 30 ]
-        Edges = [ { From = "Pay::global::Shop.Payments.PaymentService"; To = "Pay::global::Shop.Payments.AttemptStore"; Inherits = false } ] ; PoolKeys = []; Shared = false }
+        Edges = [ { From = "Pay::global::Shop.Payments.PaymentService"; To = "Pay::global::Shop.Payments.AttemptStore"; Inherits = false } ] }
       { App = "FraudCheck"
         Nodes =
           tnode "Fraud::global::Shop.Fraud.FraudSettings" "FraudSettings" "Fraud.cs" 12
           :: tnode "Fraud::global::Shop.Fraud.FraudHealth" "FraudHealth" "Fraud.cs" 40
           :: rules
-        Edges = [] ; PoolKeys = []; Shared = false }
+        Edges = [] }
       { App = "BasketApi"
         Nodes = [ tnode "Basket::global::Shop.Basket.BasketController" "BasketController" "Basket.cs" 5 ]
-        Edges = [] ; PoolKeys = []; Shared = false } ]
+        Edges = [] } ]
 
 let build () : Index.Index = Index.ofGraph (Graph.ofApps Detail.Members apps) typeGraphs
 

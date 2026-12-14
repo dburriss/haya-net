@@ -161,6 +161,23 @@ module Encode =
             "types", integer t.Types
         ]
 
+    let private sharedType (t: SharedType) =
+        record [
+            // optional: only written for an annotated class
+            if t.Annotated then "annotated", JsonValue.Boolean true
+            "metrics", codeMetrics t.Metrics
+            "name", str t.Name
+            "source", str t.Source
+        ]
+
+    /// The shared-project part of an app's metrics and the unplaced code (0.14, ADR039).
+    let sharedCode (s: SharedCode) =
+        record [
+            "own", codeTotals s.Own
+            "types", s.Types |> array sharedType
+            "unplaced", s.Unplaced |> array sharedType
+        ]
+
     /// The constructors, public members and dependencies of one annotated class (`describe --detail members`).
     let componentDetail (x: ComponentDetail) =
         record [
@@ -187,6 +204,10 @@ module Encode =
             // optional (0.13, ADR038): only written when the app's code was measured
             match x.Metrics with
             | Some t -> "metrics", codeTotals t
+            | None -> ()
+            // optional (0.14, ADR039): only written when the code has projects that belong to no single app
+            match x.Shared with
+            | Some sh -> "shared", sharedCode sh
             | None -> ()
             match x.Info with
             | Some m -> "app", appInfo m

@@ -27,6 +27,7 @@
         <Compile Include="MemberTests.fs" />
         <Compile Include="MetricsTests.fs" />
         <Compile Include="MetricsRollupTests.fs" />
+        <Compile Include="DescribeMetricsTests.fs" />
         <Compile Include="DependencyTests.fs" />
         <Compile Include="IndexTests.fs" />
         <Compile Include="QueryFixture.fs" />
