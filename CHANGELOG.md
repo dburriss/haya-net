@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 - `haya repo` explores repositories: `repo ls`, `show`, `uses`, `used-by` (with `--expand`), derived from the `Repository` of the apps like `owner` is from their owner. A repository is named `org/repo` and carries its url, with a slug expanded by the repository settings (ADR037) and `.git` and a trailing `/` dropped; apps with none are `(unknown)`. `uses` and `used-by` roll up edges to other repositories, so links across repositories show. `ls` and `find` take `--repo` (the MCP `find` takes `repo` and every `entity` list accepts `repo`), `find` has a Repos group, and the names complete in the shell.
 - Code metrics (ADR038): lines, lines of code, cyclomatic and cognitive complexity, measured the same way in C# and TypeScript. `describe --metrics` writes them for each app (over all its analysed types) and, with `--detail members`, for each annotated class. The cache is built with them, so `app show`, `system show` and `type show`, the site pages and their json, and the MCP tools show the roll-up, the typical method, the density per 100 lines of code and the annotated share. Averages are taken from the raw sums, never averaged. Test code is not measured. In a project that holds several apps, a type counts in each app whose annotated classes reach it, and a system counts each type once. `diagram -f html` measures too.
