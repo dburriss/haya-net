@@ -26,6 +26,7 @@ current than a Markdown file in the repo, and that is easier than a page in an e
 - **Highlight what matters.** Responsibilities and collaborators, not every type and method.
 - **Give threads to pull.** Every entry links back to source that is always up to date, so a reader can follow it into the code.
 - **Make it visual and explorable.** Diagrams and an interactive explorer, so you can find your own way around.
+- **Compose across repositories.** Each codebase describes itself, and those descriptions merge into one picture, so hundreds of applications across hundreds of repositories can be tied together.
 
 ## Get started
 
