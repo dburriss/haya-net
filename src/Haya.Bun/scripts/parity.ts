@@ -87,10 +87,34 @@ const printTiming = () => {
   console.log(row("total", wall, n, b));
 };
 
+// Independent cases run in a pool (HAYA_PARITY_JOBS at a time, default 6); each collects its output lines, printed in task order.
+const jobs = Number(process.env.HAYA_PARITY_JOBS ?? 6);
+const pool = async <T>(tasks: (() => Promise<T>)[], n: number): Promise<T[]> => {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, async () => {
+    while (next < tasks.length) { const i = next++; results[i] = await tasks[i]!(); }
+  }));
+  return results;
+};
 const run = (cmd: string[], cwd: string, env: Record<string, string> = {}) => {
   const p = spawnTimed(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
   if (p.exitCode !== 0) {
     console.error(`FAILED: ${cmd.join(" ")}\n${p.stdout.toString()}${p.stderr.toString()}`);
+    printTiming();
+    process.exit(1);
+  }
+};
+
+const runAsync = async (cmd: string[], cwd: string) => {
+  const t0 = performance.now();
+  const p = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env } });
+  const [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  const b = bucketOf(currentSection)[cmd[0] === "dotnet" ? "net" : "bun"];
+  b.calls++;
+  b.ms += performance.now() - t0;
+  if (code !== 0) {
+    console.error(`FAILED: ${cmd.join(" ")}\n${o}${e}`);
     printTiming();
     process.exit(1);
   }
@@ -189,20 +213,20 @@ const withoutMetrics = (text: string) => {
     .replace(/<dt>(?:Code|Complexity|Per method|Density|Annotated|Metrics|Types measured|Lines of code|Annotated share)<\/dt><dd>[^<]*<\/dd>/g, "")
     .replace(/<dl class="facts"><\/dl>/g, "");
 };
-const check = (file: string, net: string, actual: string) => {
+const check = (file: string, net: string, actual: string, say: (line: string) => void = console.log) => {
   const norm = file.includes("describe-metrics") ? maskMetrics : file.endsWith(".html") ? withoutMetrics : (t: string) => t;
   const expected = norm(readFileSync(net, "utf8"));
   actual = norm(actual);
   if (file.includes("describe-metrics")) writeFileSync(net, expected);
   if (expected === actual) {
-    console.log(`PASS  ${file}`);
+    say(`PASS  ${file}`);
   } else {
     failed++;
-    console.log(`FAIL  ${file}`);
+    say(`FAIL  ${file}`);
     const mapped = join(out, "bun-mapped-" + file);
-    Bun.write(mapped, actual);
+    writeFileSync(mapped, actual);
     const d = Bun.spawnSync(["diff", "-u", net, mapped], { stdout: "pipe" });
-    console.log(d.stdout.toString());
+    say(d.stdout.toString());
   }
 };
 // The same describe files fed to both tools, so nothing is mapped.
@@ -255,25 +279,29 @@ const sameMembers = (text: string) =>
     .replace(/(kind: (?:Method|Property|Field|Event)\s*\n\s*name: )(\w)/g, (_, a, c) => a + c.toUpperCase());
 // The same comparison on a pair of example projects. `tsPath` -> `netPath` (and the `more` pairs, for the files of a second
 // app) and the language are the only substitutions.
+// The cases only queue up here: they are independent (each has its own output files), so they run in a pool afterwards.
+const exampleTasks: (() => Promise<string[]>)[] = [];
 const compareExamples = (prefix: string, dotnetDir: string, sln: string, tsDir: string, tsPath: string, netPath: string, more: [string, string][] = []) => {
   for (const { file, args } of cases) {
-    const label = prefix + file;
-    const net = join(out, "net-" + label);
-    const bun = join(out, "bun-" + label);
-    const withOut = (a: string[], o: string) => a.map((x) => (x === file ? o : x));
-    run([...netCmd, ...withOut(args, net), sln], dotnetDir);
-    run(["bun", "run", hayaTs, ...withOut(args, bun), "."], tsDir);
-    const mapped = [[tsPath, netPath], ...more].reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(bun, "utf8"));
-    check(label, net, sameMembers(sameLanguage(mapped)));
+    exampleTasks.push(async () => {
+      const label = prefix + file;
+      const net = join(out, "net-" + label);
+      const bun = join(out, "bun-" + label);
+      const withOut = (a: string[], o: string) => a.map((x) => (x === file ? o : x));
+      await Promise.all([runAsync([...netCmd, ...withOut(args, net), sln], dotnetDir), runAsync(["bun", "run", hayaTs, ...withOut(args, bun), "."], tsDir)]);
+      const mapped = [[tsPath, netPath], ...more].reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(bun, "utf8"));
+      const lines: string[] = [];
+      check(label, net, sameMembers(sameLanguage(mapped)), (l) => lines.push(l));
+      return lines;
+    });
   }
 };
 // The example has two apps (ADR027): PaymentsApi in the Example project and the root package, ReceiptWorker in the
 // Example.Worker project and in the src/worker package. The worker's files are the second path pair.
-section("examples: dotnet/typescript");
+section("examples (3, in parallel)");
 compareExamples("", dotnetCwd, dotnetSln, tsCwd, "src/ecomm.ts", "HayaEcomm.cs", [["src/worker/worker.ts", "../Example.Worker/Worker.cs"]]);
 // One project (one package) hosting three apps, each class naming its app with `App =` (examples/monorepo). The .NET tool runs
 // from the Shop project folder, so its component sources are relative to that, like the TypeScript tool's to its package.
-section("examples: monorepo");
 compareExamples(
   "monorepo-",
   join(repo, "examples/monorepo/dotnet/Shop"),
@@ -293,7 +321,6 @@ compareExamples(
   ],
 );
 // Custom attributes / annotations with defaults (examples/dotnet-custom-attributes, examples/typescript/custom-annotations)
-section("examples: custom attributes");
 compareExamples(
   "custom-",
   join(repo, "examples/dotnet-custom-attributes"),
@@ -302,6 +329,7 @@ compareExamples(
   "src/checkout.ts",
   "Checkout/Checkout.cs",
 );
+for (const lines of await pool(exampleTasks, jobs)) for (const l of lines) console.log(l);
 
 // Repository settings (ADR037): a base URL and a default repository from the environment expand slugs and fill an app that names none.
 // Only the describe output is compared; both tools resolve in Haya.Core when the descriptors are built.
@@ -463,15 +491,6 @@ section("explore");
 // The questions are independent reads of caches that are already built, so they run in a pool. Each task collects its own output
 // lines, which are printed in task order afterwards (the log reads the same on every run). The first question of an example runs
 // alone first: it builds both caches, and two first questions racing would both try to build.
-const exploreJobs = Number(process.env.HAYA_PARITY_JOBS ?? 6);
-const pool = async <T>(tasks: (() => Promise<T>)[], jobs: number): Promise<T[]> => {
-  const results: T[] = new Array(tasks.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(jobs, tasks.length) }, async () => {
-    while (next < tasks.length) { const i = next++; results[i] = await tasks[i]!(); }
-  }));
-  return results;
-};
 for (const e of exploreExamples) {
   const netCache = join(out, `cache-net-${e.prefix}`), bunCache = join(out, `cache-bun-${e.prefix}`);
   const netBase = [...netCmd];
@@ -539,7 +558,7 @@ for (const e of exploreExamples) {
   }
   const [first, ...rest] = tasks;
   for (const l of await first!()) console.log(l);
-  for (const lines of await pool(rest, exploreJobs)) for (const l of lines) console.log(l);
+  for (const lines of await pool(rest, jobs)) for (const l of lines) console.log(l);
   // a cache written by one tool is read by the other: the Bun tool answers from the cache .NET built, and the other way round
   const crossBun = exploreRun(["bun", "run", hayaTs, "app", "ls", "--format", "compact", "--cache", netCache], e.tsDir);
   const crossNet = exploreRun([...netBase, "app", "ls", "--format", "compact", "--cache", bunCache], e.dotnetDir);
