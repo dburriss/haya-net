@@ -33,7 +33,7 @@ The name is matched ignoring case, against the system name or id. An unknown nam
 npx likec4 start docs/likec4        # a folder, or the folder holding model.c4
 ```
 
-LikeC4 reads every `.c4` file in the folder. The model has an `index` view and one `<system>_view` per system.
+LikeC4 reads every `.c4` file in the folder. The model has an `index` view and one `<system>_view` per system. A system that has a description (the `System` attribute or the `systems` section of the configuration, see [Describe a system](configure-haya.md#describe-a-system)) has it as the `summary` of its element and as the `description` of its view, which is what the view's card in LikeC4 shows.
 
 ## Notes
 

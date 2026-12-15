@@ -3,6 +3,7 @@
 Date: 2026-12-15  
 Status: Accepted  
 Author: dburriss  
+Amended by: [ADR041](ADR041-system-description.md) (a described system's text is the element's `summary` and its view's `description`)  
 Builds on: [ADR001](ADR001-separate-commands-per-format.md) (one command per format), [ADR039](ADR039-describe-carries-system-metrics.md) (the graph the export reads)
 
 ### Context
@@ -28,7 +29,7 @@ System filter, for a model too big to look at:
 - **Content.** Systems with their apps nested inside, users at the top level, relationships with a title and technology. An element has its tags, `summary` (description), `description` (the
   responsibilities as a markdown list), `technology`, `link` (when the repository is a URL) and `metadata` (`owner`, `repository`, `tier`, `lifecycle`). The `specification` holds only the kinds, tags and
   relationship kinds in use. App kinds map to element kinds; `database`, `queue`, `webapp`, `mobileapp` and `person`/`agent` get a shape. Publish and consume edges are the relationship kinds `publishes` and `consumes`.
-  The views are `index` (`include *`) plus `view <system>_view of <system>` for each own system, or the one filtered system.
+  The views are `index` (`include *`) plus `view <system>_view of <system>` for each own system, or the one filtered system. (Amended by ADR041: when the system has a description it is also the view's `description`, since a view's card shows that and not the element's `summary`.)
 - **Layout.** `--layout single` (default) writes one file, `./model.c4`. `--layout split` writes the three files into a folder, `./likec4`. `-o` is a file or that folder; `output.path` applies as for the other commands.
 - **System filter.** `--system` takes a system name or id, matched case-insensitively, and keeps the system, its apps and the elements one edge away, each inside its own system. An unknown name is an error that lists the known systems.
 - **Ids** come from the graph's ids (the Mermaid ones), so they are the same as in the diagrams. A word LikeC4 reads as syntax (`model`, `view`, `title`, ...) or a leading digit gets an underscore. An app nested in a system uses a
