@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Added
 - A system can be described (ADR041): a description, an owner and a repository for the system as a whole, which every renderer (LikeC4, Mermaid and the CRC's level 1 diagram, the html explorer, the query commands and the site, Datadog) shows instead of "No description". Declare it with the new `[System("Shop", Description = ..., Owner = ..., Repository = ...)]` attribute on any class or assembly (TypeScript: `@System({ name, ... })` or a top-level `system({ name, ... })`), or in the `systems` section of the config files (`{ "systems": { "Shop": { "description": "..." } } }`, also `haya config set systems.Shop.description "..."`). The attribute wins per field and the configuration fills what it leaves empty; several declarations of one system take the first non-empty value and warn about a different one. A system that no app or collaborator is in is ignored, with a warning for an attribute. Backstage gets a `Domain` entity for a described system.
 - An app that names no repository takes the repository of its system before `repository.default` (ADR037); an app's own repository always wins.
