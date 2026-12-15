@@ -242,14 +242,20 @@ module LikeC4 =
             match capabilitySteps index paths c with
             | Some steps when not steps.IsEmpty ->
                 let apps = c.Providers |> List.map (fun (a, _) -> a.Name) |> List.distinct |> String.concat ", "
-                yield ""
-                let viewId = safeId ("capability_" + c.Id)
-                yield $"  dynamic view {viewId} {{"
-                yield "    variant sequence"
-                yield $"    title {q c.Text}"
-                if apps <> "" then yield $"    description {q apps}"
-                for (a, b, t) in steps do yield $"    {a} -> {b} {q t}"
-                yield "  }"
+                // LikeC4 folds a title's " / " segments into folders: system > capability > graph | sequence
+                let system = c.Providers |> List.map (fun (a, _) -> a.System) |> List.filter (fun s -> s <> "") |> List.sort |> List.tryHead
+                let folder = match system with Some s -> $"{s} / {c.Text}" | None -> c.Text
+                // the same steps drawn twice: as a graph and as a sequence
+                for (variant, label) in [ "diagram", "Graph"; "sequence", "Sequence" ] do
+                    let viewId = safeId ("capability_" + c.Id + "_" + variant)
+                    let title = q (folder + " / " + label)
+                    yield ""
+                    yield $"  dynamic view {viewId} {{"
+                    yield $"    variant {variant}"
+                    yield $"    title {title}"
+                    if apps <> "" then yield $"    description {q apps}"
+                    for (a, b, t) in steps do yield $"    {a} -> {b} {q t}"
+                    yield "  }"
             | _ -> () ]
 
     let private text (lines: string list) = String.concat "\n" lines + "\n"
