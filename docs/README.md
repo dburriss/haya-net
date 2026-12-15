@@ -18,6 +18,7 @@ Pick the page that matches what you are doing right now.
 - [Generate a site](how-to/generate-a-site.md): browse owners, systems and apps as static pages, with the explorer
 - [Publish to a Backstage catalog](how-to/publish-to-backstage.md)
 - [Publish to the Datadog Software Catalog](how-to/publish-to-datadog.md)
+- [Export to LikeC4](how-to/export-to-likec4.md): a `.c4` model of systems, apps and relationships
 - [Document several systems together](how-to/document-multiple-systems.md)
 - [Document several apps in one project](how-to/document-several-apps-in-one-project.md): a monorepo, one `App` per entry point
 - [Include attributes from referenced packages](how-to/include-referenced-packages.md)

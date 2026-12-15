@@ -64,6 +64,7 @@
         <Compile Include="Catalog.fs" />
         <Compile Include="Backstage.fs" />
         <Compile Include="Datadog.fs" />
+        <Compile Include="LikeC4.fs" />
         <Compile Include="Site.fs" />
         <Compile Include="Serve.fs" />
     </ItemGroup>

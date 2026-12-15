@@ -195,6 +195,39 @@ module Cli =
                 | Error e -> Error(1, e)
     }
 
+    let mapLikeC4 (m: Matches) : Result<LikeC4Command * AnalysisOptions, string> =
+        let currentDir = Environment.CurrentDirectory
+        result {
+            let! cfg = configOf currentDir
+            let! layoutFlag = opt Parse.likec4Layout Ids.Layout m
+            let sln = Matches.getMany Ids.Input m
+            let layout = layoutFlag |> Option.defaultValue LikeC4Layout.SingleFile
+            let defaultOutput = if layout = LikeC4Layout.SplitFiles then "./likec4" else "./model.c4"
+            let outputPath: string =
+                Matches.tryString Ids.Output m
+                |> Option.defaultWith (fun () -> Config.outputPath cfg "likec4" defaultOutput)
+            let includeRefs, globs = referenceSettings cfg (Matches.flag Ids.IncludeReferences m) (Matches.getMany Ids.IncludeAssembly m)
+            let options = analysisOptions includeRefs globs (Matches.flag Ids.Verbose m) |> withRepository (Config.repository cfg)
+            return ({ InputPaths = sln
+                      OutputPath = outputPath
+                      Layout = layout
+                      System = Matches.tryString Ids.SystemFilter m
+                      CurrentDirectory = currentDir }, options)
+        }
+
+    let execLikeC4Async (cmd: LikeC4Command, options: AnalysisOptions) = task {
+        let pathToSln = String.concat ", " cmd.InputPaths
+        match! loadWithStatus options cmd.CurrentDirectory cmd.InputPaths with
+        | Error e -> return Error(1, e)
+        | Ok loaded ->
+            return
+                LikeC4.generate cmd loaded.Apps
+                |> Result.bind LikeC4.writeAll
+                |> function
+                | Ok _ -> Ok(0, $"LikeC4 successfully generated from {pathToSln}")
+                | Error e -> Error(1, e)
+    }
+
     let mapDiagram (m: Matches) : Result<DiagramCommand * AnalysisOptions, string> =
         let currentDir = Environment.CurrentDirectory
         result {

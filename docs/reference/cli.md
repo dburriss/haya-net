@@ -20,7 +20,7 @@ Defaults for most flags can be set in [configuration](configuration.md) (`haya c
 
 Exit code is `0` on success and `1` on error. Warnings go to stderr.
 
-**Progress.** Commands that analyse code (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `cache build`, the first-load or `--refresh` build of the explore verbs, `site generate`, and the initial build of `site serve`) show a spinner with a short phase label (`Opening X`, `Analysing X`) on **stderr**, replaced by a `✔` or `✘` line when done. It appears only when stderr is a terminal; stdout is unchanged. Off a terminal (a pipe, a redirect, `TERM=dumb`) nothing animates, no control sequences are written, and the output is exactly as before: the two lines `Building cache for X ...` and `Cached N entities in S s` where they were already printed, and nothing extra for the render commands and `cache build`. `NO_COLOR` removes the colour only; the spinner still animates. `--no-color` (a .NET CLI flag; the Bun CLI has none) also removes the spinner's colour, and the spinner still animates. Ctrl-C restores the cursor. No spinner for answers from an existing cache, `config`, help, completions, the `mcp` server, or the `site serve` rebuild-on-request. See [ADR035](../adr/ADR035-spinner-on-stderr.md).
+**Progress.** Commands that analyse code (`crc`, `describe`, `diagram`, `backstage`, `datadog`, `likec4`, `cache build`, the first-load or `--refresh` build of the explore verbs, `site generate`, and the initial build of `site serve`) show a spinner with a short phase label (`Opening X`, `Analysing X`) on **stderr**, replaced by a `✔` or `✘` line when done. It appears only when stderr is a terminal; stdout is unchanged. Off a terminal (a pipe, a redirect, `TERM=dumb`) nothing animates, no control sequences are written, and the output is exactly as before: the two lines `Building cache for X ...` and `Cached N entities in S s` where they were already printed, and nothing extra for the render commands and `cache build`. `NO_COLOR` removes the colour only; the spinner still animates. `--no-color` (a .NET CLI flag; the Bun CLI has none) also removes the spinner's colour, and the spinner still animates. Ctrl-C restores the cursor. No spinner for answers from an existing cache, `config`, help, completions, the `mcp` server, or the `site serve` rebuild-on-request. See [ADR035](../adr/ADR035-spinner-on-stderr.md).
 
 `haya completions <shell>` (`Haya.Tool` only) prints a shell completion script; see [Enable shell completion](../how-to/enable-shell-completion.md).
 
@@ -81,6 +81,18 @@ A [describe file](describe-format.md) of the analysed code.
 Datadog only discovers a file named `entity.datadog.yaml` (or `service.datadog.yaml`) in your repository. The JSON
 output, an array of entities, is for the Datadog Catalog API.
 
+## `likec4`
+
+Exports the systems, apps, users and relationships as a [LikeC4](https://likec4.dev/dsl/specification/) model (`.c4`). Classes and members are not exported. Decision: [ADR040](../adr/ADR040-likec4-export.md).
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `-o`, `--output-path` | Output file, or with `--layout split` the output folder | `./model.c4`, or `./likec4` with `--layout split` |
+| `--layout` | `single` (one file) or `split` (`specification.c4`, `model.c4` and `views.c4` in a folder) | `single` |
+| `--system <name>` | Only this system, its apps and the elements directly connected to them by an edge (each inside its own system, without that system's other apps). Matches the system name or id, ignoring case; an unknown name is an error that lists the known systems | all systems |
+
+The file has a `specification` (only the element kinds, tags and relationship kinds in use), a `model` and `views` (`index`, plus `<system>_view` for each system). Output is the same from the C# and the TypeScript tool.
+
 ## `site generate`
 
 Writes a static site (html and json beside each page) of owners, systems and apps, with the explorer, from the cache. Like the explore
@@ -131,5 +143,5 @@ reads the cache, builds it on the first question when there is none, and takes n
 | `--refresh` | Rebuild the cache from its inputs at the first question | off |
 
 How-to guides: [diagrams](../how-to/generate-diagrams.md), [Backstage](../how-to/publish-to-backstage.md),
-[Datadog](../how-to/publish-to-datadog.md),
+[Datadog](../how-to/publish-to-datadog.md), [LikeC4](../how-to/export-to-likec4.md),
 [several systems](../how-to/document-multiple-systems.md), [CI](../how-to/run-in-ci.md).

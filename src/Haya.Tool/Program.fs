@@ -44,6 +44,7 @@ module Program =
         | Some("diagram", sub) -> run Commands.diagram mapDiagram execDiagramAsync sub
         | Some("backstage", sub) -> run Commands.backstage mapBackstage execBackstageAsync sub
         | Some("datadog", sub) -> run Commands.datadog mapDatadog execDatadogAsync sub
+        | Some("likec4", sub) -> run Commands.likec4 mapLikeC4 execLikeC4Async sub
         | Some("site", sub) ->
             match Matches.subcommand sub with
             | Some("generate", g) ->

@@ -20,6 +20,9 @@ import {
   DataFormat_Yaml,
   DatadogCommand,
   DescribeCommand,
+  LikeC4Command,
+  LikeC4Layout_SingleFile,
+  LikeC4Layout_SplitFiles,
   DiagramCommand,
   DiagramFormat,
   Detail,
@@ -32,6 +35,7 @@ import { sprintMarkdown } from "./fable_output/Haya.Core/Crc.ts";
 import { generateDiagram } from "./fable_output/Haya.Core/Diagram.ts";
 import { generateCatalog } from "./fable_output/Haya.Core/Backstage.ts";
 import { generateCatalog as generateDatadogCatalog } from "./fable_output/Haya.Core/Datadog.ts";
+import { generate as generateLikeC4, writeAll as writeLikeC4 } from "./fable_output/Haya.Core/LikeC4.ts";
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Config from "./fable_output/Haya.Core/Config.ts";
 import type { Resolved } from "./fable_output/Haya.Core/Config.ts";
@@ -101,12 +105,15 @@ const load = async (inputPaths: string[], members: boolean, sink: Sink, reposito
   return { apps: merged, typeGraphs };
 };
 
+/** What a renderer can give back instead of the text for the one output file: several files to write, or an error. */
+type Rendered = string | { files: [string, string][] } | { error: string };
+
 /** Load, render and write; prints the success message like `Haya.Tool` or an error with exit code 1. */
 const exec = async (
   label: string,
   inputPaths: string[],
   outputPath: string,
-  render: (apps: Awaited<ReturnType<typeof load>>["apps"], typeGraphs: TypeGraph[]) => string,
+  render: (apps: Awaited<ReturnType<typeof load>>["apps"], typeGraphs: TypeGraph[]) => Rendered,
   repository: RepositorySettings,
   members = false,
   busy: Busy = busyOn(),
@@ -121,7 +128,13 @@ const exec = async (
       value: await load(inputPaths, members, sink, repository, metrics),
     }));
     if (!loaded.ok) return;
-    const result = IO_write(outputPath, render(loaded.value.apps, loaded.value.typeGraphs));
+    const rendered = render(loaded.value.apps, loaded.value.typeGraphs);
+    if (typeof rendered === "object" && "error" in rendered) {
+      console.error(`Error: ${rendered.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    const result = typeof rendered === "string" ? IO_write(outputPath, rendered) : writeLikeC4(ofArray(rendered.files));
     if (result.tag === 0) console.info(`${label} successfully generated from ${inputPaths.join(", ")}`);
     else {
       console.error(`Error: ${result.fields[0]}`);
@@ -240,6 +253,25 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const out = argv["output-path"] ?? Config.outputPath(cfg, "datadog", defaultFile(format, "entity.datadog"));
       const cmd = new DatadogCommand(ofArray(argv.inputPaths), out, dataFormat(format), process.cwd());
       return exec("Datadog", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDatadogCatalog(cmd, ds), Config.repository(cfg));
+    },
+  )
+  .command(
+    "likec4 <inputPaths..>",
+    "Generate a LikeC4 model (.c4)",
+    (y) =>
+      inputPath(y)
+        .option("output-path", { alias: "o", type: "string", describe: "Path to output file, or folder with --layout split (default: ./model.c4, or ./likec4 with --layout split)" })
+        .option("layout", { choices: ["single", "split"] as const, describe: "single: one .c4 file. split: specification.c4, model.c4 and views.c4 in a folder (default: single)" })
+        .option("system", { type: "string", describe: "Only this system, its apps and what they are directly connected to" }),
+    (argv) => {
+      const cfg = loadConfig();
+      const split = argv.layout === "split";
+      const out = argv["output-path"] ?? Config.outputPath(cfg, "likec4", split ? "./likec4" : "./model.c4");
+      const cmd = new LikeC4Command(ofArray(argv.inputPaths), out, split ? LikeC4Layout_SplitFiles() : LikeC4Layout_SingleFile(), argv.system, process.cwd());
+      return exec("LikeC4", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => {
+        const r = generateLikeC4(cmd, ds);
+        return r.tag === 0 ? { files: Array.from(r.fields[0]) as [string, string][] } : { error: r.fields[0] };
+      }, Config.repository(cfg));
     },
   )
   .command(

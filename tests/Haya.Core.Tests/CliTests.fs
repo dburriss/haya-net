@@ -81,6 +81,15 @@ let ``-f, -d and -o have no default so absent flags can be told from explicit on
         Assert.Equal(None, Matches.tryString Ids.DiagramFormat m)
 
 [<Fact>]
+let ``likec4 takes a layout and a system filter`` () =
+    let m = sub "likec4" [ "likec4"; "--layout"; "split"; "--system"; "Shop"; "My.sln" ]
+    Assert.Equal(Ok(Some LikeC4Layout.SplitFiles), Matches.tryGetWith Parse.likec4Layout Ids.Layout m)
+    Assert.Equal(Some "Shop", Matches.tryString Ids.SystemFilter m)
+    let none = sub "likec4" [ "likec4"; "My.sln" ]
+    Assert.Equal(Ok None, Matches.tryGetWith Parse.likec4Layout Ids.Layout none)
+    Assert.Equal(None, Matches.tryString Ids.SystemFilter none)
+
+[<Fact>]
 let ``-f yaml maps to the yaml data format`` () =
     for command in [ "describe"; "backstage"; "datadog" ] do
         let m = sub command [ command; "-f"; "yaml"; "My.sln" ]
@@ -161,7 +170,7 @@ let ``config words and scope flags parse`` () =
 [<Fact>]
 let ``subcommands are listed in declaration order`` () =
     Assert.Equal<string list>(
-        [ "system"; "app"; "owner"; "repo"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "site"; "mcp"; "cache"; "config"; "completions" ],
+        [ "system"; "app"; "owner"; "repo"; "type"; "find"; "crc"; "describe"; "diagram"; "backstage"; "datadog"; "likec4"; "site"; "mcp"; "cache"; "config"; "completions" ],
         Commands.root.Subcommands |> List.map (fun c -> c.Name))
 
 [<Fact>]

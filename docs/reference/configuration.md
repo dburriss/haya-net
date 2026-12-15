@@ -53,7 +53,7 @@ Environment variable names are `HAYA_`, then the key in upper case with `.` writ
 | `diagram.detail`, `describe.detail` | as `--detail` | Default detail (`describe` has no `systems`) |
 | `diagram.format` | `mermaid`, `html` | Default `-f` of `diagram`. Beats `output.formats` |
 | `describe.format`, `backstage.format`, `datadog.format` | `json`, `yaml` | Default `-f`. Beats `output.formats` |
-| `diagram.output`, `describe.output`, `backstage.output`, `datadog.output` | file | Output file of the command. Beats `output.path` |
+| `diagram.output`, `describe.output`, `backstage.output`, `datadog.output`, `likec4.output` | file (a folder for `likec4 --layout split`) | Output file of the command. Beats `output.path` |
 | `site.output` | directory | Output folder of `site generate`. Beats `output.path` (which gives `<output.path>/site`) |
 | `cache.path` | directory | Directory of the agent query cache built by `haya cache build` (default `.haya/cache`) |
 | `cache.inputs` | list | Solutions or describe files `haya cache build` reads when none are given |

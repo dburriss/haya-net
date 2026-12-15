@@ -52,6 +52,7 @@ module Config =
           { Key = "site.output"; Kind = KText; Doc = "Output folder of site generate (default ./site)" }
           { Key = "datadog.format"; Kind = KChoice dataFormats; Doc = "Default format of datadog" }
           { Key = "datadog.output"; Kind = KText; Doc = "Output file of datadog" }
+          { Key = "likec4.output"; Kind = KText; Doc = "Output file of likec4 (a folder with --layout split)" }
           { Key = "cache.path"; Kind = KText; Doc = "Directory of the agent query cache (default .haya/cache)" }
           { Key = "cache.inputs"; Kind = KList; Doc = "Solutions or describe files `haya cache build` reads when none are given" }
           { Key = "repository.baseUrl"; Kind = KUrl; Doc = "Where repositories live (default https://github.com): an owner/name slug is expanded against it. Do not include the owner" }

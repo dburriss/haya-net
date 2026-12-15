@@ -11,7 +11,7 @@ renders outputs. See `README.md`, `Attributes.md`, and `examples/` (`examples/do
 
 **Goal of the TypeScript side (`src/Haya.Bun`):** provide the same functionality for **TypeScript**
 codebases: the same concepts (App, Responsibility, Collaborator, User), the same commands
-(`crc`, `describe`, `diagram`, `backstage`, `datadog`), and the same output formats, so both stacks produce
+(`crc`, `describe`, `diagram`, `backstage`, `datadog`, `likec4`), and the same output formats, so both stacks produce
 equivalent docs. Analysis is language-specific (Roslyn for C#, TS tooling for TypeScript);
 the model and rendering are shared F# in `Haya.Core`, compiled to TS with Fable. Status: working: the TS analyser
 (`src/Haya.Bun/analyser`) and the four commands produce output identical to .NET for the examples (`bun run parity`).
@@ -21,11 +21,11 @@ the model and rendering are shared F# in `Haya.Core`, compiled to TS with Fable.
 | Path | What |
 | --- | --- |
 | `src/Haya` | Attribute definitions. **netstandard2.0** on purpose (consumed by user projects). NuGet `Haya`. |
-| `src/Haya.Core` | Language-neutral model + rendering (no Roslyn, see ADR003): `Model.fs` (descriptors), `Types.fs`, `IO.fs`, `Serializer.fs` + `Encode.fs` (Flexi.Json/Flexi.Yaml, no reflection), `Markdown.fs` (internal markdown builder, no deps), `Graph.fs` (resolved systems/apps/edges), `Explore.fs` + generated `ViewerAssets.fs` (html explorer), `Describe/Diagram/Crc/Catalog/Backstage/Datadog.fs`, and the query layer for the explore commands (ADR023, ADR024): `Index.fs` (index model and persistence), `Resolve.fs` (name resolution), `Query.fs` (queries and roll-ups), `QueryText.fs` (text, compact and JSON renderers). |
+| `src/Haya.Core` | Language-neutral model + rendering (no Roslyn, see ADR003): `Model.fs` (descriptors), `Types.fs`, `IO.fs`, `Serializer.fs` + `Encode.fs` (Flexi.Json/Flexi.Yaml, no reflection), `Markdown.fs` (internal markdown builder, no deps), `Graph.fs` (resolved systems/apps/edges), `Explore.fs` + generated `ViewerAssets.fs` (html explorer), `Describe/Diagram/Crc/Catalog/Backstage/Datadog/LikeC4.fs`, and the query layer for the explore commands (ADR023, ADR024): `Index.fs` (index model and persistence), `Resolve.fs` (name resolution), `Query.fs` (queries and roll-ups), `QueryText.fs` (text, compact and JSON renderers). |
 | `src/Haya.Viewer` | Source of the interactive html explorer (`diagram -f html`): Cytoscape.js app bundled by `gen-viewer.ts` into the committed `src/Haya.Core/ViewerAssets.fs`. Run `bun run gen` there after changing it (`bun run check` verifies). See ADR011. |
 | `src/Haya.Roslyn` | C# analysis: `Roslyn.fs` and `Descriptors.fs` (attributes → `Haya.Core` descriptors). .NET only. |
 | `src/Haya.Cli` | The CLI command tree as Flap `Command` definitions (flags, help text, value parsers; no Roslyn, no I/O, Fable-safe so the Bun CLI can reuse it). References only Flap and `Haya.Core`. |
-| `src/Haya.Tool` | Flap CLI (`haya` dotnet tool): maps parsed `Matches` to the `Haya.Core` command records, wires `Haya.Roslyn` to `Haya.Core`: `crc`, `describe`, `diagram`, `backstage`, `datadog`, `config`. |
+| `src/Haya.Tool` | Flap CLI (`haya` dotnet tool): maps parsed `Matches` to the `Haya.Core` command records, wires `Haya.Roslyn` to `Haya.Core`: `crc`, `describe`, `diagram`, `backstage`, `datadog`, `likec4`, `config`. |
 | `src/Haya.Bun` | Haya for TypeScript codebases. Bun CLI in TS with a static analyser (TypeScript compiler API); compiles `Haya.Core` (model + rendering) with Fable via a project reference. See its README. |
 | `src/Haya.TypeScript` | Annotations for TypeScript (`@App`, `@Responsibility`, `@Collaborator`, `@User`, `app()`), npm `@haya/annotations`; the TS counterpart of `src/Haya`. |
 | `tests/Haya.Core.Tests` | xunit.v3 tests; load `examples/dotnet/Example.sln` via Roslyn. `schemas/datadog/v3` vendors Datadog's JSON Schemas (pinned commit) that `DatadogSchemaTests` validates `datadog` output against. |
@@ -74,4 +74,4 @@ cd src/Haya.Bun && bun test && bun run parity   # unit tests; diff vs the .NET t
   currently checked out (including `main`) when told to work "on main" or "here".
 - `bun run parity` (in `src/Haya.Bun`) must pass after changes to `Haya.Core`, either analyser, or the examples.
 - Verify behavioural changes by diffing the tool's output (`describe`, `crc --c4`, `diagram`,
-  `backstage`, `datadog`) for `examples/dotnet/Example.sln` before/after.
+  `backstage`, `datadog`, `likec4`) for `examples/dotnet/Example.sln` before/after.

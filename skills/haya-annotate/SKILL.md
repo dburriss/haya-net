@@ -1,13 +1,13 @@
 ---
 name: haya-annotate
-description: Annotate a C# or TypeScript codebase with Haya attributes (App/Responsibility/Important/Collaborator/User), and explore the architecture of a codebase that already has them (CRC, C4 diagrams, html explorer, Backstage, Datadog, `haya` CLI and `haya mcp` tools). Use whenever the user mentions Haya, the `haya` CLI or its MCP tools, CRC cards or CRC.md, documenting or mapping a codebase's architecture from attributes, a C4 or system-context diagram generated from code, or asks to "add Haya", "annotate this repo", "who uses X", "what does X depend on", "who owns X", "what is the blast radius of X" or "what breaks if X goes down" in a project that uses Haya, even if they do not say "skill".
+description: Annotate a C# or TypeScript codebase with Haya attributes (App/Responsibility/Important/Collaborator/User), and explore the architecture of a codebase that already has them (CRC, C4 diagrams, html explorer, Backstage, Datadog, LikeC4, `haya` CLI and `haya mcp` tools). Use whenever the user mentions Haya, the `haya` CLI or its MCP tools, CRC cards or CRC.md, documenting or mapping a codebase's architecture from attributes, a C4 or system-context diagram generated from code, or asks to "add Haya", "annotate this repo", "who uses X", "what does X depend on", "who owns X", "what is the blast radius of X" or "what breaks if X goes down" in a project that uses Haya, even if they do not say "skill".
 ---
 
 # Annotate and explore a codebase with Haya
 
 Haya turns a few attributes placed in code into living architecture docs. You annotate the code; `haya` reads it
 (Roslyn for C#, the TypeScript compiler for TS) and renders CRC markdown, Mermaid C4 diagrams, an html explorer,
-Backstage and Datadog entities. Annotate sparingly: the output is only as good as the few classes you pick.
+Backstage and Datadog entities, and a LikeC4 model (`haya likec4`). Annotate sparingly: the output is only as good as the few classes you pick.
 
 Two jobs, one tool: **annotate** a codebase (Workflow below), or **ask questions** of one that is already annotated
 (Explore, further down). Check which you are in first: a `.haya/` folder, a `CRC.md`, `haya` or `@haya/annotations` in
@@ -119,5 +119,5 @@ Docs: https://github.com/dburriss/haya-net/tree/main/docs (start at `index.md`).
 - Attributes reference: `docs/reference/attributes.md`; concepts: `docs/explanation/concepts.md`
 - CLI reference: `docs/reference/cli.md` and `docs/reference/cli-query.md`
 - Tutorials: `docs/tutorials/getting-started-csharp.md`, `getting-started-typescript.md`
-- How-tos: `docs/how-to/` (multiple systems, several apps in one project, CI, Backstage, Datadog, troubleshooting)
+- How-tos: `docs/how-to/` (multiple systems, several apps in one project, CI, Backstage, Datadog, LikeC4, troubleshooting)
 - Decisions: `docs/adr/README.md`

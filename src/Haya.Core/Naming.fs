@@ -23,5 +23,18 @@ module Naming =
     let mermaidText (text: string) =
         text.Replace("\"", "#quot;").Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ")
 
+    let private oneLine (text: string) = text.Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ")
+
+    /// Text that is safe inside a single-quoted LikeC4 string: backslash and quote are escaped, line breaks become spaces.
+    let likec4Text (text: string) =
+        (oneLine text).Replace("\\", "\\\\").Replace("'", "\\'")
+
+    /// One line of text for a triple-quoted LikeC4 string: line breaks become spaces and the closing quotes cannot appear.
+    let likec4Block (text: string) = (oneLine text).Replace("'''", "'")
+
+    /// A LikeC4 tag name: lower case letters, digits, `-` and `_`. Empty when nothing usable is left.
+    let likec4Tag (tag: string) =
+        Regex.Replace(Regex.Replace(tag.ToLower(), "[^a-z0-9_-]+", "-"), "^-+|-+$", "")
+
     /// The identifier of a user: just its name, as a Mermaid alias, prefixed so it cannot clash with a system or app.
     let userId (name: string) = mermaidId ("user " + name)

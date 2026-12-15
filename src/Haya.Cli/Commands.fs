@@ -27,6 +27,10 @@ module Ids =
     [<Literal>]
     let DiagramFormat = "diagram_format"
     [<Literal>]
+    let Layout = "layout"
+    [<Literal>]
+    let SystemFilter = "system_filter"
+    [<Literal>]
     let C4 = "c4"
     [<Literal>]
     let IncludeReferences = "include_references"
@@ -133,6 +137,8 @@ module Parse =
     let shell : string -> Result<Shell, string> = Value.oneOf shells
     let diagramFormat : string -> Result<DiagramFormat, string> =
         Value.oneOf [ "mermaid", DiagramFormat.Mermaid; "html", DiagramFormat.Html ]
+    let likec4Layout : string -> Result<LikeC4Layout, string> =
+        Value.oneOf [ "single", LikeC4Layout.SingleFile; "split", LikeC4Layout.SplitFiles ]
 
     /// `--port`: a tcp port, 1 to 65535 (0, which would pick a free one, is not allowed on the command line).
     let port (value: string) : Result<int, string> =
@@ -230,6 +236,19 @@ module Commands =
         |> Command.about "Generate Datadog Software Catalog entities"
         |> Command.arg (output "Path to output folder or file (default: ./entity.datadog.yaml)")
         |> Command.arg (format "Output format. json | yaml (default: yaml)")
+        |> analysing
+
+    let likec4 =
+        Command.create "likec4"
+        |> Command.about "Generate a LikeC4 model (.c4)"
+        |> Command.arg (output "Path to output file, or folder with --layout split (default: ./model.c4, or ./likec4 with --layout split)")
+        |> Command.arg (
+            Arg.create Ids.Layout |> Arg.long "layout" |> Arg.valueName "layout"
+            |> Arg.possibleValues [ "single"; "split" ]
+            |> Arg.help "single: one .c4 file. split: specification.c4, model.c4 and views.c4 in a folder (default: single)")
+        |> Command.arg (
+            Arg.create Ids.SystemFilter |> Arg.long "system" |> Arg.valueName "system"
+            |> Arg.help "Only this system, its apps and what they are directly connected to")
         |> analysing
 
     let private cacheDirArg =
@@ -503,6 +522,7 @@ module Commands =
         |> Command.subcommand (generate diagram)
         |> Command.subcommand (generate backstage)
         |> Command.subcommand (generate datadog)
+        |> Command.subcommand (generate likec4)
         |> Command.subcommand (generate site)
         |> Command.subcommand (other mcp)
         |> Command.subcommand (other cache)

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `haya likec4` exports the systems, apps, users and relationships as a LikeC4 model (`.c4`) (ADR040): one file (`./model.c4`) or `--layout split` into `specification.c4`, `model.c4` and `views.c4`, and `--system <name>` to keep one system, its apps and what they connect to directly. Classes and members are not exported. Both the C# and the TypeScript tool have it.
+
 ## [0.7.0] - 2026-12-14
 
 ### Changed

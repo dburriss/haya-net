@@ -127,6 +127,19 @@ type DatadogCommand = {
     CurrentDirectory: string
 }
 
+/// How the LikeC4 export is laid out (ADR040): one `.c4` file, or `specification.c4`, `model.c4` and `views.c4` in a directory.
+type LikeC4Layout = | SingleFile | SplitFiles
+
+type LikeC4Command = {
+    InputPaths: string list
+    /// A file for `SingleFile`, a directory for `SplitFiles`.
+    OutputPath: string
+    Layout: LikeC4Layout
+    /// Keep only this system, its apps and what they are directly connected to.
+    System: string option
+    CurrentDirectory: string
+}
+
 type DiagramFormat = | Mermaid | Html
 type DiagramCommand = {
     InputPaths: string list

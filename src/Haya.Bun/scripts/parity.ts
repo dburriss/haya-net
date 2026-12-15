@@ -40,6 +40,7 @@ const cases: { file: string; args: string[] }[] = [
   { file: "backstage.json", args: ["backstage", "-f", "json", "-o", "backstage.json"] },
   { file: "datadog.yaml", args: ["datadog", "-o", "datadog.yaml"] },
   { file: "datadog.json", args: ["datadog", "-f", "json", "-o", "datadog.json"] },
+  { file: "likec4.c4", args: ["likec4", "-o", "likec4.c4"] },
 ];
 
 // Never read the developer's own global config: both tools look here instead (and find nothing unless a case writes it).
@@ -138,6 +139,8 @@ const multiCases: { file: string; args: string[] }[] = [
   { file: "multi-diagram-components.html", args: ["diagram", "-f", "html", "--detail", "components", "-o", "multi-diagram-components.html"] },
   { file: "multi-backstage.yaml", args: ["backstage", "-o", "multi-backstage.yaml"] },
   { file: "multi-datadog.yaml", args: ["datadog", "-o", "multi-datadog.yaml"] },
+  { file: "multi-likec4.c4", args: ["likec4", "-o", "multi-likec4.c4"] },
+  { file: "multi-likec4-ordering.c4", args: ["likec4", "--system", "Ordering", "-o", "multi-likec4-ordering.c4"] },
 ];
 
 // A bigger set: one describe file per system, JSON and YAML mixed (examples/org-explorer).
@@ -155,6 +158,7 @@ const orgCases: { file: string; args: string[] }[] = [
   { file: "org-diagram-members.html", args: ["diagram", "-f", "html", "--detail", "members", "-o", "org-diagram-members.html"] },
   { file: "org-backstage.yaml", args: ["backstage", "-o", "org-backstage.yaml"] },
   { file: "org-datadog.yaml", args: ["datadog", "-o", "org-datadog.yaml"] },
+  { file: "org-likec4.c4", args: ["likec4", "-o", "org-likec4.c4"] },
 ];
 
 let failed = 0;
