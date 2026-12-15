@@ -79,7 +79,9 @@ module SiteModel =
     /// in), `class` (an annotated class on the way), `carrier` (a class that carries the capability) or `callee` (a collaborator
     /// that is called). `App` is the app a class is in ("" for a collaborator). `Detail` is a second line (a class's file, a collaborator's technology or system); `Path` the page of the
     /// app or system a collaborator names, "" when there is none.
-    type FlowNode = { Id: string; Column: int; Kind: string; Name: string; Detail: string; Path: string; App: string }
+    /// `System` is the system the node is in ("" for none) and `Entity` what it is: `class`, or for a collaborator `app`, `system` or
+    /// `user`; the page draws a system as a boundary round its apps and opens an app to its classes.
+    type FlowNode = { Id: string; Column: int; Kind: string; Name: string; Detail: string; Path: string; App: string; System: string; Entity: string }
 
     /// A call from one node to the next. `Label` is what the collaboration carries, or the unannotated types between two classes
     /// (`via A, B`); `Event` when it goes through events (ADR030), which are drawn dashed.
@@ -435,11 +437,12 @@ module SiteModel =
             Index.tryFind index id
             |> Option.map (fun e ->
                 { Id = "c:" + id; Column = column; Kind = (if List.contains id carrierIds then "carrier" else "class")
-                  Name = e.Name; Detail = e.Source; Path = ""; App = e.App })
+                  Name = e.Name; Detail = e.Source; Path = ""; App = e.App; System = e.System; Entity = "class" })
         let collaboratorNode (prefix: string) (column: int) (kind: string) (e: Index.Entity) (l: Index.Link) =
             let conn = connectionOf paths l e
             { Id = prefix + e.Id; Column = column; Kind = kind; Name = e.Name
-              Detail = (if e.Tech <> "" then e.Tech elif e.System <> "" then e.System else ""); Path = conn.Path; App = "" }
+              Detail = (if e.Tech <> "" then e.Tech elif e.System <> "" then e.System else ""); Path = conn.Path; App = ""
+              System = e.System; Entity = (match e.Kind with | Index.System -> "system" | Index.User -> "user" | _ -> "app") }
 
         // ---- incoming: the classes that reach a carrier, and the collaborators that call them
         let back = walk (fun id -> usesOf index.Incoming id (_.From)) carrierIds

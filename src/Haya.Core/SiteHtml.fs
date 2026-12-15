@@ -246,6 +246,12 @@ module SiteHtml =
                    [ "Capability"; "System"; "Application" ]
                    [ for c in rows -> c.Id, [ link path c.Path c.Text; systems c; apps c ] ])
 
+    /// The flow's diagram: a container and the flow as json, which `assets/app.js` draws as a sequence of calls between systems
+    /// (opened to apps and classes by a click). Without the script the list of calls under it says the same.
+    let private flowView (f: CapabilityFlow) =
+        let json = SiteJson.flowJson f |> Serializer.toScriptSafeJson
+        "<div class=\"flow-view\" data-app=\"" + esc f.App.Name + "\"></div><script type=\"application/json\" class=\"flow-data\">" + json + "</script>"
+
     /// The flow of one app: the diagram, and the same calls as a list (for a reader without the picture), or a note when nothing calls
     /// in or out. Without class dependencies (built without `members`) only the carriers' own collaborators can be shown.
     let private flowSection (path: string) (f: CapabilityFlow) =
@@ -269,7 +275,7 @@ module SiteHtml =
             | true, true -> ""
         "<h3>" + linkOrText path f.App.Path f.App.Name + (if f.App.System = "" then "" else " <span class=\"muted\">(" + esc f.App.System + ")</span>") + "</h3>"
         + note
-        + (if not (called || calling) then "" else "<div class=\"flow-wrap\">" + SiteSvg.flow path f + "</div>")
+        + (if not (called || calling) then "" else flowView f)
         + summary
         + (if calls = "" then "" else "<ul class=\"plain\">" + calls + "</ul>")
 

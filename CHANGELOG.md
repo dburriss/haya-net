@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A capability's flow continues across apps and systems (ADR043): a collaborator that is an app or a system, or a queue or topic that other apps consume from, leads on into the classes that take the call and what they call, up to 6 apps deep. A class says which app it is in when a flow spans more than one.
 
 ### Changed
+- A capability's flow is drawn as a sequence between systems, with a boundary round the apps of an opened system: it starts with the systems only (upstream, the capability's own, downstream) and a click opens a system into its apps and an app into its classes (ADR044). The diagram is drawn by the site's script; the list of calls under it is unchanged. The flow json nodes gain `system` and `entity`.
 - A class's link to a collaborator has the direction of the class (ADR043); before, a call that both apps declared gave the class at each end both directions. The index format is 0.8 (an older cache is rebuilt once).
 - The rows of the Capabilities table link to the capability's page, and a capability's search hit opens that page instead of the table row. The rows of the `capabilities` json gain a `url`.
 

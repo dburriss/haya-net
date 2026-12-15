@@ -72,19 +72,26 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 td:last-child > a.open { display: inline-block; white-space: nowrap; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 table td:has(> a.open) { text-align: right; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
-/* a wide flow may use the whole window, not just the page column */
-.flow-wrap { overflow-x: auto; margin: 8px calc(50% - 50vw); padding: 0 24px; }
+/* a flow (ADR044): a sequence of calls between systems, opened to apps and classes by a click; a wide one may use the whole window */
+.flow-view { overflow-x: auto; margin: 8px calc(50% - 50vw); padding: 0 24px; }
 svg.flow { max-width: none; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
 svg.flow .flow-node { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+svg.flow .flow-system { fill: var(--head); }
+svg.flow .flow-user { fill: var(--head); stroke-dasharray: 4 3; }
+svg.flow .flow-class { fill: var(--bg); }
 svg.flow .flow-carrier { stroke: var(--accent); stroke-width: 2; }
-svg.flow .flow-caller, svg.flow .flow-callee { fill: var(--head); }
+svg.flow .flow-bound { fill: var(--accent); fill-opacity: 0.06; stroke: var(--line); stroke-width: 1; }
+svg.flow .flow-bound-label { fill: var(--muted); font-weight: 600; cursor: pointer; }
 svg.flow .flow-name { fill: var(--fg); font-weight: 600; }
-svg.flow .flow-detail, svg.flow .flow-label { fill: var(--muted); }
+svg.flow .flow-detail, svg.flow .flow-label, svg.flow .flow-num { fill: var(--muted); }
 svg.flow .flow-label { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+svg.flow .flow-life { stroke: var(--line); stroke-dasharray: 3 4; }
 svg.flow .flow-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 svg.flow .flow-event { stroke-dasharray: 5 4; }
 svg.flow .flow-head { fill: var(--muted); }
-svg.flow a { cursor: pointer; }
+svg.flow .flow-hit { cursor: pointer; }
+svg.flow .flow-hit:hover .flow-node, svg.flow .flow-hit:focus .flow-node { stroke: var(--accent); }
+svg.flow .flow-hit:focus { outline: none; }
 """
 
     let private jsHead =
@@ -207,7 +214,135 @@ svg.flow a { cursor: pointer; }
 })();
 """
 
-    let js = jsHead + "\n" + jsSearch + "\n" + jsTables
+    let private jsFlow =
+        """  // ---- flow: a capability's calls as a sequence between systems, opened to apps and then classes by a click (ADR044)
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function clip(t, n) { return t.length <= n ? t : t.slice(0, n - 1) + "\u2026"; }
+  function drawFlow(box, data) {
+    var parts = {}, tops = [], leaf = {}, nodeOf = {}, opened = {};
+    function part(id, label, kind, parent) {
+      if (!parts[id]) {
+        parts[id] = { id: id, label: label, kind: kind, parent: parent, kids: [], url: "", carrier: false };
+        (parent ? parent.kids : tops).push(parts[id]);
+      }
+      return parts[id];
+    }
+    data.nodes.forEach(function (n) {
+      var p, sys = n.system || "";
+      nodeOf[n.id] = n;
+      if (n.entity === "user") p = part("u:" + n.name, n.name, "user", null);
+      else {
+        var top = sys ? part("s:" + sys, sys, "system", null) : null;
+        if (n.entity === "system") p = top || part("s:" + n.name, n.name, "system", null);
+        else {
+          p = part("a:" + sys + "/" + (n.entity === "class" ? n.app : n.name), n.entity === "class" ? n.app : n.name, "app", top);
+          if (n.entity === "class") p = part("c:" + n.id, n.name, "class", p);
+        }
+      }
+      if (n.url && !p.url) p.url = n.url;
+      leaf[n.id] = p;
+      if (n.kind === "carrier") for (var q = p; q; q = q.parent) q.carrier = true;
+    });
+    var own = {};
+    data.nodes.forEach(function (n) { own[leaf[n.id].id] = true; });
+    function expanded(p) { return opened[p.id] && p.kids.length > 0; }
+    function chain(p) { var c = []; for (; p; p = p.parent) c.unshift(p); return c; }
+    // the participant a node is drawn as: the first of its ancestors that is not opened
+    function rep(p) { var c = chain(p), i = 0; while (i < c.length - 1 && opened[c[i].id]) i++; return c[i]; }
+    var order = data.edges.map(function (e, i) { return { e: e, i: i }; });
+    order.sort(function (a, b) {
+      var d = nodeOf[a.e.from].column - nodeOf[b.e.from].column || nodeOf[a.e.to].column - nodeOf[b.e.to].column;
+      return d || a.i - b.i;
+    });
+    var W = 160, HEAD = 44, GAP = 80, ROW = 46, STRIP = 22;
+    function render() {
+      var cols = [], bounds = [], at = {};
+      function lay(p, depth) {
+        if (!expanded(p)) { at[p.id] = cols.length; cols.push({ p: p }); return; }
+        var from = cols.length;
+        if (own[p.id]) { at[p.id] = cols.length; cols.push({ p: p, own: true }); }
+        p.kids.forEach(function (k) { lay(k, depth + 1); });
+        bounds.push({ p: p, depth: depth, from: from, to: cols.length - 1 });
+      }
+      tops.forEach(function (p) { lay(p, 0); });
+      var maxDepth = bounds.reduce(function (m, b) { return Math.max(m, b.depth); }, -1);
+      var y0 = bounds.length ? (maxDepth + 1) * STRIP + 6 : 8;
+      var width = Math.max(1, cols.length) * (W + GAP) - GAP + 2 * (10 + 10 * (maxDepth + 1));
+      var x0 = 10 + 10 * (maxDepth + 1);
+      var top = y0 + HEAD, height = top + 28 + order.length * ROW + 20;
+      var colX = function (i) { return x0 + i * (W + GAP); };
+      var svg = sv("svg", { "class": "flow", xmlns: SVGNS, viewBox: "0 0 " + width + " " + height, width: width, height: height, role: "group",
+        "aria-label": "How " + (box.getAttribute("data-app") || "the app") + " is called and what it calls" });
+      var defs = sv("defs", {});
+      var marker = sv("marker", { id: "flow-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
+      marker.appendChild(sv("path", { "class": "flow-head", d: "M0 0 L10 5 L0 10 z" }));
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+      bounds.sort(function (a, b) { return a.depth - b.depth; }).forEach(function (b) {
+        var pad = 10 + 10 * (maxDepth - b.depth), x = colX(b.from) - pad, w = colX(b.to) + W + pad - x, y = b.depth * STRIP;
+        svg.appendChild(sv("rect", { "class": "flow-bound", x: x, y: y, width: w, height: height - y - 4, rx: 8 }));
+        var label = sv("text", { "class": "flow-bound-label", x: x + 8, y: y + 15, tabindex: 0, role: "button", "aria-expanded": "true" }, "\u2212 " + clip(b.p.label, 40));
+        label.appendChild(sv("title", {}, "Collapse " + b.p.label));
+        var collapse = function () { delete opened[b.p.id]; render(); };
+        label.addEventListener("click", collapse);
+        label.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); collapse(); } });
+        svg.appendChild(label);
+      });
+      cols.forEach(function (c, i) {
+        var x = colX(i), p = c.p, mid = x + W / 2;
+        svg.appendChild(sv("line", { "class": "flow-life", x1: mid, y1: y0 + HEAD, x2: mid, y2: height - 12 }));
+        var g = sv("g", { "class": "flow-hit" });
+        var expandable = p.kids.length > 0 && !c.own;
+        g.appendChild(sv("title", {}, p.label + (expandable ? " (click to open)" : "")));
+        g.appendChild(sv("rect", { "class": "flow-node flow-" + p.kind + (p.carrier ? " flow-carrier" : ""), x: x, y: y0, width: W, height: HEAD, rx: 6 }));
+        g.appendChild(sv("text", { "class": "flow-name", x: x + 10, y: y0 + 19 }, clip(p.label, 20)));
+        g.appendChild(sv("text", { "class": "flow-detail", x: x + 10, y: y0 + 36 }, p.kind + (c.own ? " itself" : "")));
+        if (expandable) g.appendChild(sv("text", { "class": "flow-name", x: x + W - 18, y: y0 + 19 }, "+"));
+        if (expandable) {
+          var open = function () { opened[p.id] = true; render(); };
+          g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+          g.addEventListener("click", open);
+          g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
+          svg.appendChild(g);
+        } else if (p.url) {
+          var a = sv("a", { href: root + p.url });
+          a.appendChild(g);
+          svg.appendChild(a);
+        } else svg.appendChild(g);
+      });
+      order.forEach(function (o, k) {
+        var e = o.e, a = at[rep(leaf[e.from]).id], b = at[rep(leaf[e.to]).id], y = top + 28 + k * ROW;
+        var cls = "flow-edge" + (e.event ? " flow-event" : "");
+        var label = (k + 1) + (e.label ? "  " + clip(e.label, 36) : "");
+        if (a === b) {
+          var cx = colX(a) + W / 2;
+          svg.appendChild(sv("path", { "class": cls, d: "M" + cx + " " + (y - 8) + " h28 v16 h-28", "marker-end": "url(#flow-arrow)" }));
+          svg.appendChild(sv("text", { "class": "flow-label", x: cx + 34, y: y + 4 }, label));
+        } else {
+          var x1 = colX(a) + W / 2, x2 = colX(b) + W / 2, dir = x2 > x1 ? 1 : -1;
+          svg.appendChild(sv("path", { "class": cls, d: "M" + (x1 + 3 * dir) + " " + y + " H" + (x2 - 3 * dir), "marker-end": "url(#flow-arrow)" }));
+          svg.appendChild(sv("text", { "class": "flow-label", x: (x1 + x2) / 2, y: y - 6, "text-anchor": "middle" }, label));
+        }
+      });
+      while (box.firstChild) box.removeChild(box.firstChild);
+      box.appendChild(svg);
+    }
+    render();
+  }
+  document.querySelectorAll(".flow-view").forEach(function (box) {
+    var data = box.nextElementSibling;
+    if (!data || data.className !== "flow-data") return;
+    try { drawFlow(box, JSON.parse(data.textContent)); } catch (err) { /* the list of calls under it says the same */ }
+  });
+"""
+
+    let js = jsHead + "\n" + jsSearch + "\n" + jsFlow + "\n" + jsTables
 
     /// The nav's search alone, for the explorer page (which cannot load `assets/app.js`): reads `data-root` from the body and
     /// the search index from `window.HAYA_SEARCH`, so the page inlines that before this.

@@ -402,11 +402,11 @@ let ``A capability's flow follows the call graph from callers to callees`` () =
     Assert.Contains(f.Edges, fun e -> e.Label = "Process payment")
 
 [<Fact>]
-let ``A capability page draws the flow as svg and lists the same calls`` () =
+let ``A capability page embeds the flow for the script and lists the same calls`` () =
     let h = Site.render explorer Site.Html orderFlow.Value
-    Assert.Contains("<svg class=\"flow\"", h)
-    Assert.Contains("<title>CreditCardPaymentUsecase", h)
-    Assert.Contains("marker-end=\"url(#flow-arrow)\"", h)
+    Assert.Contains("<div class=\"flow-view\"", h)
+    Assert.Contains("<script type=\"application/json\" class=\"flow-data\">", h)
+    Assert.Contains("\"entity\": \"class\"", h)
     Assert.Contains("<li>CreditCardPaymentUsecase &rarr; VisaPaymentService <span class=\"muted\">via CardGateway</span></li>", h)
     Assert.DoesNotContain("--detail members", h)
     // the same bytes each time
@@ -474,7 +474,8 @@ let ``A flow continues into the app that a collaborator names, across systems`` 
     Assert.Contains(f.Edges, fun e -> e.From.StartsWith "out:" && e.To.EndsWith "ShipHandler" && e.Label = "Ship order")
     // the page says which app each class is in
     let h = Site.render explorer Site.Html (page rs "capabilities/takes-orders/index.html")
-    Assert.Contains("class=\"flow-detail\"", h)
+    Assert.Contains("\"app\": \"Shipping Service\"", h)
+    Assert.Contains("\"system\": ", h)
 
 [<Fact>]
 let ``A flow does not loop when apps call each other`` () =

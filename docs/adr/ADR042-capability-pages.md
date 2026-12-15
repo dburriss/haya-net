@@ -1,7 +1,7 @@
 # ADR042: A page for each capability, with the flow of calls into and out of it
 
 Date: 2026-12-15  
-Status: Accepted  
+Status: Accepted (the diagram: superseded by [ADR044](ADR044-interactive-capability-flow.md))  
 Author: dburriss  
 Builds on: [ADR018](ADR018-component-dependencies.md) (dependencies between annotated classes), [ADR033](ADR033-site-generation.md) (the site)
 
