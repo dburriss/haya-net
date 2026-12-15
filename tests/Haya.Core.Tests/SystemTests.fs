@@ -209,7 +209,10 @@ let ``LikeC4 shows the description of a described system`` () =
     let apps, _ = partition none [] [ project "P" [ appDecl "Shop" "Web" ""; systemDecl "Shop" "Sells things" "" "" ] ]
     let cmd : LikeC4Command = { InputPaths = []; OutputPath = "out"; Layout = LikeC4Layout.SingleFile; System = None; CurrentDirectory = "" }
     match LikeC4.generate cmd apps with
-    | Ok [ (_, text) ] -> Assert.Contains("Sells things", text)
+    | Ok [ (_, text) ] ->
+        Assert.Contains("summary 'Sells things'", text)
+        // the system's view card shows the view's own description
+        Assert.Contains("description 'Sells things'", text)
     | other -> failwithf "unexpected %A" other
 
 // ---------------------------------------------------------------------------------------------- the configuration file

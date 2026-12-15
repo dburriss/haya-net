@@ -180,6 +180,8 @@ module LikeC4 =
                   yield ""
                   yield $"  view {path.Replace('.', '_')}_view of {path} {{"
                   yield $"    title {q n.Name}"
+                  // the view's card says what the system is (LikeC4 shows a view's own description, not the element's summary)
+                  if n.Description <> "" then yield $"    description {q n.Description}"
                   yield "    include *"
                   yield "  }"
               | _ -> ()
