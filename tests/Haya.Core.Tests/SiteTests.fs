@@ -313,7 +313,7 @@ let ``A capability is one row per text ignoring case, with its apps linked`` () 
     // first spelling in app name order (Billing before Orders), trimmed; one row
     Assert.Equal(1, (h.ToLowerInvariant().Split("charges cards")).Length - 1)
     Assert.Contains("<td><a href=\"../capabilities/charges-cards/index.html\">charges CARDS</a></td>", h)
-    Assert.Contains("<td>Shop<br>Shop</td><td><a href=\"../apps/shop/billing/index.html\">Billing</a><br><a href=\"../apps/shop/orders/index.html\">Orders</a></td>", h)
+    Assert.Contains("<td><a href=\"../systems/shop/index.html\">Shop</a><br><a href=\"../systems/shop/index.html\">Shop</a></td><td><a href=\"../apps/shop/billing/index.html\">Billing</a><br><a href=\"../apps/shop/orders/index.html\">Orders</a></td>", h)
     // rows by text
     Assert.True(h.IndexOf "charges CARDS" < h.IndexOf "Takes &lt;orders&gt;")
     Assert.DoesNotContain("<orders>", h)

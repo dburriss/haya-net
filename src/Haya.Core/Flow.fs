@@ -5,7 +5,7 @@ namespace Haya.Core
 module Flow =
 
     /// An app that provides a capability. `Path` is "" when the app has no page.
-    type CapabilityApp = { Name: string; Path: string; System: string }
+    type CapabilityApp = { Name: string; Path: string; System: string; SystemPath: string }
 
     /// A node of a capability's flow, left to right by `Column` (0 is the left edge). `Kind` is `caller` (a collaborator that calls
     /// in), `class` (an annotated class on the way), `carrier` (a class that carries the capability) or `callee` (a collaborator
@@ -239,7 +239,7 @@ module Flow =
               Providers = providers
               Flows =
                 providers
-                |> List.map (fun (a, carriers) -> flowOf index nodePath apps key a { Name = a.Name; Path = appPath a; System = a.System } carriers) })
+                |> List.map (fun (a, carriers) -> flowOf index nodePath apps key a { Name = a.Name; Path = appPath a; System = a.System; SystemPath = "" } carriers) })
 
     /// Every capability with its flows, with no page paths.
     let capabilities (index: Index.Index) : CapabilityEntry list = capabilitiesWith (fun _ -> "") (fun _ _ -> "") index

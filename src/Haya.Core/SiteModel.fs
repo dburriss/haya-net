@@ -44,7 +44,7 @@ module SiteModel =
     type ClassMetricsRow = { Class: ComponentRef; Metrics: Analysis.CodeMetrics; ExplorerLink: string }
 
     /// A responsibility of an app (a row of its CRC) and the components that carry it.
-    type ResponsibilityRow = { Description: string; Components: ComponentRef list }
+    type ResponsibilityRow = { Description: string; Path: string; Components: ComponentRef list }
 
     /// A collaborator of an app (a row of its CRC): one per thing collaborated with, and the components that declare it. `Path` is
     /// the page of the app or system it is when the index has one; `Tech` and `Description` are the collaborator's own, "" when
@@ -289,6 +289,7 @@ module SiteModel =
         |> List.distinct
         |> List.map (fun d ->
             { Description = d
+              Path = ""
               Components = components |> List.filter (fun t -> List.contains d t.Responsibilities) |> List.map componentRef })
 
     /// A user says what it is before its description, as in the CRC (a person says nothing).
@@ -342,7 +343,7 @@ module SiteModel =
                 |> List.distinctBy (fun a -> a.Id)
                 |> List.map (fun a -> a.Id, a.Name, a.System)
                 |> List.sortBy (fun (id, name, system) -> name, system, id)
-                |> List.map (fun (id, name, system) -> { CapabilityApp.Name = name; Path = pathIn paths.App id; System = system })
+                |> List.map (fun (id, name, system) -> { CapabilityApp.Name = name; Path = pathIn paths.App id; System = system; SystemPath = pathIn paths.System system })
               Components =
                 xs
                 |> List.collect (fun (_, _, _, r) -> r.Components)
@@ -360,6 +361,11 @@ module SiteModel =
 
         let responsibilityRows = apps |> List.map (fun a -> a, responsibilitiesOf (componentsIn index a) a)
         let capabilities = capabilitiesOf paths responsibilityRows
+        // each responsibility links to the page of its capability
+        let capabilityPath = capabilities |> List.map (fun c -> lower (c.Text.Trim()), c.Path) |> Map.ofList
+        let responsibilityRows =
+            responsibilityRows
+            |> List.map (fun (a, rs) -> a, rs |> List.map (fun r -> { r with Path = pathIn capabilityPath (lower (r.Description.Trim())) }))
         let flowsByKey =
             Flow.capabilitiesWith (fun a -> pathIn paths.App a.Id) (fun l e -> (connectionOf paths l e).Path) index
             |> List.map (fun c -> c.Key, c.Flows)

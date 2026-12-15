@@ -205,7 +205,7 @@ module SiteHtml =
     let private crc (path: string) (a: AppDetail) =
         let resps =
             if a.Responsibilities.IsEmpty then ""
-            else table [ "Responsibility"; "Component" ] [ for r in a.Responsibilities -> [ esc r.Description; componentCells r.Components ] ]
+            else table [ "Responsibility"; "Component" ] [ for r in a.Responsibilities -> [ linkOrText path r.Path r.Description; componentCells r.Components ] ]
         let collabs =
             if a.Collaborators.IsEmpty then ""
             else
@@ -236,7 +236,7 @@ module SiteHtml =
 
     let private capabilities (path: string) (rows: CapabilityRow list) =
         // the System and Application cells list one line per app, in the same order, so the lines align
-        let systems (c: CapabilityRow) = c.Apps |> List.map (fun a -> esc a.System) |> String.concat "<br>"
+        let systems (c: CapabilityRow) = c.Apps |> List.map (fun a -> linkOrText path a.SystemPath a.System) |> String.concat "<br>"
         let apps (c: CapabilityRow) = c.Apps |> List.map (fun a -> linkOrText path a.Path a.Name) |> String.concat "<br>"
         h1 "Capabilities"
         + (if rows.IsEmpty then ""
