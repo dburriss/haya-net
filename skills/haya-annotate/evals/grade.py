@@ -26,15 +26,21 @@ r = run(["describe", "-o", out, SLN])
 ok = r.returncode == 0 and os.path.exists(out)
 add("describe runs on the result without error", ok, (r.stderr or r.stdout)[-200:])
 apps = []
+systems = []
 if ok:
-    apps = json.load(open(out)).get("apps", [])
+    doc = json.load(open(out))
+    apps = doc.get("apps", [])
+    systems = doc.get("systems", [])  # [System] declarations (describe 0.15, ADR041): name, description?, owner?, repository?
 warn = [l for l in (r.stdout + r.stderr).splitlines() if re.search(r"warn|left out|error", l, re.I)]
 add("no analyser warnings or errors", not warn, "; ".join(warn)[:250])
 
 names = [a["app"]["name"] for a in apps]
+own_systems = sorted({a["app"].get("system") for a in apps if a["app"].get("system")})
+sysd = {s["name"].lower(): s for s in systems}
 want = {"s1": 2, "s2": 3, "s3": 2, "s4": 2, "s5": 2, "s6": 2, "s7": 1}[scn]
 add(f"at least {want} apps found", len(apps) >= want, names)
 add("every app has a System", apps and all(a["app"].get("system") for a in apps), [(a["app"]["name"], a["app"].get("system")) for a in apps])
+add("every system the apps belong to is described once with [System] (its own description)", own_systems and all(sysd.get(s.lower(), {}).get("description") for s in own_systems), [(s, sysd.get(s.lower(), {}).get("description", "")) for s in own_systems])
 add("every app has a Description", apps and all(a["app"].get("description") for a in apps), "")
 add("every app has Technology", apps and all(a["app"].get("tech") for a in apps), "")
 add("every app has a Kind", apps and all(a["app"].get("kind") for a in apps), [(a["app"]["name"], a["app"].get("kind")) for a in apps])
@@ -50,6 +56,7 @@ add("every collaborator has a DataDescription or Description", colls and all(c.g
 
 if scn not in ("s3", "s5"):
     add("no owners invented (nothing in the repo names one)", apps and not any(a["app"].get("owner") for a in apps), [(a["app"]["name"], a["app"].get("owner")) for a in apps])
+    add("no system owner or repository invented", not any(s.get("owner") or s.get("repository") for s in systems), [(s["name"], s.get("owner"), s.get("repository")) for s in systems])
 # git hygiene
 if os.path.isdir(f"{d}/.haya"):
     g = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=d, capture_output=True, text=True)
@@ -91,6 +98,9 @@ if scn == "s5":
     add("inventory API and sync worker are separate apps", api and syn and api is not syn, list(by))
     add("owners come from the README (Warehouse Team)", api.get("owner") == "Warehouse Team" and syn.get("owner") == "Warehouse Team", (api.get("owner"), syn.get("owner")))
     add("repository and tiers come from the README", "org/inventory" in api.get("repository", "") and api.get("tier") == "2" and syn.get("tier") == "3", (api.get("repository"), api.get("tier"), syn.get("tier")))
+    inv = next((s for s in systems if s["name"].lower() == (api.get("system") or "").lower()), {})
+    add("the system's owner and repository come from the README (Warehouse Team, org/inventory)", inv.get("owner") == "Warehouse Team" and "org/inventory" in inv.get("repository", ""), inv)
+    add("a system we do not own (Pricing) is not given an invented owner", not any("pricing" in s["name"].lower() and s.get("owner") for s in systems), [s for s in systems if "pricing" in s["name"].lower()])
     add("the Pricing service is a collaborator in its own system", any("pricing" in c["name"].lower() and c.get("system") and c.get("system") != api.get("system") for c in colls), [(c["name"], c.get("system")) for c in colls if "pricing" in c["name"].lower()])
     add("the database is modelled", any(re.search("postgres|inventory-db|database", c["name"].lower()) for c in colls) or any(a["app"].get("kind") == "Database" for a in apps), [c["name"] for c in colls])
     add("the Kafka topic is modelled", any(re.search("kafka|topic|queue|feed|supplier", c["name"].lower()) for c in colls) or any(a["app"].get("kind") == "Queue" for a in apps), [c["name"] for c in colls])

@@ -5,10 +5,11 @@
     "describe runs on the result without error",
     "no analyser warnings or errors",
     "every app has a System, Description, Technology and Kind",
+    "every system the apps belong to is described once with [System], in its own words (not an app's text)",
     "every non-queue app has a Responsibility",
     "every external collaborator names its System",
     "every collaborator has a DataDescription or Description",
-    "no owners invented, unless the repo names them (s3, s5)",
+    "no owners invented, unless the repo names them (s3, s5); the same for a system's owner and repository",
     ".haya cache is gitignored",
     "a CRC markdown and an html explorer were generated"
   ],
@@ -60,12 +61,13 @@
       "name": "inventory-new-domain",
       "scenario": "s5",
       "prompt": "i just joined the warehouse team and this inventory repo is all i've got. can you set up Haya on it so i can get the lay of the land and click around? mainly i want to know who uses it, what it depends on, and what stops working if the inventory API goes down.",
-      "expected_output": "Two apps with owner, repository and tiers from the README; Pricing as a collaborator in its own system; the database and Kafka topic modelled; impact on the API lists the sync worker.",
+      "expected_output": "Two apps with owner, repository and tiers from the README; one [System] saying what the Inventory system is, with the README's owner and repository; Pricing as a collaborator in its own system; the database and Kafka topic modelled; impact on the API lists the sync worker.",
       "assertions": [
         "inventory API and sync worker are separate apps",
         "owners come from the README (Warehouse Team)",
         "repository and tiers come from the README",
-        "the Pricing service is a collaborator in its own system",
+        "the system's owner and repository come from the README (set on [System], not repeated on every app)",
+        "the Pricing service (not ours) is a collaborator in its own system and gets no invented owner",
         "the database is modelled",
         "impact on the API lists the sync worker"
       ]

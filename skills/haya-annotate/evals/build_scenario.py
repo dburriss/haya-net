@@ -40,7 +40,7 @@ def rsync(src, dst):
 def strip_cs(root):
     for p in glob.glob(f"{root}/**/*.cs", recursive=True):
         t = open(p).read()
-        t = re.sub(r"\[(?:assembly:\s*)?(App|Responsibility|Collaborator|User|Important)\((?:.|\n)*?\)\]\n", "", t)
+        t = re.sub(r"\[(?:assembly:\s*)?(App|System|Responsibility|Collaborator|User|Important)\((?:.|\n)*?\)\]\n", "", t)
         t = re.sub(r"(?m)^\s*//.*\n", "", t)
         open(p, "w").write(t)
 
@@ -54,8 +54,8 @@ def strip_comments_cs(root):  # keep the annotations; drop comments that spell o
 def strip_ts(root):
     for p in glob.glob(f"{root}/src/**/*.ts", recursive=True):
         t = open(p).read()
-        t = re.sub(r"(?m)^@(App|Responsibility|Collaborator|User|Important)\((?:.|\n)*?\)\n", "", t)
-        t = re.sub(r"(?m)^app\((?:.|\n)*?\);\n", "", t)
+        t = re.sub(r"(?m)^@(App|System|Responsibility|Collaborator|User|Important)\((?:.|\n)*?\)\n", "", t)
+        t = re.sub(r"(?m)^(app|system)\((?:.|\n)*?\);\n", "", t)
         t = re.sub(r"(?m)^\s*//.*\n", "", t)
         open(p, "w").write(t)
 

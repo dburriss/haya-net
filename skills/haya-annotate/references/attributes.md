@@ -7,6 +7,7 @@ Use only the names below; a wrong one is an error naming the file and line.
 | Attribute | Use it for | Properties | Look for in the code |
 | --- | --- | --- | --- |
 | `App` | One per application | `Name`, `System`, `Description`, `Technology`, `Kind`, `Owner`, `Repository`, `Tier`, `Lifecycle`, `Tags` | `Program.cs`, `index.ts`, one per deployable (API, worker, web app, broker) |
+| `System` | What a system is as a whole, once per system you own; repeatable | name (required, first argument; TS `name`), `Description`, `Owner`, `Repository` | The entry point of one of its apps (any class or the assembly); not a component, not tied to an app |
 | `Responsibility` | A use case or capability, repeatable | `Description`, `App`, `Tags` | Handlers, use cases, controllers, services named after a verb or feature |
 | `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Interaction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
 | `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
@@ -32,6 +33,7 @@ C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name
   `Publishes`/`Consumes` is only followed with `--through-events`.
 
 ```csharp
+[System("Payments", Description = "Takes payments for orders and keeps the ledger", Owner = "Ordering Team", Repository = "org/payments")]
 [assembly: App(Name = "PaymentsApi", System = "Payments", Kind = AppKind.Api, Technology = ".NET / ASP.NET Core",
     Description = "Takes card payments", Owner = "Ordering Team", Tier = "1", Lifecycle = "production")]
 
@@ -54,6 +56,17 @@ public class PaymentsController { }
   separate service then looks like part of it, and a misspelt name makes a new node and no warning). A collaborator that names
   another app (or a broker) repeats that app's `System`; one that is clearly another service or vendor gets its own name as `System`
   (a modelling choice, not an invented fact). It then shows as a system, so ask `system impact Visa`, not `app impact Visa`.
+- `[System]` is how the owner of a system defines it: its own `Description`, `Owner` and a default `Repository`, said once instead
+  of on every app. Its name must match the `System` the apps use (ignored case); a name no app or collaborator uses is a warning and
+  is ignored, so a typo shows. TypeScript: `@System({ name: "Payments", description: "..." })` on a class, or a top-level `system({...})`.
+  - Precedence: a system's own `Description` always wins over text borrowed from an app or a collaborator. Only when a system is
+    not described does a renderer fall back to an app's or collaborator's description, so describe the systems you own.
+  - A `[System]` for a system you do not own (Visa, another team's service) is rarely right: its owner says what it is. The
+    collaborator's `Description` then fills it in, and the first non-empty one wins. Do not invent an `Owner` for it.
+  - Several `[System]` for one name: the first non-empty value of each property wins and a different one is a warning, so say it once.
+  - An app's own `Repository` beats the system's, which beats `repository.default` in the config. A `systems` section in the config
+    (`haya config set systems.Payments.description "..."`) fills what the attribute leaves empty, for systems whose code you do not
+    touch. As with every other property, set `Owner` and `Repository` only when the code or docs name them.
 - `Direction`: `Upstream` calls this app, `Downstream` is called by it. Impact follows "needs" edges, so a
   `Downstream` collaborator is a dependency: if it goes down, this app is affected.
 - `Relationship` says whether the other side is inside our organisation. A different `System` name never makes a link `External`.

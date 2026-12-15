@@ -17,7 +17,7 @@ python3 skills/haya-annotate/evals/grade.py s1 /tmp/haya-evals/s1-skill         
 ```
 
 For a baseline, build `s1 base` and run the same prompt with no skill. The scenarios come from `examples/` with the
-attributes stripped (s1 adds a broker, s3 adds a README that names owners); s5 is in `fixtures/s5`; s6 (`fixtures/s6`) checks *placement*: Startup/Program hold only `App`, collaborators sit on
+attributes stripped (`[System]` too, so the skill has to add it; s1 adds a broker, s3 adds a README that names owners); s5 is in `fixtures/s5`; s6 (`fixtures/s6`) checks *placement*: Startup/Program hold only `App`, collaborators sit on
 clients/handlers/stores, `Responsibility` on the orchestrating use case rather than the thin controller or handler
 (`references/placement-csharp.md`). s7 (`fixtures/s7`) is the harder version: four layers, so every attribute has
 several plausible classes (thin and fat controllers, a thin handler, a use case, a pass-through facade, two wiring classes,

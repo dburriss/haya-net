@@ -17,10 +17,15 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
 
 ## Concepts
 
-- **System**: apps that work together to provide a service. **App**: one deployable piece of software, declared once
-  with `App` (the C4 "container" is called an app here). **Responsibility**: a use case or capability of an app.
-  **Important**: a class worth finding, with the reason. **CRC**: Component (the annotated class), Responsibilities,
-  Collaborators.
+- **System**: apps that work together to provide a service. Apps join one by naming it in `App(System = ...)`.
+  **App**: one deployable piece of software, declared once with `App` (the C4 "container" is called an app here).
+  **Responsibility**: a use case or capability of an app. **Important**: a class worth finding, with the reason.
+  **CRC**: Component (the annotated class), Responsibilities, Collaborators.
+- **System attribute** (`[System("Shop", Description = ..., Owner = ..., Repository = ...)]`, TS `@System({ name, ... })` or
+  `system({ ... })`): lets the owner of a system say what the system itself is, in its own words: its description, its
+  owner and a default repository for its apps. A system has its own description; it is not an app's text borrowed. An app
+  that names no `Repository` takes its system's. Declare it once per system you own, on any class or the assembly (the entry
+  point of one of its apps is a good home). It is not a component and not tied to an app.
 - **Collaborator**: another app, system or broker this app talks to. `Direction` says who calls whom, `Relationship`
   says whether it is inside our organisation (`Internal`, the default, even for another team's system; `External` only for a
   vendor or third party, drawn outside the boundary), `Interaction` marks event links. Another `System` name is not a
@@ -44,7 +49,8 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
 2. **Prerequisites** (skip if `haya --help` works). C#: `dotnet tool install --global Haya.Tool --prerelease`, then
    `dotnet add package Haya --prerelease` in each project. TypeScript: `@haya/annotations` and the Bun CLI are not
    on npm yet; the TypeScript tutorial below builds them from a clone of the repo.
-3. **Annotate** in this order, stopping when the picture is useful: `App` on each entry point, then
+3. **Annotate** in this order, stopping when the picture is useful: `App` on each entry point, then `System` once per
+   system the codebase owns (what the system is for; `Owner`/`Repository` only if the docs name them), then
    `User`/`Collaborator` at the edges, then `Responsibility` on use cases, then `Important` sparingly (never on a class that already has a `Collaborator` or `Responsibility`). Fill every
    property you can source (see step 1). A person, agent or mobile app that calls the system is a `User` (declare
    each once); another app or system is a `Collaborator`. Names and enum values are in `references/attributes.md`:
