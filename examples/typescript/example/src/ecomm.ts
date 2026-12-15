@@ -1,4 +1,4 @@
-import { App, AppKind, Collaborator, Direction, Interaction, Relationship, Responsibility, User } from "@haya/annotations";
+import { App, AppKind, System, Collaborator, Direction, Interaction, Relationship, Responsibility, User } from "@haya/annotations";
 
 // The application's entry point: `@App` goes on a class (ADR027). It carries no responsibility or collaborator, so it is not
 // drawn as a component. A `@User` on it attaches to the application as a whole.
@@ -6,6 +6,11 @@ import { App, AppKind, Collaborator, Direction, Interaction, Relationship, Respo
   relationship: Relationship.External,
   description: "Pays for the items in their cart",
   dataDescription: "Uses the payments API",
+})
+@System({
+  name: "Ordering",
+  description: "Takes customer orders and gets them paid",
+  owner: "Ordering Team",
 })
 @App({
   name: "PaymentsApi",

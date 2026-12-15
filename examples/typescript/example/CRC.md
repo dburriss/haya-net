@@ -14,12 +14,11 @@ This document describes the components, responsibilities, and collaborators for 
 
 |Collaborator|Component|Description|
 |---|---|---|
-|Customer||Pays for the items in their cart|
+|Customer|[CustomerPayment](src/ecomm.ts)|Pays for the items in their cart|
 |Checkout|[PaymentsController](src/ecomm.ts)|Handles cart checkout for a customer|
 |Support Agent|[PaymentsController](src/ecomm.ts)|[AI agent] LLM agent that helps the support team|
 |Visa Payment Provider|[VisaPaymentService](src/ecomm.ts)|Handles payment processing of Visa cards|
 |Shipping Service|[ShippingService](src/ecomm.ts)|Handles shipping of orders|
-|Customer|[CustomerPayment](src/ecomm.ts)||
 |Shopper App|[CustomerPayment](src/ecomm.ts)|[Mobile app] iOS and Android app of the shop|
 |ReceiptWorker|[PaymentEvents](src/ecomm.ts)||
 |Payment Events|[PaymentEventPublisher](src/ecomm.ts)||
@@ -46,17 +45,17 @@ C4Context
 title C4 System Diagram for Ordering
 
 Enterprise_Boundary(Enterprise, Enterprise, "The enterprise boundary") {
-  System(user_support_agent, Support Agent, "[AI agent] LLM agent that helps the support team")
-  System(webshop, WebShop, "Handles cart checkout for a customer")
-  System(shipping, Shipping, "Handles shipping of orders")
-  System(ordering, Ordering, "Handles processing payment for a shopping cart")
+  System(user_support_agent, "Support Agent", "[AI agent] LLM agent that helps the support team")
+  System(web_shop, "WebShop", "Handles cart checkout for a customer")
+  System(shipping, "Shipping", "Handles shipping of orders")
+  System(ordering, "Ordering", "Takes customer orders and gets them paid")
 }
-Person_Ext(user_customer, Customer, "Pays for the items in their cart")
-System_Ext(user_shopper_app, Shopper App, "[Mobile app] iOS and Android app of the shop")
-System_Ext(visa, VISA, "Handles payment processing of Visa cards")
-System_Ext(email, Email, "Delivers email to customers")
+Person_Ext(user_customer, "Customer", "Pays for the items in their cart")
+System_Ext(user_shopper_app, "Shopper App", "[Mobile app] iOS and Android app of the shop")
+System_Ext(visa, "VISA", "Handles payment processing of Visa cards")
+System_Ext(email, "Email", "Delivers email to customers")
 
-Rel(webshop, ordering, "Request payment")
+Rel(web_shop, ordering, "Request payment")
 Rel(ordering, visa, "Process payment")
 Rel(ordering, shipping, "Ship order")
 Rel(user_customer, ordering, "Uses the payments API")

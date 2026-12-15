@@ -5,7 +5,6 @@ import { App, AppKind, Relationship, User } from "@haya/annotations";
   description: "Lets the support team look up orders and refund them",
   system: "Shop",
   owner: "Support Team",
-  repository: "org/shop",
   technology: "Razor Pages",
   kind: AppKind.WebApp,
   lifecycle: "production",

@@ -9,7 +9,7 @@ import { AnalysisError } from "./analyser/analyser.ts";
 import { analyseAllAsync } from "./analyser/analyseAsync.ts";
 import * as Status from "./fable_output/Haya.Core/Status.ts";
 import { busyOn, track, type Busy, type Sink } from "./status.ts";
-import { toFableApps } from "./analyser/bridge.ts";
+import { toFableApps, settingsOf, type AnalysisSettings } from "./analyser/bridge.ts";
 import type { TypeGraph } from "./fable_output/Haya.Core/Index.ts";
 import type { App } from "./fable_output/Haya.Core/Model.ts";
 import { ofArray } from "./fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
@@ -39,7 +39,6 @@ import { generate as generateLikeC4, writeAll as writeLikeC4 } from "./fable_out
 import { value as unwrap, type Option } from "./fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Config from "./fable_output/Haya.Core/Config.ts";
 import type { Resolved } from "./fable_output/Haya.Core/Config.ts";
-import type { RepositorySettings } from "./fable_output/Haya.Core/Types.ts";
 import { dispatch as dispatchExplore, dispatchSite, registerExplore, siteCommand } from "./explore/commands.ts";
 
 type Format = "json" | "yaml";
@@ -76,7 +75,7 @@ const defaultFile = (format: Format, name: string) => `./${name}.${format}`;
  * `members`, the analyser also collects each annotated class's constructors and public members. The analysis runs in a Worker; the
  * sink shows its phase and gets the diagnostics (printed above the spinner on a terminal).
  */
-const loadOne = async (inputPath: string, members: boolean, sink: Sink, repository: RepositorySettings, metrics = false): Promise<{ apps: App[]; typeGraphs: TypeGraph[] }> => {
+const loadOne = async (inputPath: string, members: boolean, sink: Sink, settings: AnalysisSettings, metrics = false): Promise<{ apps: App[]; typeGraphs: TypeGraph[] }> => {
   if (isDescribeFile(inputPath)) {
     if (!existsSync(inputPath)) throw new Error(`File not found: ${inputPath}`);
     const decoded = decodeApps(inputPath, IO_readAllText(inputPath));
@@ -84,7 +83,7 @@ const loadOne = async (inputPath: string, members: boolean, sink: Sink, reposito
     return { apps: Array.from(decoded.fields[0]), typeGraphs: [] };
   }
   // the metrics are rolled up from the annotated classes, so they are found whenever metrics are asked for (as `Inputs.loadOne` does)
-  const { apps, diagnostics, typeGraphs } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members || metrics, sink.phase, metrics), repository);
+  const { apps, diagnostics, typeGraphs } = toFableApps(await analyseAllAsync(inputPath, process.cwd(), members || metrics, sink.phase, metrics), settings);
   for (const d of diagnostics) sink.warn(`${d.isError ? "Error" : "Warning"}: ${d.message}`);
   const errors = diagnostics.filter((d) => d.isError);
   if (errors.length > 0) throw new Error(errors.map((d) => d.message).join("\n"));
@@ -92,11 +91,11 @@ const loadOne = async (inputPath: string, members: boolean, sink: Sink, reposito
 };
 
 /** Loads every input and merges them into one system; conflicts between inputs are warned about through the sink. */
-const load = async (inputPaths: string[], members: boolean, sink: Sink, repository: RepositorySettings, metrics = false) => {
+const load = async (inputPaths: string[], members: boolean, sink: Sink, settings: AnalysisSettings, metrics = false) => {
   const loaded: App[] = [];
   const typeGraphs: TypeGraph[] = [];
   for (const p of inputPaths) {
-    const one = await loadOne(p, members, sink, repository, metrics);
+    const one = await loadOne(p, members, sink, settings, metrics);
     loaded.push(...one.apps);
     typeGraphs.push(...one.typeGraphs);
   }
@@ -114,7 +113,7 @@ const exec = async (
   inputPaths: string[],
   outputPath: string,
   render: (apps: Awaited<ReturnType<typeof load>>["apps"], typeGraphs: TypeGraph[]) => Rendered,
-  repository: RepositorySettings,
+  settings: AnalysisSettings,
   members = false,
   busy: Busy = busyOn(),
   metrics = false,
@@ -125,7 +124,7 @@ const exec = async (
     const sink = busy(undefined, Status.analysingLabel(names));
     const loaded = await track(sink, () => ["Analysed " + names, undefined], `Analysing ${names} failed`, async () => ({
       ok: true as const,
-      value: await load(inputPaths, members, sink, repository, metrics),
+      value: await load(inputPaths, members, sink, settings, metrics),
     }));
     if (!loaded.ok) return;
     const rendered = render(loaded.value.apps, loaded.value.typeGraphs);
@@ -204,7 +203,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       // -c decides when given; without it crc.diagram does
       const [l1, l2] = argv.c4 > 0 ? [true, argv.c4 > 1] : (opt(Config.crcDiagrams(cfg)) ?? [false, false]);
       const cmd = new CrcCommand(ofArray(argv.inputPaths), out, l1, l2, process.cwd());
-      return exec("CRC", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => sprintMarkdown(cmd, ds), Config.repository(cfg));
+      return exec("CRC", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => sprintMarkdown(cmd, ds), settingsOf(cfg));
     },
   )
   .command(
@@ -222,7 +221,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const detail = pick<"apps" | "components" | "members">(argv.detail, opt(Config.text(cfg, "describe.detail")), "apps");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "describe", defaultFile(format, "haya"));
       const cmd = new DescribeCommand(ofArray(argv.inputPaths), out, dataFormat(format), details[detail], process.cwd());
-      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), argv.metrics === true);
+      return exec("Describe", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => serialize(cmd, ds), settingsOf(cfg), detail === "members", busyOn(), argv.metrics === true);
     },
   )
   .command(
@@ -237,7 +236,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const format = pick<Format>(argv.format, opt(Config.format(cfg, "backstage", ofArray(["json", "yaml"]))), "yaml");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "backstage", defaultFile(format, "backstage"));
       const cmd = new BackstageCommand(ofArray(argv.inputPaths), out, dataFormat(format), process.cwd());
-      return exec("Backstage", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateCatalog(cmd, ds), Config.repository(cfg));
+      return exec("Backstage", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateCatalog(cmd, ds), settingsOf(cfg));
     },
   )
   .command(
@@ -252,7 +251,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const format = pick<Format>(argv.format, opt(Config.format(cfg, "datadog", ofArray(["json", "yaml"]))), "yaml");
       const out = argv["output-path"] ?? Config.outputPath(cfg, "datadog", defaultFile(format, "entity.datadog"));
       const cmd = new DatadogCommand(ofArray(argv.inputPaths), out, dataFormat(format), process.cwd());
-      return exec("Datadog", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDatadogCatalog(cmd, ds), Config.repository(cfg));
+      return exec("Datadog", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDatadogCatalog(cmd, ds), settingsOf(cfg));
     },
   )
   .command(
@@ -271,7 +270,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       return exec("LikeC4", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => {
         const r = generateLikeC4(cmd, ds);
         return r.tag === 0 ? { files: Array.from(r.fields[0]) as [string, string][] } : { error: r.fields[0] };
-      }, Config.repository(cfg));
+      }, settingsOf(cfg));
     },
   )
   .command(
@@ -289,7 +288,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       const html = format === "html";
       const out = argv["output-path"] ?? Config.outputPath(cfg, "diagram", html ? "./diagram.html" : "./c4-system-context.mermaid");
       const cmd = new DiagramCommand(ofArray(argv.inputPaths), out, details[detail], html ? DiagramFormat.Html : DiagramFormat.Mermaid, Config.viewer(cfg), process.cwd());
-      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), Config.repository(cfg), detail === "members", busyOn(), html);
+      return exec("Diagram", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => generateDiagram(cmd, ds), settingsOf(cfg), detail === "members", busyOn(), html);
     },
   )
   .command(siteCommand(dispatchSite))

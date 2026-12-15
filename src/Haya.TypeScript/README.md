@@ -20,6 +20,9 @@ export class CreditCardPaymentUsecase {}
   belongs to the application of its own package (the nearest folder with a `package.json`) or to the one it names with `app`.
   The class is not a component by itself.
 - `app({...})` is a top-level call, once per package (the equivalent of the C# assembly-level `App`).
+- `@System({ name, description?, owner?, repository? })` (on any class) and the top-level `system({...})` say what a system is, once per
+  system, so the text is not repeated on every app (ADR041). The first non-empty value of each option wins; the `systems` section of the
+  configuration fills what is left.
 - A user of the application (a person, an AI agent or a mobile app) is a `@User("Customer", { kind: AppKind.Agent, ... })`: it is always upstream and has no system.
 - Values must be static: string literals, template literals without substitutions, and `AppKind.*`, `Direction.*` /
   `Relationship.*` members. Otherwise `haya` reports an error with file and line.

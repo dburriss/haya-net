@@ -8,6 +8,9 @@ namespace Example;
     Relationship = Relationship.External,
     Description = "Pays for the items in their cart",
     DataDescription = "Uses the payments API")]
+[System("Ordering",
+    Description = "Takes customer orders and gets them paid",
+    Owner = "Ordering Team")]
 [App(
     Name = "PaymentsApi",
     Description = "Handles processing payment for a shopping cart",

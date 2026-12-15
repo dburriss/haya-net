@@ -8,8 +8,8 @@ import { AnalysisError } from "../analyser/analyser.ts";
 import { analyseAllAsync } from "../analyser/analyseAsync.ts";
 import * as Status from "../fable_output/Haya.Core/Status.ts";
 import { saying, track, type Start } from "../status.ts";
-import { toFableApps } from "../analyser/bridge.ts";
-import { Detail, RepositorySettingsModule_none, type RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
+import { toFableApps, noSettings, type AnalysisSettings } from "../analyser/bridge.ts";
+import { Detail } from "../fable_output/Haya.Core/Types.ts";
 import type { App } from "../fable_output/Haya.Core/Model.ts";
 import * as Graph from "../fable_output/Haya.Core/Graph.ts";
 import * as Index from "../fable_output/Haya.Core/Index.ts";
@@ -55,7 +55,7 @@ export interface Loaded {
 }
 
 /** Loads every input (a describe file, or an analysed tsconfig.json or directory, with members and the type graph) and merges them. */
-export const loadApps = async (paths: string[], cwd: string, warn: (line: string) => void, phase: (label: string) => void = () => {}, repository: RepositorySettings = RepositorySettingsModule_none): Promise<Result<Loaded>> => {
+export const loadApps = async (paths: string[], cwd: string, warn: (line: string) => void, phase: (label: string) => void = () => {}, settings: AnalysisSettings = noSettings): Promise<Result<Loaded>> => {
   const apps: App[] = [];
   const typeGraphs: Index.TypeGraph[] = [];
   try {
@@ -66,7 +66,7 @@ export const loadApps = async (paths: string[], cwd: string, warn: (line: string
         if (decoded.tag === 1) return fail(decoded.fields[0]);
         apps.push(...decoded.fields[0]);
       } else {
-        const loaded = toFableApps(await analyseAllAsync(path, cwd, true, phase, true), repository);
+        const loaded = toFableApps(await analyseAllAsync(path, cwd, true, phase, true), settings);
         for (const d of loaded.diagnostics.filter((d) => !d.isError)) warn(`Warning: ${d.message}`);
         const errors = loaded.diagnostics.filter((d) => d.isError);
         if (errors.length > 0) return fail(errors.map((d) => d.message).join("\n"));
@@ -93,9 +93,9 @@ export const build = async (
   warn: (line: string) => void,
   search = "lexical",
   phase: (label: string) => void = () => {},
-  repository: RepositorySettings = RepositorySettingsModule_none,
+  settings: AnalysisSettings = noSettings,
 ): Promise<Result<Store>> => {
-  const loaded = await loadApps(paths, cwd, warn, phase, repository);
+  const loaded = await loadApps(paths, cwd, warn, phase, settings);
   if (!loaded.ok) return loaded;
   const { apps, typeGraphs } = loaded.value;
   const inputs = paths.map((p) => resolve(cwd, p));
@@ -181,7 +181,7 @@ export const loadOrBuild = async (
   configured: string[],
   say: (line: string) => void,
   start: Start = saying(say),
-  repository: RepositorySettings = RepositorySettingsModule_none,
+  settings: AnalysisSettings = noSettings,
 ): Promise<Result<Store>> => {
   const exists = existsSync(indexFile(dir));
   if (exists && !refresh) {
@@ -205,7 +205,7 @@ export const loadOrBuild = async (
       return [line, line];
     },
     "Building the cache failed",
-    () => build(dir, cwd, paths, sink.warn, "lexical", sink.phase, repository),
+    () => build(dir, cwd, paths, sink.warn, "lexical", sink.phase, settings),
   );
   return built;
 };

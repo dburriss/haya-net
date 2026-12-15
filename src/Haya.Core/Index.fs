@@ -13,8 +13,9 @@ module Index =
     /// `interaction` of a collaborator (ADR030): an older cache has no interactions, so it is rebuilt rather than read.
     /// 0.5 added the code metrics of types and apps and the `shared` type graph (ADR038). 0.6 followed describe 0.14 (ADR039): the shared
     /// types and the unplaced code are in the described apps, so the type graphs are only the apps' own, with no `poolKeys` or `shared` one.
+    /// 0.7 followed describe 0.15 (ADR041): the described systems (description, owner, repository) are in the index.
     [<Literal>]
-    let Version = "0.6"
+    let Version = "0.7"
 
     module internal Text =
         open System

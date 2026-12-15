@@ -2,7 +2,7 @@
 
 The output of `haya describe` and an accepted input to every command. JSON or YAML with the same shape.
 
-## Version 0.14 (current)
+## Version 0.15 (current)
 
 ```json
 {
@@ -51,7 +51,7 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
     }
   ],
   "detail": "members",
-  "version": "0.14"
+  "version": "0.15"
 }
 ```
 
@@ -68,10 +68,12 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
 | `metrics` | 0.13, with `describe --metrics`: the size and complexity of the code ([ADR038](../adr/ADR038-code-metrics.md)). On an app, over every analysed type of the app: `types`, `annotatedTypes`, `annotatedLloc` and the sums below. On a `components[]` entry (also needs `--detail members`), for that class. Raw sums and maxima only, so an average is a division of two of them and an app's is never an average of averages: `loc` (physical lines of the declaration), `lloc` (lines that hold code, no blank or comment-only lines), `cc` (cyclomatic complexity, summed over the members), `cogc` (cognitive complexity, summed over the members), `methods` (members with a body), `maxCc` and `maxCogC` (the worst single member). Left out when not measured; read as not measured when missing. The same constructs are counted in C# and TypeScript; test code is not measured. |
 | `shared` | 0.14, with `describe --metrics`, only when the analysed code has projects that belong to no single app and their types were measured ([ADR039](../adr/ADR039-describe-carries-system-metrics.md)): what a system total needs and a sum of the apps' `metrics` would get wrong. `own`: the app's totals without the shared types (the same keys as an app's `metrics`). `types[]`: the measured types of the shared projects that the app owns or reaches, each `name`, `source`, `annotated` (only when `true`) and a `metrics` object as on a class. `unplaced[]`: the same for the measured types of shared projects that no app owns or reaches, written on every app of the analysis. The app's `metrics` is `own` plus `types`. Tools count a shared type once per system, identified by `source` and `name`, and a type listed as unplaced in one file is placed when an app of another file reaches it. Left out otherwise; a file without it is read with the app's `metrics` as all its own code. |
 | `detail` | What the document was asked to hold: `apps` (the default), `components` (the same as `apps` today) or `members` (adds `components[]`). Tells "not asked for" apart from "none". |
-| `version` | `"0.14"`. |
+| `systems[]` | 0.15, top level, optional ([ADR041](../adr/ADR041-system-description.md)): what is said about a system as a whole, once per system and only when there is one. `name` is the system, as the apps name it with `system`; `description`, `owner` and `repository` (a full URL) are left out when empty. It comes from the `System` attribute and the `systems` section of the configuration, and tools take the systems of every file, merged by name: the first non-empty value wins, a different one is a warning. A system that is not in the file as an app's `system` or a collaborator's is ignored. Read as none when missing. |
+| `version` | `"0.15"`. |
 
 ## Older versions (still read)
 
+- `0.14`: the same without `systems`.
 - `0.13`: the same without `shared`. A system total read from such files is the sum of its apps' totals, so a type shared by several apps counts once per app, and there is no unplaced code.
 - `0.12`: the same without `metrics`.
 - `0.11`: the same shape. 0.12 changed no key, only the values: before it, `repository` was written as given, so it could be a slug (`org/orders`). Such a file is still read as it is; the site expands a slug against `github.com`, and `Merge` compares repositories as written.

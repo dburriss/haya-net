@@ -172,6 +172,23 @@ export interface AppOptions {
 }
 
 /**
+ * Information about a system: the group of applications that make up a product or a domain (ADR041). An application names
+ * its system with `system` in `@App`, and this says what that system is. Put `@System({...})` on any class, or call
+ * `system()` at the top level of a package. Say it once: the first non-empty value of each option wins, and a different one
+ * elsewhere is a warning. What it leaves empty can be given in the `systems` section of the configuration.
+ */
+export interface SystemOptions {
+  /** The name of the system, as the applications name it with `system`. */
+  name: string;
+  /** What the system is for. */
+  description?: string;
+  /** The team responsible for the system. */
+  owner?: string;
+  /** The slug of the VCS repository of the system. An application of the system that names none has this one. */
+  repository?: string;
+}
+
+/**
  * Information about this application or system.
  * @deprecated Use {@link AppOptions} and `app()`. The same options, with `appName` for `name`.
  */
@@ -215,6 +232,12 @@ export const User = (_name: string, _options?: UserOptions): ClassDecorator => (
  * declare several applications; a class belongs to the application of its own package, or to the one it names with `app`.
  */
 export const App = (_options: AppOptions): ClassDecorator => () => {};
+
+/** Class decorator: says what a system is. Repeatable, valid on any class; it does not make the class a component. */
+export const System = (_options: SystemOptions): ClassDecorator => () => {};
+
+/** Top level call: says what a system is. May be called more than once in a package, once per system. */
+export const system = (_options: SystemOptions): void => {};
 
 /** Top level call: describes the application of this package. The TypeScript equivalent of the C# assembly-level `App`. */
 export const app = (_options: AppOptions): void => {};

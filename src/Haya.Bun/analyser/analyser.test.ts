@@ -6,6 +6,7 @@ import { AnalysisError, analyse, analyseAll, analyseWithMembers, type Collaborat
 import { toFableApp, toFableApps } from "./bridge.ts";
 import { RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
 import { value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
+import { empty as emptyList } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 
 const annotations = resolve(import.meta.dir, "../../Haya.TypeScript");
 const roots: string[] = [];
@@ -375,7 +376,7 @@ export class PayUsecase { adapter = new VisaAdapter(); }\n`;
     }
     return root;
   };
-  const names = (d: DescriptorInfo[]) => d.flatMap((x) => (x.kind === "app" ? [] : [x.componentName])).sort();
+  const names = (d: DescriptorInfo[]) => d.flatMap((x) => (x.kind === "app" || x.kind === "system" ? [] : [x.componentName])).sort();
 
   test("collaborator in another package is found via a relative import", () => {
     const root = monorepo("relative");
@@ -665,7 +666,7 @@ describe("several apps (ADR027)", () => {
     const ds = analyse(root, root);
     expect(ds.filter((d) => d.kind === "app")).toMatchObject([{ name: "Shop", system: "Sys", appKind: "Api", project: "." }]);
     // the entry point carries no responsibility or collaborator: only Sales is a class of the app
-    expect(ds.flatMap((d) => (d.kind === "app" ? [] : [d.componentName]))).toEqual(["Sales"]);
+    expect(ds.flatMap((d) => (d.kind === "app" || d.kind === "system" ? [] : [d.componentName]))).toEqual(["Sales"]);
     const { apps, diagnostics } = appsOf(root);
     expect(diagnostics).toEqual([]);
     expect(apps).toHaveLength(1);
@@ -948,7 +949,7 @@ export class Handler {}`,
 describe("repository settings (ADR037)", () => {
   const imports = `import { App, Responsibility } from "@haya/annotations";\n`;
   const repositories = (root: string, settings?: RepositorySettings) =>
-    (settings === undefined ? toFableApps(analyseAll(root, root, false)) : toFableApps(analyseAll(root, root, false), settings)).apps.map((a) =>
+    (settings === undefined ? toFableApps(analyseAll(root, root, false)) : toFableApps(analyseAll(root, root, false), { repository: settings, systems: emptyList() })).apps.map((a) =>
       a.Info === undefined ? "" : unwrapOption(a.Info).Repository,
     );
   const root = () =>
@@ -962,5 +963,40 @@ describe("repository settings (ADR037)", () => {
 
   test("a base URL expands a slug", () => {
     expect(repositories(root(), new RepositorySettings("https://ghe.example.com/", ""))).toEqual(["https://ghe.example.com/org/shop"]);
+  });
+});
+
+describe("system descriptions (ADR041)", () => {
+  const imports = `import { App, System, system } from "@haya/annotations";\n`;
+  const systemsOf = (root: string) =>
+    Array.from(toFableApps(analyseAll(root, root, false)).apps[0]!.Systems).map((x) => [x.Name, x.Description, x.Owner, x.Repository]);
+
+  test("@System on a class and a top-level system() call are read, and the class is not a component", () => {
+    const root = project({
+      "src/main.ts":
+        imports +
+        `@System({ name: "Shop", description: "The web shop", owner: "Shop Team", repository: "org/shop" })\n@App({ name: "Web", system: "Shop" })\nexport class Main {}\n` +
+        `system({ name: "Other", description: "Another one" });\n`,
+    });
+    const ds = analyse(root, root);
+    expect(ds.filter((d) => d.kind === "system")).toMatchObject([
+      { name: "Shop", description: "The web shop", owner: "Shop Team", repository: "org/shop" },
+      { name: "Other", description: "Another one", owner: "", repository: "" },
+    ]);
+    expect(ds.filter((d) => d.kind === "app")).toHaveLength(1);
+  });
+
+  test("a described system is on the analysis, and an app with no repository takes its system's", () => {
+    const root = project({
+      "src/main.ts": imports + `@System({ name: "Shop", description: "The web shop", repository: "org/shop" })\n@App({ name: "Web", system: "Shop" })\nexport class Main {}\n`,
+    });
+    expect(systemsOf(root)).toEqual([["Shop", "The web shop", "", "org/shop"]]);
+    const { apps } = toFableApps(analyseAll(root, root, false));
+    expect(unwrapOption(apps[0]!.Info!).Repository).toBe("org/shop");
+  });
+
+  test("a system without a name is an error", () => {
+    const root = project({ "src/main.ts": imports + `@System({ description: "x" })\n@App({ name: "Web" })\nexport class Main {}\n` });
+    expect(() => analyse(root, root)).toThrow();
   });
 });

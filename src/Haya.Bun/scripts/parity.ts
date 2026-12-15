@@ -363,6 +363,45 @@ section("repository config");
   else check("repository-describe.json", net, sameMembers(sameLanguage(readFileSync(bun, "utf8").replaceAll("src/ecomm.ts", "HayaEcomm.cs").replaceAll("src/worker/worker.ts", "../Example.Worker/Worker.cs"))));
 }
 
+// Systems in the configuration (ADR041): the `systems` section of the global config describes systems that the code says nothing about
+// (WebShop and Shipping are only collaborators' systems) and fills what the attributes leave empty (the repository of Ordering). Both
+// tools must write the same describe file and the same catalogs.
+section("systems config");
+{
+  const file = join(process.env.HAYA_CONFIG_DIR!, "config.json");
+  mkdirSync(process.env.HAYA_CONFIG_DIR!, { recursive: true });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      systems: {
+        Ordering: { repository: "org/ordering", description: "Ignored: the attribute says it" },
+        WebShop: { description: "The storefront of the shop", owner: "Web team" },
+        Shipping: { description: "Gets orders to customers", repository: "org/shipping" },
+      },
+    }),
+  );
+  const sources = (t: string) => sameMembers(sameLanguage(t.replaceAll("src/ecomm.ts", "HayaEcomm.cs").replaceAll("src/worker/worker.ts", "../Example.Worker/Worker.cs")));
+  const outputs: { file: string; args: string[] }[] = [
+    { file: "describe.json", args: ["describe", "-o", "describe.json"] },
+    { file: "backstage.yaml", args: ["backstage", "-o", "backstage.yaml"] },
+    { file: "datadog.yaml", args: ["datadog", "-o", "datadog.yaml"] },
+    { file: "likec4.c4", args: ["likec4", "-o", "likec4.c4"] },
+    { file: "diagram.mermaid", args: ["diagram", "-o", "diagram.mermaid"] },
+  ];
+  let described = false;
+  for (const { file: name, args } of outputs) {
+    const net = join(out, "net-systems-" + name);
+    const bun = join(out, "bun-systems-" + name);
+    const withOut = (a: string[], o: string) => a.map((x) => (x === name ? o : x));
+    run([...netCmd, ...withOut(args, net), dotnetSln], dotnetCwd);
+    run(["bun", "run", hayaTs, ...withOut(args, bun), "."], tsCwd);
+    if (name === "describe.json") described = readFileSync(net, "utf8").includes("Gets orders to customers") && readFileSync(net, "utf8").includes("https://github.com/org/ordering");
+    check("systems-" + name, net, sources(readFileSync(bun, "utf8")));
+  }
+  if (!described) { failed++; console.log("FAIL  systems-describe.json (the configuration was not applied)"); }
+  rmSync(file);
+}
+
 // Configuration (ADR020): a local .haya/config.json, a global one and an environment variable, no flags. Both tools run in
 // their own directory with the same files and must write the same files with the same content.
 const configJson = {

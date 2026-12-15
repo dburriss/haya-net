@@ -20,7 +20,7 @@ let private project descriptors : ProjectContent = { Project = "P"; Descriptors 
 let private ghe = { BaseUrl = "https://ghe.example.com"; Default = "" }
 
 let private repositoryOf (settings: RepositorySettings) descriptors =
-    let apps, diagnostics = Partition.appsWith settings [ project descriptors ] []
+    let apps, diagnostics = Partition.appsWith settings [] [ project descriptors ] []
     (App.info apps.Head.App).Repository, apps.Head.App.Collaborators |> List.map (_.Repository), diagnostics |> List.map (_.Message)
 
 [<Fact>]
@@ -78,7 +78,7 @@ let ``The same warning is given once for an app and its collaborators`` () =
 
 [<Fact>]
 let ``A slug and its url no longer conflict when two describe inputs are merged`` () =
-    let one = Partition.appsWith ghe [ project [ appDecl "Api" "org/api" ] ] [] |> fst |> List.map (_.App)
-    let two = Partition.appsWith ghe [ project [ appDecl "Api" "https://ghe.example.com/org/api" ] ] [] |> fst |> List.map (_.App)
+    let one = Partition.appsWith ghe [] [ project [ appDecl "Api" "org/api" ] ] [] |> fst |> List.map (_.App)
+    let two = Partition.appsWith ghe [] [ project [ appDecl "Api" "https://ghe.example.com/org/api" ] ] [] |> fst |> List.map (_.App)
     let _, warnings = Merge.apps (one @ two)
     Assert.DoesNotContain(warnings, fun w -> w.Contains "repository")

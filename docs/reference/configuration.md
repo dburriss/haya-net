@@ -64,12 +64,27 @@ Environment variable names are `HAYA_`, then the key in upper case with `.` writ
 | `viewer.complexity.systems` | four ascending numbers | The stops of the colour ramp for a system's border: apps + relationships. See [Complexity colours](../explanation/complexity-colours.md) |
 | `viewer.complexity.links` | four ascending numbers | The stops of the colour ramp for a line between two systems: relationships |
 
+### Systems
+
+A `systems` section describes systems, for those the code does not annotate or to keep the text out of it ([ADR041](../adr/ADR041-system-description.md)). It is keyed by
+system name (compared ignoring case), each with the optional fields `description`, `owner` and `repository` (an `owner/name` slug or an `http(s)` URL):
+
+```json
+{ "systems": { "Analytics": { "description": "Turns events into dashboards", "owner": "Data team", "repository": "org/analytics" } } }
+```
+
+`haya config set systems.Analytics.description "Turns events into dashboards"` writes it (the name is what lies between the first and the last dot, so
+`systems.Acme.Pay.owner` is the system `Acme.Pay`). A name holds spaces and dots, so this section has no environment variables. It is layered per system and field like every
+setting: a local file beats the global one. It is applied when the apps are built, so a describe file holds the result. The `System` attribute wins per field and the
+configuration fills what it leaves empty, with no warning. A system that nothing in the analysis uses is ignored. Order of the repository of an app: its own `Repository`, then its
+system's, then `repository.default`.
+
 ### Repository resolution
 
 `repository.baseUrl` and `repository.default` are applied when the apps are built, before describe files are merged or written, so a describe
 file holds a full URL for every app that has a repository and renders the same on a machine without your config. They are independent:
 the base URL works without a default, and the default works on `github.com` without a base URL. Order for an app: its own `Repository`, then
-`repository.default`, else none. A slug is expanded against the base URL; a value that is already a URL, or is not a slug, is kept as written.
+that of its [system](#systems), then `repository.default`, else none. A slug is expanded against the base URL; a value that is already a URL, or is not a slug, is kept as written.
 The join is literal: if the owner of a slug equals the last path segment of the base (`https://github.com/dburriss` with `dburriss/haya-net`),
 a warning says `repository.baseUrl should not include the owner`, and nothing is rewritten. Environment variables:
 `HAYA_REPOSITORY__BASEURL` and `HAYA_REPOSITORY__DEFAULT`. Decision: [ADR037](../adr/ADR037-repository-base-url.md).

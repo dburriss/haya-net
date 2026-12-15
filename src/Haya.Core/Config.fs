@@ -62,7 +62,32 @@ module Config =
           { Key = "viewer.complexity.systems"; Kind = KInts; Doc = "Four thresholds colouring a system border by apps + relationships" }
           { Key = "viewer.complexity.links"; Kind = KInts; Doc = "Four thresholds colouring a system-to-system line by relationships" } ]
 
-    let tryKey (key: string) = keys |> List.tryFind (fun k -> k.Key = key)
+    /// The fields a system can have in the configuration (ADR041): `systems.<name>.<field>`.
+    let private systemFields = [ "description"; "owner"; "repository" ]
+
+    /// Splits `systems.<name>.<field>`. The name is everything between the first and the last dot, so a system called `Acme.Pay`
+    /// works, and may hold spaces. None for any other key, or when the name or the field is missing or not a known field.
+    let (|SystemKey|_|) (key: string) : (string * string) option =
+        let prefix = "systems."
+        if not (key.StartsWith prefix) then None
+        else
+            let last = key.LastIndexOf '.'
+            if last <= prefix.Length then None
+            else
+                let name = key.Substring(prefix.Length, last - prefix.Length)
+                let field = key.Substring(last + 1)
+                if name.Trim() <> "" && List.contains field systemFields then Some (name, field) else None
+
+    /// A setting: from the table, or `systems.<name>.<field>` for any system name (ADR041). Those are read from the config files
+    /// only: a system name does not fit an environment variable name.
+    let tryKey (key: string) =
+        match keys |> List.tryFind (fun k -> k.Key = key) with
+        | Some _ as found -> found
+        | None ->
+            match key with
+            | SystemKey (name, "repository") -> Some { Key = key; Kind = KRepository; Doc = $"Repository of the system '{name}': owner/name or a URL; also that of its apps that name none" }
+            | SystemKey (name, field) -> Some { Key = key; Kind = KText; Doc = $"The {field} of the system '{name}'" }
+            | _ -> None
 
     // ------------------------------------------------------------ values
 
@@ -226,7 +251,8 @@ module Config =
             flatten "" root |> List.fold step (Map.empty, [])
         | Ok _ -> Map.empty, [ "expected a JSON object" ]
 
-    /// The nested JSON document for a layer, sections in key table order.
+    /// The nested JSON document for a layer, sections in key table order, then the `systems` section (ADR041), in which a system
+    /// is one key whatever dots its name holds.
     let toJson (layer: Layer) : JsonValue =
         let rec build (prefix: string) : JsonValue =
             // child names of this prefix, in key table order, without repeats
@@ -244,7 +270,23 @@ module Config =
                 | None -> n, build full)
             |> List.toArray
             |> JsonValue.Record
-        build ""
+        let systems =
+            layer
+            |> Map.toList
+            |> List.choose (fun (key, v) -> match key with SystemKey (name, field) -> Some (name, field, v) | _ -> None)
+        let systemsSection =
+            if systems.IsEmpty then []
+            else
+                let one (name: string) =
+                    name,
+                    systemFields
+                    |> List.choose (fun f -> systems |> List.tryFind (fun (n, g, _) -> n = name && g = f) |> Option.map (fun (_, _, v) -> f, toJsonValue v))
+                    |> List.toArray
+                    |> JsonValue.Record
+                [ "systems", systems |> List.map (fun (n, _, _) -> n) |> List.distinct |> List.map one |> List.toArray |> JsonValue.Record ]
+        match build "" with
+        | JsonValue.Record props -> JsonValue.Record (Array.append props (List.toArray systemsSection))
+        | other -> other
 
     let envName (key: string) = "HAYA_" + key.Replace(".", "__").ToUpperInvariant()
 
@@ -422,6 +464,25 @@ module Config =
         { BaseUrl = text cfg "repository.baseUrl" |> Option.defaultValue RepositorySettings.defaultBaseUrl
           Default = text cfg "repository.default" |> Option.defaultValue "" }
 
+    /// The systems the configuration describes (ADR041): `systems.<name>.description`, `.owner` and `.repository`. A name that is in
+    /// the file twice, spelled with a different case, is merged by `SystemDescriptor.merge` as it is for the code.
+    let systems (cfg: Resolved) : Analysis.SystemDescriptor list =
+        let fields =
+            cfg.Values
+            |> Map.toList
+            |> List.choose (fun (key, (value, _)) ->
+                match key, value with
+                | SystemKey (name, field), VText v -> Some (name, field, v)
+                | _ -> None)
+        fields
+        |> List.map (fun (name, _, _) -> name)
+        |> List.distinct
+        |> List.map (fun name ->
+            let get (field: string) = fields |> List.tryPick (fun (n, f, v) -> if n = name && f = field then Some v else None) |> Option.defaultValue ""
+            ({ Name = name; Description = get "description"; Owner = get "owner"; Repository = get "repository" } : Analysis.SystemDescriptor))
+        |> Analysis.SystemDescriptor.merge
+        |> fst
+
     /// `crc.diagram` as the (L1, L2) flags of the crc command, or None when unset.
     let crcDiagrams (cfg: Resolved) : (bool * bool) option =
         match text cfg "crc.diagram" with
@@ -434,12 +495,14 @@ module Config =
 
     /// `key = value` lines of the effective configuration, optionally with where each value came from.
     let lines (cfg: Resolved) (showOrigin: bool) : string list =
-        keys
-        |> List.choose (fun k ->
+        // the settings of the table, then the systems' (`systems.<name>.<field>`)
+        let dynamic = cfg.Values |> Map.toList |> List.map fst |> List.filter (fun k -> (keys |> List.exists (fun x -> x.Key = k)) |> not)
+        (keys |> List.map (_.Key)) @ dynamic
+        |> List.choose (fun key ->
             cfg.Values
-            |> Map.tryFind k.Key
+            |> Map.tryFind key
             |> Option.map (fun (v, o) ->
-                if showOrigin then $"{k.Key} = {formatValue v}\t{originText o}" else $"{k.Key} = {formatValue v}"))
+                if showOrigin then $"{key} = {formatValue v}\t{originText o}" else $"{key} = {formatValue v}"))
 
     let private checkKey (key: string) =
         match tryKey key with

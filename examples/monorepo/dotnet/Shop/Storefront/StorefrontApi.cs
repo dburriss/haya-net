@@ -6,12 +6,16 @@ namespace Shop.Storefront;
 // guess which one a class belongs to, so a class names its app with `App = "..."`, or is placed by what reaches it (PricingRules).
 //
 // This is the customer-facing API. A `User` on the class that carries `[App]` attaches to the app as a whole.
+// What the system is, once; its repository is the repository of every app that names none (ADR041).
+[System("Shop",
+    Description = "The web shop: browsing, checkout, fulfilment and support",
+    Owner = "Shop Team",
+    Repository = "org/shop")]
 [App(
     Name = "StorefrontApi",
     Description = "Serves the web shop and the shopper app",
     System = "Shop",
     Owner = "Storefront Team",
-    Repository = "org/shop",
     Technology = ".NET 10 / ASP.NET Core",
     Kind = AppKind.Api,
     Lifecycle = "production",

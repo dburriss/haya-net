@@ -18,6 +18,7 @@ import { Noun_App, Noun_Owner, Noun_Repo, Noun_System, Noun_Type, type Noun_$uni
 import { ofArray } from "../fable_output/fable_modules/fable-library-ts.5.27.0/List.ts";
 import { value as unwrap, type Option } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import * as Cache from "./cache.ts";
+import { settingsOf } from "../analyser/bridge.ts";
 import * as Status from "../fable_output/Haya.Core/Status.ts";
 import { busyOn, onBusy, saying, track, type Busy, type Start } from "../status.ts";
 import { listen } from "./serve.ts";
@@ -392,7 +393,7 @@ export const execute = async (
   const cfg = configOf(cwd, say);
   if (!cfg.ok) return failure(cfg.error);
   const dir = req.cacheDir ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
-  const store = await Cache.loadOrBuild(dir, req.refresh, cwd, req.inputs, Array.from(Config.list(cfg.value, "cache.inputs")), say, start, Config.repository(cfg.value));
+  const store = await Cache.loadOrBuild(dir, req.refresh, cwd, req.inputs, Array.from(Config.list(cfg.value, "cache.inputs")), say, start, settingsOf(cfg.value));
   if (!store.ok) return failure(store.error);
   const s = store.value;
   // a note, never a rebuild: only the first build and --refresh build
@@ -442,7 +443,7 @@ export const cacheBuild = async (f: Flags, cwd: string, busy: Busy = busyOn()): 
     sink,
     (store: Cache.Store): [string, string | undefined] => [Status.cachedLine(Cache.entityCount(store), Status.seconds(performance.now() - started)), undefined],
     "Building the cache failed",
-    () => Cache.build(dir, cwd, inputs, sink.warn, search, sink.phase, Config.repository(cfg.value)),
+    () => Cache.build(dir, cwd, inputs, sink.warn, search, sink.phase, settingsOf(cfg.value)),
   );
   if (!built.ok) return failure(built.error);
   const links = Array.from(built.value.index.Links).length;
@@ -468,7 +469,7 @@ const openSiteSource = async (f: { cache?: string; inputs: string[]; refresh: bo
   if (!cfg.ok) return failure(cfg.error);
   const dir = f.cache ?? opt(Config.text(cfg.value, "cache.path")) ?? Cache.defaultDir;
   const configured = Array.from(Config.list(cfg.value, "cache.inputs"));
-  const store = await Cache.loadOrBuild(dir, f.refresh, cwd, f.inputs, configured, say, start, Config.repository(cfg.value));
+  const store = await Cache.loadOrBuild(dir, f.refresh, cwd, f.inputs, configured, say, start, settingsOf(cfg.value));
   if (!store.ok) return failure(store.error);
   const s = store.value;
   if (!s.built) {
@@ -481,7 +482,7 @@ const openSiteSource = async (f: { cache?: string; inputs: string[]; refresh: bo
     config: cfg.value,
     store: s,
     // the rebuild-on-request path has no spinner: plain lines, and the analysis runs in a Worker so the server stays responsive
-    rebuild: () => Cache.loadOrBuild(dir, true, cwd, f.inputs, configured, say, saying(say), Config.repository(cfg.value)),
+    rebuild: () => Cache.loadOrBuild(dir, true, cwd, f.inputs, configured, say, saying(say), settingsOf(cfg.value)),
   };
 };
 

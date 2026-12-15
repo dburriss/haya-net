@@ -13,7 +13,7 @@ open Haya.Core.Analysis
 
 /// Builds Haya descriptors from the Haya attributes found in a C# solution with Roslyn.
 module Descriptors =
-    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<ImportantAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName]
+    let attributeNames = [typeof<ResponsibilityAttribute>.FullName; typeof<CollaboratorAttribute>.FullName; typeof<ImportantAttribute>.FullName; typeof<AppAttribute>.FullName; typeof<MetaAttribute>.FullName; typeof<SystemAttribute>.FullName]
     let makeRelativePath (baseDir: string) (targetPath: string) =
         let baseUri = Uri(baseDir.TrimEnd('/') + "/")
         let targetUri = Uri(targetPath)
@@ -252,12 +252,44 @@ module Descriptors =
                 ) |> Some
         else None // neither an assembly nor a class
 
+    /// A `[System]` (ADR041) on an assembly or on a class, named by its constructor argument or `Name`. A system is told by its
+    /// name alone, so one with none is reported by `systemProblems`.
+    let (|IsSystem|_|) (rootPath: string) (symbol: ISymbol) =
+        if symbol.Kind = SymbolKind.Assembly || symbol.Kind = SymbolKind.NamedType then
+            let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<SystemAttribute>.FullName]
+            if attrs |> List.isEmpty then None
+            else
+                attrs |> List.map (fun attr ->
+                    let named = attr.NamedArguments |> Seq.filter (fun x -> not (isArray x.Value) && x.Value.Kind <> TypedConstantKind.Error) |> Seq.map (fun x -> x.Key, constantToString x.Value) |> Map.ofSeq
+                    let get key = named |> Map.tryFind key |> Option.defaultValue ""
+                    let ctorName = if attr.ConstructorArguments.Length > 0 then (match attr.ConstructorArguments.[0].Value with :? string as n -> n | _ -> "") else ""
+                    SystemDecl {
+                        Name = if get "Name" <> "" then get "Name" else ctorName
+                        Description = get "Description"
+                        Owner = get "Owner"
+                        Repository = get "Repository"
+                    }) |> Some
+        else None
+
+    /// What is wrong with a `[System]` on the symbol: it names no system.
+    let systemProblems (rootPath: string) (symbol: ISymbol) : Diagnostic list =
+        match symbol with
+        | IsSystem rootPath declared ->
+            declared
+            |> List.choose (function
+                | SystemDecl s when s.Name = "" ->
+                    let where = if symbol.Kind = SymbolKind.Assembly then $"the assembly {symbol.Name}" else symbol.Name
+                    Some { IsError = true; Message = $"A [System] on {where} has no name; write [System(\"Name\")]"; Location = "" }
+                | _ -> None)
+        | _ -> []
+
     let mapDescriptors (rootPath: string) (symbol: ISymbol) =
         // A symbol may carry several Haya attributes (e.g. Responsibility and Collaborator): collect all of them.
         [ match symbol with IsResponsibility rootPath xs -> yield! xs | _ -> ()
           match symbol with IsCollaborator rootPath xs -> yield! xs | _ -> ()
           match symbol with IsImportant rootPath xs -> yield! xs | _ -> ()
-          match symbol with IsApp xs -> yield! xs | _ -> () ]
+          match symbol with IsApp xs -> yield! xs | _ -> ()
+          match symbol with IsSystem rootPath xs -> yield! xs | _ -> () ]
     
     /// Descriptors of an analysed solution, and the compiled-reference types they were partly built from
     /// (assembly name, type name), so a caller can report them.
@@ -338,7 +370,7 @@ module Descriptors =
                 referencedTypes
                 |> List.collect (fun (a, t) ->
                     mapDescriptors rootPath t
-                    |> List.filter (function AppDecl _ -> false | _ -> true)
+                    |> List.filter (function AppDecl _ | SystemDecl _ -> false | _ -> true)
                     |> List.map (fun d -> a.Name, d))
             let found = toDescriptors classes @ fromReferences @ toDescriptors meta
             // with several apps, a class that names none is placed by what reaches it (ADR027), so the dependencies are walked
@@ -390,7 +422,7 @@ module Descriptors =
             let userDiagnostics =
                 (Seq.concat classes |> Seq.toList) @ (Seq.concat meta |> Seq.toList) @ (referencedTypes |> List.map (fun (_, t) -> t :> ISymbol))
                 |> List.distinctBy (fun s -> s.ToDisplayString(), s.Kind)
-                |> List.collect (fun s -> attributeProblems rootPath s @ userProblems rootPath s @ interactionProblems rootPath s)
+                |> List.collect (fun s -> attributeProblems rootPath s @ userProblems rootPath s @ interactionProblems rootPath s @ systemProblems rootPath s)
             let projects =
                 found
                 |> List.map fst

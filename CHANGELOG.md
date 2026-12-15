@@ -10,7 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A system can be described (ADR041): a description, an owner and a repository for the system as a whole, which every renderer (LikeC4, Mermaid and the CRC's level 1 diagram, the html explorer, the query commands and the site, Datadog) shows instead of "No description". Declare it with the new `[System("Shop", Description = ..., Owner = ..., Repository = ...)]` attribute on any class or assembly (TypeScript: `@System({ name, ... })` or a top-level `system({ name, ... })`), or in the `systems` section of the config files (`{ "systems": { "Shop": { "description": "..." } } }`, also `haya config set systems.Shop.description "..."`). The attribute wins per field and the configuration fills what it leaves empty; several declarations of one system take the first non-empty value and warn about a different one. A system that no app or collaborator is in is ignored, with a warning for an attribute. Backstage gets a `Domain` entity for a described system.
+- An app that names no repository takes the repository of its system before `repository.default` (ADR037); an app's own repository always wins.
 - `haya likec4` exports the systems, apps, users and relationships as a LikeC4 model (`.c4`) (ADR040): one file (`./model.c4`) or `--layout split` into `specification.c4`, `model.c4` and `views.c4`, and `--system <name>` to keep one system, its apps and what they connect to directly. Classes and members are not exported. Both the C# and the TypeScript tool have it.
+
+### Changed
+- The describe format is version 0.15 (an optional top-level `systems`) and the index format is 0.7 (an older cache is rebuilt once). Older describe files are still read.
 
 ## [0.7.0] - 2026-12-14
 

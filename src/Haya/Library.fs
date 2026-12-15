@@ -145,6 +145,23 @@ type AppAttribute() =
     /// Free-form labels of this application, e.g. `Tags = [| "payments" |]`. Lowercased and sorted.
     member val Tags : string[] = [||] with get,set
 
+/// Information about a system: the group of applications that make up a product or a domain (ADR041). An application names its
+/// system with `[App(System = "Shop")]`, and this says what that system is. Put it on any class (the entry point of an application
+/// is a good place) or on an assembly. Say it once: the first non-empty value of each property wins, and a different one elsewhere
+/// is a warning. What it leaves empty can be given in the `systems` section of the configuration.
+[<AttributeUsage(AttributeTargets.Assembly ||| AttributeTargets.Class ||| AttributeTargets.Struct, AllowMultiple = true)>]
+type SystemAttribute(name: string) =
+    inherit Attribute()
+    /// The name of the system, as the applications name it with `System`
+    member val Name = name with get,set
+    /// What the system is for
+    member val Description = "" with get,set
+    /// The team responsible for the system
+    member val Owner = "" with get,set
+    /// The slug of the VCS repository of the system. An application of the system that names none has this one.
+    member val Repository = "" with get,set
+    new() = SystemAttribute("")
+
 /// Information about this application or system.
 /// Deprecated: use <see cref="AppAttribute"/>. It is read as an `App` declared on the assembly, with `AppName` for `Name`.
 [<Obsolete("Use App")>]

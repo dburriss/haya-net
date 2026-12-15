@@ -25,8 +25,10 @@ module Describe =
     /// 0.14 added the optional `shared` of an app, written when the analysed code has projects that belong to no single app: the app's
     /// own totals, the measured shared types it owns or reaches and the unplaced ones, so a system's total counts each type once even
     /// when read from describe files alone (ADR039). Older files are still read: a system total is then the sum of the apps' totals.
+    /// 0.15 added the optional top-level `systems` array: what is said about a system as a whole, with `name` and the optional
+    /// `description`, `owner` and `repository` (ADR041). Older files are still read: no `systems` means none.
     [<Literal>]
-    let Version = "0.14"
+    let Version = "0.15"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

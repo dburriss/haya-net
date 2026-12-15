@@ -102,12 +102,23 @@ type AppDescriptor = {
     Tags: string list
 }
 
+/// What is said about a system as a whole (ADR041): declared with `[System]` / `system()` or in the `systems` section of the
+/// configuration. A system is named by its `Name` (case-insensitive); the other fields are empty when not given.
+type SystemDescriptor = {
+    Name: string
+    Description: string
+    Owner: string
+    /// A full URL once resolved (ADR037); also the repository of an app of the system that names none (ADR041).
+    Repository: string
+}
+
 type Descriptor =
     | Responsibility of ResponsibilityDescriptor
     | Collaborator of CollaboratorDescriptor
     | Important of ImportantDescriptor
     | AppDecl of AppDescriptor
-    
+    | SystemDecl of SystemDescriptor
+
 
 module Descriptor =
     let collaborators (descriptors: Descriptor list) =
@@ -122,6 +133,56 @@ module Descriptor =
     let apps (descriptors: Descriptor list) =
         descriptors |> List.choose (function | AppDecl x -> Some x | _ -> None)
 
+    let systems (descriptors: Descriptor list) =
+        descriptors |> List.choose (function | SystemDecl x -> Some x | _ -> None)
+
+
+module SystemDescriptor =
+    let private lower (s: string) = s.ToLowerInvariant()
+
+    /// A system that says nothing yet.
+    let named (name: string) : SystemDescriptor = { Name = name; Description = ""; Owner = ""; Repository = "" }
+
+    /// The system of that name (case-insensitive), if there is one.
+    let tryFind (name: string) (systems: SystemDescriptor list) =
+        systems |> List.tryFind (fun s -> lower s.Name = lower name)
+
+    /// The declarations of each system become one, in the order the systems first appear (a declaration without a name is
+    /// dropped): per field the first non-empty value wins, and a different non-empty value is a warning (ADR041), as for apps
+    /// (`Merge.apps`).
+    let merge (declared: SystemDescriptor list) : SystemDescriptor list * string list =
+        let one (group: SystemDescriptor list) =
+            let head = List.head group
+            let pick (field: string) (get: SystemDescriptor -> string) =
+                let values = group |> List.map get |> List.filter (fun v -> v <> "") |> List.distinct
+                match values with
+                | first :: _ :: _ ->
+                    let all = values |> List.map (fun v -> "'" + v + "'") |> String.concat " and "
+                    first, [ $"Conflicting {field} for system '{head.Name}': {all}; keeping '{first}'" ]
+                | [ first ] -> first, []
+                | [] -> "", []
+            let description, w1 = pick "description" (fun s -> s.Description)
+            let owner, w2 = pick "owner" (fun s -> s.Owner)
+            let repository, w3 = pick "repository" (fun s -> s.Repository)
+            { head with Description = description; Owner = owner; Repository = repository }, w1 @ w2 @ w3
+        declared
+        |> List.filter (fun s -> s.Name <> "")
+        |> List.groupBy (fun s -> lower s.Name)
+        |> List.map (snd >> one)
+        |> List.unzip
+        |> fun (systems, warnings) -> systems, List.concat warnings
+
+    /// `primary` with what it leaves empty filled from `fallback` (ADR041: an attribute, then the configuration), and the
+    /// systems only `fallback` has added after them. Neither side is merged here and nothing is reported.
+    let fill (primary: SystemDescriptor list) (fallback: SystemDescriptor list) : SystemDescriptor list =
+        let orElse (a: string) (b: string) = if a <> "" then a else b
+        let filled =
+            primary
+            |> List.map (fun p ->
+                match tryFind p.Name fallback with
+                | Some f -> { p with Description = orElse p.Description f.Description; Owner = orElse p.Owner f.Owner; Repository = orElse p.Repository f.Repository }
+                | None -> p)
+        filled @ (fallback |> List.filter (fun f -> (tryFind f.Name primary).IsNone))
 
 /// A parameter of a constructor or method: its name and the display string of its type, as the language writes it.
 type Parameter = { Name: string; Type: string }
@@ -252,6 +313,9 @@ type App = {
     Metrics: CodeTotals option
     /// The shared-project part of `Metrics` and the unplaced code (ADR039); None when there are no shared projects, or when not measured.
     Shared: SharedCode option
+    /// What is said about systems (ADR041). A system belongs to the analysis, not to one app: an analysis puts all of them on its
+    /// first app, and the readers (`Graph`, the catalogs) take the systems of every app, so where they sit does not matter.
+    Systems: SystemDescriptor list
 }
 
 module App =
@@ -265,7 +329,8 @@ module App =
           Language = Language.Unknown
           Components = []
           Metrics = None
-          Shared = None }
+          Shared = None
+          Systems = descriptors |> Descriptor.systems }
 
     /// The same app with the details of its classes, in the shared order (`ComponentDetail.normalise`).
     let withComponents (components: ComponentDetail list) (app: App) =
@@ -433,9 +498,14 @@ module Partition =
     /// dependencies on classes of another app are dropped (a dependency is within one app). Apps come out ordered by name.
     ///
     /// `repository` (ADR037) resolves repositories as the apps are made, so that what is written out holds full URLs: an app with no
-    /// repository gets `settings.Default`, and a slug (an app's or a collaborator's) is expanded against `settings.BaseUrl`. The default
-    /// is never given to a collaborator, whose repository is that of another app.
-    let appsWith (repository: RepositorySettings) (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
+    /// repository gets that of its system (ADR041) and else `settings.Default`, and a slug (an app's, a system's or a collaborator's) is
+    /// expanded against `settings.BaseUrl`. The default is never given to a collaborator, whose repository is that of another app.
+    ///
+    /// `configured` is the `systems` of the configuration (ADR041): the declarations found in the code (`SystemDecl`, merged by name)
+    /// come first and the configuration fills what they leave empty. A system that no app or collaborator is in is dropped, with a
+    /// warning when the code declared it; the configuration is shared by many solutions, so what it says about other systems is
+    /// ignored quietly. The result is on the first app.
+    let appsWith (repository: RepositorySettings) (configured: SystemDescriptor list) (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
         let declared =
             [ for p in projects do
                 for d in p.Descriptors do
@@ -453,6 +523,34 @@ module Partition =
                     diagnostics.Add (error $"The app '{a.Name}' is declared {where}")
                     acc
                 | None -> acc @ [ project, a ]) []
+        let note (warnings: string list) =
+            for w in warnings do
+                if not (diagnostics |> Seq.exists (fun d -> d.Message = w)) then diagnostics.Add (warning w)
+        // the systems (ADR041): the declarations of the code merged by name, then the configuration for what they leave empty
+        let declaredSystems =
+            let merged, warnings = projects |> List.collect (fun p -> Descriptor.systems p.Descriptors) |> SystemDescriptor.merge
+            note warnings
+            merged
+        let usedSystems =
+            [ for (_, a) in unique -> lower a.System
+              for p in projects do
+                  for d in p.Descriptors do
+                      match d with
+                      | Collaborator c when not c.User -> yield lower c.System
+                      | _ -> () ]
+            |> List.filter (fun s -> s <> "")
+            |> Set.ofList
+        let isUsed (s: SystemDescriptor) = usedSystems.Contains (lower s.Name)
+        for s in declaredSystems do
+            if not (isUsed s) then
+                note [ $"The system '{s.Name}' is declared, but no app or collaborator is in it; the declaration is ignored" ]
+        let systems =
+            SystemDescriptor.fill declaredSystems (SystemDescriptor.merge configured |> fst)
+            |> List.filter isUsed
+            |> List.map (fun s ->
+                let r, ws = RepositorySettings.expand repository s.Repository
+                note ws
+                { s with Repository = r })
         let projectNames = projects |> List.map (_.Project)
         let appsOf (project: string) = unique |> List.filter (fun (p, _) -> p = project)
         // the app a class belongs to when it names none: Some key (project, app name) or None with the reason
@@ -491,7 +589,7 @@ module Partition =
                     | Responsibility r -> yield d, place p.Project r.App r.ComponentName, (r.ComponentName, r.ComponentSource)
                     | Collaborator c -> yield d, place p.Project c.App c.ComponentName, (c.ComponentName, c.ComponentSource)
                     | Important i -> yield d, place p.Project i.App i.ComponentName, (i.ComponentName, i.ComponentSource)
-                    | AppDecl _ -> () ]
+                    | AppDecl _ | SystemDecl _ -> () ]
         // the classes that carry [App], by the app they declare
         let appClasses =
             [ for p in projects do
@@ -557,7 +655,7 @@ module Partition =
         for (d, outcome, ck) in all do
             match outcome with
             | Error why when not (reachedAtAll.Contains ck) ->
-                let cls = match d with Responsibility r -> r.ComponentName | Collaborator c -> c.ComponentName | Important i -> i.ComponentName | AppDecl _ -> ""
+                let cls = match d with Responsibility r -> r.ComponentName | Collaborator c -> c.ComponentName | Important i -> i.ComponentName | AppDecl _ | SystemDecl _ -> ""
                 report cls why
             | _ -> ()
         let build (key: string * string, info: AppDescriptor option) =
@@ -571,12 +669,10 @@ module Partition =
                 components
                 |> List.filter (fun c -> ownedBy.Contains (c.Name, c.Source))
                 |> List.map (fun c -> { c with Dependencies = c.Dependencies |> List.filter (fun d -> ownedBy.Contains (d.Name, d.Source)) })
-            let note (warnings: string list) =
-                for w in warnings do
-                    if not (diagnostics |> Seq.exists (fun d -> d.Message = w)) then diagnostics.Add (warning w)
             let resolvedInfo =
                 info |> Option.map (fun i ->
-                    let r, ws = RepositorySettings.forApp repository i.Repository
+                    let ofSystem = SystemDescriptor.tryFind i.System systems |> Option.map (_.Repository) |> Option.defaultValue ""
+                    let r, ws = RepositorySettings.forApp repository ofSystem i.Repository
                     note ws
                     { i with Repository = r })
             let resolvedCollaborator (c: CollaboratorDescriptor) =
@@ -592,7 +688,8 @@ module Partition =
                   Language = Language.Unknown
                   Components = []
                   Metrics = None
-                  Shared = None }
+                  Shared = None
+                  Systems = [] }
                 |> App.withComponents comps
             // the projects whose own app this is: where it is declared, and the projects that join it
             let theirs =
@@ -601,8 +698,13 @@ module Partition =
             { App = app; Projects = theirs }
         let result = appList |> List.map build
         let sorted = result |> List.sortBy (fun x -> match x.App.Info with Some i -> lower i.Name, i.System | None -> "", "")
-        sorted, List.ofSeq diagnostics
+        // the systems belong to the analysis: they go on its first app
+        let withSystems =
+            match sorted with
+            | first :: rest -> { first with App = { first.App with Systems = systems } } :: rest
+            | [] -> []
+        withSystems, List.ofSeq diagnostics
 
     /// `appsWith` with nothing resolved: repositories stay as the analysers found them.
     let apps (projects: ProjectContent list) (components: ComponentDetail list) : PartitionedApp list * Diagnostic list =
-        appsWith RepositorySettings.none projects components
+        appsWith RepositorySettings.none [] projects components

@@ -92,15 +92,20 @@ module Datadog =
             (withInfo |> List.map (fun (m, _) -> m.System, reference (fst (kindOf m.Kind)) (Catalog.nameOfApp m)))
             @ (stubs |> List.map (fun (e: Encode.DatadogEntity, system) -> system, reference e.Kind e.Name))
             |> List.filter (fun (system, _) -> system <> "")
+        // what was said about the systems (ADR041)
+        let described = apps |> List.collect (_.Systems) |> SystemDescriptor.merge |> fst
         let systems =
             members
             |> List.map fst
             |> List.distinct
             |> List.map (fun system ->
+                let said = SystemDescriptor.tryFind system described |> Option.defaultValue (SystemDescriptor.named system)
                 { blank with
                     Kind = "system"
                     Name = Naming.createName "" system
                     DisplayName = system
+                    Description = said.Description
+                    Owner = said.Owner
                     Components = members |> List.filter (fst >> (=) system) |> List.map snd })
 
         systems @ appEntities @ (stubs |> List.map fst)

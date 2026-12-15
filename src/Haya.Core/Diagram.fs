@@ -32,6 +32,14 @@ module Diagram =
     let private usersOf (collaborators: CollaboratorDescriptor list) =
         Users.declarations collaborators |> List.map (fun (_, declared) -> Users.merge declared)
 
+    /// What a system is, as it is drawn: its own description when it has been described (ADR041), else `fallback` (the text of an
+    /// app of it, or of the collaborator that names it).
+    let private systemText (apps: App list) (system: string) (fallback: string) =
+        let said = apps |> List.collect (_.Systems) |> SystemDescriptor.merge |> fst |> SystemDescriptor.tryFind system
+        match said with
+        | Some s when s.Description <> "" -> s.Description
+        | _ -> fallback
+
     /// C4 system context for all the apps. Apps are grouped by system; collaborators in another system
     /// become relationships (to a known system, or to an external/internal system declared from the collaborator).
     let sprintMermaidC4L1 (apps: App list) =
@@ -52,13 +60,13 @@ module Diagram =
         let externalSystems = collaborators
                               |> List.filter (fun x -> x.Relationship = Relationship.External && isOther x)
                               |> List.distinctBy (_.System)
-                              |> List.map (fun x -> $"System_Ext({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
+                              |> List.map (fun x -> $"System_Ext({Naming.mermaidId x.System}, {q x.System}, {q (systemText apps x.System x.Description)})")
         let internalSystems = collaborators
                               |> List.filter (fun x -> x.Relationship <> Relationship.External && isOther x)
                               |> List.distinctBy (_.System)
                               // a system named by an external and a non-external collaborator is drawn once, as external
                               |> List.filter (fun x -> not (collaborators |> List.exists (fun e -> e.Relationship = Relationship.External && isOther e && e.System = x.System)))
-                              |> List.map (fun x -> $"  System({Naming.mermaidId x.System}, {q x.System}, {q (x.Description)})")
+                              |> List.map (fun x -> $"  System({Naming.mermaidId x.System}, {q x.System}, {q (systemText apps x.System x.Description)})")
         let thisSystems = ownSystems
                           |> List.map (fun system ->
                               let description =
@@ -67,7 +75,7 @@ module Diagram =
                                   |> List.tryHead
                                   |> Option.map (_.Description)
                                   |> Option.defaultValue ""
-                              $"  System({Naming.mermaidId system}, {q system}, {q (description)})")
+                              $"  System({Naming.mermaidId system}, {q system}, {q (systemText apps system description)})")
         let relationships = apps
                             |> List.collect (fun app ->
                                 let meta = App.info app
@@ -167,7 +175,7 @@ module Diagram =
             otherSystems
             |> List.map (fun c ->
                 let shape = if c.Relationship = Relationship.External then "System_Ext" else "System"
-                $"{shape}({Naming.mermaidId c.System}, {q (c.System)}, {q (c.Description)})")
+                $"{shape}({Naming.mermaidId c.System}, {q (c.System)}, {q (systemText apps c.System c.Description)})")
 
         let personElements =
             users

@@ -22,7 +22,7 @@ let private app system name collaborators : App =
       Importants = []
       Collaborators = collaborators
       Metrics = None
-      Shared = None }
+      Shared = None; Systems = [] }
 
 // Shop.Web -> Billing (external), Shop.Web and Shop.Admin share a system; Other.Thing is unconnected.
 let private apps : App list =

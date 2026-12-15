@@ -7,7 +7,6 @@ namespace Shop.Admin;
     Description = "Lets the support team look up orders and refund them",
     System = "Shop",
     Owner = "Support Team",
-    Repository = "org/shop",
     Technology = "Razor Pages",
     Kind = AppKind.WebApp,
     Lifecycle = "production",

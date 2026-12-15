@@ -1,12 +1,13 @@
 # Attributes and annotations reference
 
-Haya has five annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
-`@Responsibility`, `@Important`, `@Collaborator`, `@User` and `@App` (or `app()`) from `@haya/annotations`. TypeScript option names are the camelCase
+Haya has six annotations. In C# they are attributes from the `Haya` package; in TypeScript they are
+`@Responsibility`, `@Important`, `@Collaborator`, `@User`, `@App` (or `app()`) and `@System` (or `system()`) from `@haya/annotations`. TypeScript option names are the camelCase
 form of the C# property names (`Technology` becomes `technology`).
 
 | | C# | TypeScript |
 | --- | --- | --- |
 | App | `[App(...)]` on a class, once per application; or `[assembly: App(...)]` for a project with one | `@App({...})` class decorator, once per application; or `app({...})`, a top-level call, for a package with one |
+| System | `[System("name", ...)]` on a class, struct or assembly, repeatable | `@System({...})` class decorator, or `system({...})`, a top-level call, repeatable |
 | Responsibility | `[Responsibility(...)]` on a class or struct, repeatable | `@Responsibility({...})` class decorator, repeatable |
 | Important | `[Important(Description = "why")]` on a class or struct, once per class | `@Important({...})` class decorator, once per class |
 | Collaborator | `[Collaborator(...)]` on a class or struct, repeatable | `@Collaborator({...})` class decorator, repeatable |
@@ -106,6 +107,31 @@ error. The applications are listed ordered by name.
 
 For a project that holds several applications, see [Document several apps in one project](../how-to/document-several-apps-in-one-project.md)
 and the [monorepo example](../../examples/monorepo).
+
+## System
+
+What a system is as a whole ([ADR041](../adr/ADR041-system-description.md)). An application names its system with `System` on `App`; this gives that
+system a description, an owner and a repository, so it is not repeated on every app and renderers have text for it instead of "No description". Put it
+on any class (the entry point of one of its apps is a good place) or on an assembly. It does not make the class a component and does not belong to an app.
+
+```csharp
+[System("Shop", Description = "The web shop: browsing, checkout, fulfilment and support", Owner = "Shop Team", Repository = "org/shop")]
+```
+
+```ts
+@System({ name: "Shop", description: "The web shop", owner: "Shop Team", repository: "org/shop" })
+```
+
+| Property | Required (TS) | Description |
+| --- | --- | --- |
+| `Name` (the constructor argument in C#) | yes | The system, as the applications name it with `System`. Compared ignoring case. |
+| `Description` | | What the system is for. |
+| `Owner` | | The team responsible for the system. |
+| `Repository` | | VCS repository of the system, a slug (`org/shop`) or a URL. An application of the system that names none has this one; an app's own always wins. |
+
+A system can also be described in the `systems` section of the [configuration](configuration.md#systems): the attribute wins per field and the
+configuration fills what it leaves empty. Say it once: the first non-empty value of each property wins across the declarations, and a different one
+elsewhere is a warning. A declaration for a system that no application or collaborator names is a warning and is ignored.
 
 ## Responsibility
 

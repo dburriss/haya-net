@@ -16,14 +16,17 @@ import {
   CollaboratorDescriptor,
   Descriptor_Collaborator,
   Descriptor_AppDecl,
+  Descriptor_SystemDecl,
   Descriptor_Responsibility,
   Descriptor_Important,
   AppDescriptor,
+  SystemDescriptor,
   ResponsibilityDescriptor,
   ImportantDescriptor,
   type Descriptor_$union,
 } from "../fable_output/Haya.Core/Model.ts";
 import { RepositorySettingsModule_none, type RepositorySettings } from "../fable_output/Haya.Core/Types.ts";
+import { repository as Config_repository, systems as Config_systems, type Resolved } from "../fable_output/Haya.Core/Config.ts";
 import { Dependencies_attach, TypeEdge, TypeNode } from "../fable_output/Haya.Core/Dependencies.ts";
 import { some, value as unwrapOption } from "../fable_output/fable_modules/fable-library-ts.5.27.0/Option.ts";
 import { attribute as Index_attribute, TypeGraph } from "../fable_output/Haya.Core/Index.ts";
@@ -84,6 +87,8 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
           d.app,
         ),
       );
+    case "system":
+      return Descriptor_SystemDecl(new SystemDescriptor(d.name, d.description, d.owner, d.repository));
     case "app":
       return Descriptor_AppDecl(new AppDescriptor(d.name, d.description, d.system, d.repository, d.owner, d.tech, APP_KIND[d.appKind], d.lifecycle, d.tier, ofArray(d.tags)));
   }
@@ -143,13 +148,23 @@ export interface PartitionResult {
   typeGraphs: TypeGraph[];
 }
 
+/** What the configuration says that the analysis needs: where repositories live (ADR037) and the systems it describes (ADR041). */
+export interface AnalysisSettings {
+  repository: RepositorySettings;
+  systems: FSharpList<SystemDescriptor>;
+}
+
+export const noSettings: AnalysisSettings = { repository: RepositorySettingsModule_none, systems: empty() };
+
+export const settingsOf = (cfg: Resolved): AnalysisSettings => ({ repository: Config_repository(cfg), systems: Config_systems(cfg) });
+
 /**
  * The apps of one analysed project (ADR027): the descriptors are grouped by package and handed to `Partition.apps` in
  * Haya.Core, the same rules the .NET tool uses for its projects. The type graph is walked over the whole analysis, so a
  * class reaches the annotated classes behind it whichever package they are in; the partition then drops a dependency
  * that crosses to another app.
  */
-export const toFableApps = (analysis: Analysis, repository: RepositorySettings = RepositorySettingsModule_none): PartitionResult => {
+export const toFableApps = (analysis: Analysis, settings: AnalysisSettings = noSettings): PartitionResult => {
   // what each annotated class reaches: the dependencies are walked over bare components when the analysis holds no members
   const identities = analysis.annotated.map((c) => ({ name: c.name, source: c.source, constructors: [], members: [] }) satisfies ComponentInfo);
   const walked = Array.from(withDependencies(identities, analysis.typeGraph));
@@ -167,7 +182,7 @@ export const toFableApps = (analysis: Analysis, repository: RepositorySettings =
         ),
       ),
   );
-  const [partitioned, diagnostics] = Partition_appsWith(repository, ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
+  const [partitioned, diagnostics] = Partition_appsWith(settings.repository, settings.systems, ofArray(projects), withDependencies(analysis.components, analysis.typeGraph));
   const graph = analysis.typeGraph;
   const partitionedApps = Array.from(partitioned);
   // the same sharing as `Inputs.loadOne` on the .NET side: the types of an app's own packages are its graph; the types of the packages

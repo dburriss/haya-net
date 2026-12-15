@@ -74,9 +74,14 @@ module RepositorySettings =
                 else []
             url, warnings
 
-    /// The repository of an app: its own, else the default, with a slug expanded.
-    let forApp (settings: RepositorySettings) (repository: string) : string * string list =
-        expand settings (if repository.Trim() = "" then settings.Default else repository)
+    /// The repository of an app: its own, else that of its system (`system`, "" when there is none, ADR041), else the default,
+    /// with a slug expanded.
+    let forApp (settings: RepositorySettings) (system: string) (repository: string) : string * string list =
+        let chosen =
+            if repository.Trim() <> "" then repository
+            elif system.Trim() <> "" then system
+            else settings.Default
+        expand settings chosen
 
     /// The identity of a repository for grouping and lookup: a slug expanded against the settings, trimmed, without a
     /// trailing `/` and without a `.git` suffix. Empty stays empty. Two spellings of one repository normalise to the same

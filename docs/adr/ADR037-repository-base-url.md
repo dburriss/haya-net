@@ -3,6 +3,7 @@
 Date: 2026-12-10  
 Status: Accepted  
 Author: dburriss  
+Amended by: [ADR041](ADR041-system-description.md) (an app with no repository takes its system's before the default)  
 Builds on: [ADR020](ADR020-layered-config.md) (layered configuration) and [ADR033](ADR033-site-generation.md) (source links on the site)
 
 ### Context

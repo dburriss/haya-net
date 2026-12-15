@@ -298,7 +298,7 @@ let ``Describe 0.14 round-trips the shared part of an app, and a describe-built 
     let apps, graphs = scenario ()
     let format = if file.EndsWith ".yaml" then DataFormat.Yaml else DataFormat.Json
     let text = describeText format apps
-    Assert.Contains("\"version\": \"0.14\"", describeText DataFormat.Json apps)
+    Assert.Contains("\"version\": \"0.15\"", describeText DataFormat.Json apps)
     let back = readBack file text
     Assert.Equal<App list>(apps, back)
     let fromSource = Index.ofGraph (Graph.ofApps Detail.Members apps) graphs

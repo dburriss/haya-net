@@ -24,7 +24,8 @@ module Merge =
 
     /// Apps with the same system and app name (case-insensitive) become one: responsibilities and
     /// collaborators are concatenated without duplicates and the first meta wins (conflicting fields are
-    /// returned as warnings). Apps without a meta are never merged. Order of first appearance is kept.
+    /// returned as warnings). Apps without a meta are never merged. Order of first appearance is kept. The system declarations of the
+    /// inputs are merged by name as well (`SystemDescriptor.merge`).
     let apps (input: App list) : App list * string list =
         let step (acc: App list, warnings: string list) (app: App) =
             match key app |> Option.bind (fun k -> acc |> List.tryFindIndex (fun x -> key x = Some k)) with
@@ -43,6 +44,7 @@ module Merge =
                       Responsibilities = existing.Responsibilities @ app.Responsibilities |> List.distinct
                       Collaborators = existing.Collaborators @ app.Collaborators |> List.distinct
                       Importants = existing.Importants @ app.Importants |> List.distinct
+                      Systems = existing.Systems @ app.Systems
                       Language = if existing.Language <> Language.Unknown then existing.Language else app.Language
                       Components = existing.Components @ app.Components |> List.distinctBy (fun c -> c.Name, c.Source)
                       // the parts of one app analysed apart (two inputs) add up
@@ -60,4 +62,10 @@ module Merge =
                             | x, None -> x
                             | None, y -> y }
                 acc |> List.mapi (fun j x -> if j = i then merged else x), warnings @ extra
-        input |> List.fold step ([], [])
+        let apps, warnings = input |> List.fold step ([], [])
+        // the systems of all the inputs become one set (ADR041), on the first app: first non-empty field wins, a different one is a warning
+        match apps with
+        | [] -> apps, warnings
+        | first :: rest ->
+            let systems, systemWarnings = apps |> List.collect (_.Systems) |> SystemDescriptor.merge
+            ({ first with Systems = systems } :: (rest |> List.map (fun a -> { a with Systems = [] }))), warnings @ systemWarnings

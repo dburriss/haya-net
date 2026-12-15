@@ -50,6 +50,15 @@ module Backstage =
                 x.Owner x.System
                 [] [] [])
 
+    /// A `Domain` for each system that has been described (ADR041) and has an app in the catalog: what a component's `spec.domain`
+    /// names. A system nobody described gets none, so the catalog of an undescribed codebase is as it was.
+    let genDomains (apps: Analysis.App list) =
+        let described = apps |> List.collect (_.Systems) |> Analysis.SystemDescriptor.merge |> fst
+        let inCatalog = Catalog.withInfo apps |> List.map (fun (m, _) -> m.System.ToLowerInvariant()) |> Set.ofList
+        described
+        |> List.filter (fun s -> inCatalog.Contains (s.Name.ToLowerInvariant()))
+        |> List.map (fun s -> Encode.backstageDomain (createName "" s.Name) s.Name s.Description s.Owner)
+
     let generateCatalog (cmd: BackstageCommand) (apps: Analysis.App list) =
         // apps without a meta have no identity, so only their collaborators are catalogued
         let apps = Catalog.withDefaultSystems apps
@@ -60,7 +69,7 @@ module Backstage =
             |> List.map (fun (m, a) ->
                 genComponent m a.Collaborators (Catalog.dependentsOf withInfo m) (Catalog.dependenciesOf withInfo m))
         let otherComponents = apps |> List.collect (_.Collaborators) |> genCollaboratorComponents knownApps
-        let components = appComponents @ otherComponents
+        let components = genDomains apps @ appComponents @ otherComponents
         if components |> List.isEmpty then
             ""
         else

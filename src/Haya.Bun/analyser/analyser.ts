@@ -94,7 +94,18 @@ export interface AppInfo {
   project: string;
 }
 
-export type DescriptorInfo = ResponsibilityInfo | ImportantInfo | CollaboratorInfo | AppInfo;
+/** What is said about a system as a whole (ADR041): `@System({...})` on a class, or a top-level `system({...})` call. */
+export interface SystemInfo {
+  kind: "system";
+  name: string;
+  description: string;
+  owner: string;
+  repository: string;
+  /** The package the `@System` class or the `system()` call is in (see `projectOf`). */
+  project: string;
+}
+
+export type DescriptorInfo = ResponsibilityInfo | ImportantInfo | CollaboratorInfo | AppInfo | SystemInfo;
 
 export interface ParameterInfo {
   name: string;
@@ -226,11 +237,17 @@ const APP_OPTIONS: OptionSpec = {
   tier: { type: "string" },
   tags: { type: "string[]" },
 };
+const SYSTEM_OPTIONS: OptionSpec = {
+  name: { type: "string" },
+  description: { type: "string" },
+  owner: { type: "string" },
+  repository: { type: "string" },
+};
 /** The deprecated `meta()`: the options of `app()`, with `appName` for `name`. */
 const META_OPTIONS: OptionSpec = { ...Object.fromEntries(Object.entries(APP_OPTIONS).filter(([k]) => k !== "name")), appName: { type: "string" } };
 
 /** `App` is the decorator on a class, `app` the top-level call (and `meta` its deprecated form). */
-type AnnotationName = "Responsibility" | "Important" | "Collaborator" | "User" | "App" | "app" | "meta";
+type AnnotationName = "Responsibility" | "Important" | "Collaborator" | "User" | "App" | "app" | "meta" | "System" | "system";
 const SPECS: Record<AnnotationName, OptionSpec> = {
   Responsibility: RESPONSIBILITY_OPTIONS,
   Important: IMPORTANT_OPTIONS,
@@ -239,6 +256,8 @@ const SPECS: Record<AnnotationName, OptionSpec> = {
   App: APP_OPTIONS,
   app: APP_OPTIONS,
   meta: META_OPTIONS,
+  System: SYSTEM_OPTIONS,
+  system: SYSTEM_OPTIONS,
 };
 
 /** Tags (ADR029), normalised as `Tags.normalise` in Haya.Core: trimmed, lowercased, empty ones dropped, no duplicates, sorted. */
@@ -398,7 +417,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
     const decls = sym?.declarations ?? [];
     if (!sym) return undefined;
     if (decls.some(isHayaDeclaration)) {
-      return sym.name === "Responsibility" || sym.name === "Important" || sym.name === "Collaborator" || sym.name === "User" || sym.name === "App" || sym.name === "app" || sym.name === "meta"
+      return sym.name === "Responsibility" || sym.name === "Important" || sym.name === "Collaborator" || sym.name === "User" || sym.name === "App" || sym.name === "app" || sym.name === "meta" || sym.name === "System" || sym.name === "system"
         ? { name: sym.name, defaults: {}, custom: false }
         : undefined;
     }
@@ -669,6 +688,11 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
   const importants: ImportantInfo[] = [];
   const collaborators: CollaboratorInfo[] = [];
   const apps: { node: ts.Node; info: AppInfo; call: boolean }[] = [];
+  const systems: SystemInfo[] = [];
+  const systemInfoOf = (node: ts.Node, o: Record<string, string>, project: string): SystemInfo => {
+    if ((o.name ?? "") === "") problemAt(node, "A system needs a name: { name: \"...\" }");
+    return { kind: "system", name: o.name ?? "", description: o.description ?? "", owner: o.owner ?? "", repository: o.repository ?? "", project };
+  };
   const appInfoOf = (o: Record<string, string>, meta: boolean, project: string): AppInfo => ({
     kind: "app",
     // `meta()` spells the name `appName`
@@ -704,8 +728,17 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
         if (annotation === undefined) continue;
         const { name } = annotation;
         const written = call ? calleeName(call.expression)?.text ?? name : calleeName(decorator.expression)?.text ?? name;
-        if (name === "app" || name === "meta") {
+        if (name === "app" || name === "meta" || name === "system") {
           problemAt(decorator, `${annotation.custom ? written : name}() is a function call, not a decorator`);
+          continue;
+        }
+        if (name === "System") {
+          // ADR041: says what a system is; it does not make the class a component
+          if (!call) {
+            problemAt(decorator, `@${written} must be called with an options object`);
+            continue;
+          }
+          systems.push(systemInfoOf(decorator, readOptions(call, name, `@${written}`), project));
           continue;
         }
         if (name === "App") {
@@ -817,6 +850,13 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
       if (annotated) annotatedDecls.add(node);
     } else if (ts.isInterfaceDeclaration(node)) {
       typeDecls.push(node);
+    } else if (ts.isCallExpression(node) && annotationOf(node.expression)?.name === "system") {
+      const written = calleeName(node.expression)?.text ?? "system";
+      if (!(ts.isExpressionStatement(node.parent) && ts.isSourceFile(node.parent.parent))) {
+        problemAt(node, `${written}() must be a top-level statement`);
+      } else {
+        systems.push(systemInfoOf(node, readOptions(node, "system", `${written}()`), projectOf(node.getSourceFile().fileName, cwd, rootDir)));
+      }
     } else if (ts.isCallExpression(node) && (annotationOf(node.expression)?.name === "app" || annotationOf(node.expression)?.name === "meta")) {
       const annotation = annotationOf(node.expression)!;
       const written = calleeName(node.expression)?.text ?? annotation.name;
@@ -864,7 +904,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
       ? typeGraphOf(typeDecls, annotatedDecls, !withMembers && apps.length <= 1)
       : { nodes: [], edges: [] };
   return {
-    descriptors: [...responsibilities, ...collaborators, ...importants, ...apps.map((m) => m.info)],
+    descriptors: [...responsibilities, ...collaborators, ...importants, ...apps.map((m) => m.info), ...systems],
     components,
     typeGraph,
     annotated: annotatedClasses,

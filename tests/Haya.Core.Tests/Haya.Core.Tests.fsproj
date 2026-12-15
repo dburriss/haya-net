@@ -42,6 +42,7 @@
         <Compile Include="ConnectionTests.fs" />
     <Compile Include="EdgesTests.fs" />
         <Compile Include="ConfigTests.fs" />
+        <Compile Include="SystemTests.fs" />
         <Compile Include="CliTests.fs" />
         <Compile Include="McpToolsTests.fs" />
         <Compile Include="QueryCommandTests.fs" />

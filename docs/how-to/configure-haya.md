@@ -49,6 +49,17 @@ haya config set repository.baseUrl https://git.example.com
 `Repository = "org/orders"` now means `https://git.example.com/org/orders`. Give only the host, and the install prefix if the server has one
 (`https://example.com/git`); do not add the owner. Haya warns if the base ends in the same name as the slug's owner.
 
+## Describe a system
+
+A system has no text of its own unless you give it some. In code, put `[System("Shop", Description = "...", Owner = "...")]` on any class (TypeScript `@System({ name: "Shop", ... })`); or, without touching the code:
+
+```bash
+haya config set systems.Shop.description "The web shop"
+haya config set systems.Shop.owner "Shop Team"
+```
+
+The attribute wins per field and the configuration fills the gaps. A `Repository` on the system is the repository of every app of it that names none. See the [attribute](../reference/attributes.md#system) and the [configuration](../reference/configuration.md#systems).
+
 ## Use one repository for every app
 
 When the codebase is a single repository, set it once and leave `Repository` off each `App`:

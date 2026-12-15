@@ -193,6 +193,15 @@ module Encode =
             "source", str x.Source
         ]
 
+    /// A system declaration (0.15, ADR041); the empty fields are left out.
+    let systemInfo (x: SystemDescriptor) =
+        record [
+            "name", str x.Name
+            if x.Description <> "" then "description", str x.Description
+            if x.Owner <> "" then "owner", str x.Owner
+            if x.Repository <> "" then "repository", str x.Repository
+        ]
+
     /// One app of the document written by `describe`. `app` is omitted when there is none.
     let app (x: App) =
         record [
@@ -221,9 +230,12 @@ module Encode =
     /// members are left out, so `detail` always says what the document holds.
     let description (version: string) (detail: Detail) (apps: App list) =
         let apps = if Detail.atLeast Detail.Members detail then apps else apps |> List.map (fun a -> { a with Components = [] })
+        // optional (0.15, ADR041): the systems that were described, once each, only when there are any
+        let systems = apps |> List.collect (_.Systems) |> SystemDescriptor.merge |> fst
         record [
-            "apps", apps |> List.map app |> List.toArray |> JsonValue.Array
+            "apps", apps |> List.map (fun a -> app { a with Systems = [] }) |> List.toArray |> JsonValue.Array
             "detail", str (Detail.name detail)
+            if not systems.IsEmpty then "systems", systems |> array systemInfo
             "version", str version
         ]
 
@@ -336,6 +348,18 @@ module Encode =
                 if not tags.IsEmpty then yield "tags", strings tags
                 yield "title", str title ]
             "spec", record [ "domain", str domain; "lifecycle", str "production"; "owner", str owner ]
+        ]
+
+    /// Backstage `Domain` entity: what a haya system is in Backstage (a component's `spec.domain` names it, ADR041).
+    let backstageDomain (name: string) (title: string) (description: string) (owner: string) =
+        record [
+            "apiVersion", str "backstage.io/v1alpha1"
+            "kind", str "Domain"
+            "metadata", record [
+                yield "description", str description
+                yield "name", str name
+                yield "title", str title ]
+            "spec", record [ "owner", str owner ]
         ]
 
     /// What a Datadog Software Catalog (schema v3) entity is written from. Empty strings and lists are left out.

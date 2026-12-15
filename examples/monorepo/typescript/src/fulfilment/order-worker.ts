@@ -5,7 +5,6 @@ import { App, AppKind, Collaborator, Direction, Relationship, Responsibility } f
   description: "Picks up placed orders and books their shipment",
   system: "Shop",
   owner: "Fulfilment Team",
-  repository: "org/shop",
   technology: ".NET 10 / Worker Service",
   kind: AppKind.Worker,
   lifecycle: "production",

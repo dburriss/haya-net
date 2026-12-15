@@ -233,10 +233,22 @@ module Decode =
         // 0.13; missing means not measured
         |> fun (a: App) -> { a with Metrics = optionalTotals doc; Shared = optionalShared doc }
 
+    /// 0.15: the optional top-level `systems`. Missing (and before 0.15) means none.
+    let private systemDecls (doc: JsonValue) : SystemDescriptor list =
+        items "systems" doc
+        |> List.map (fun v -> { Name = str "name" v; Description = str "description" v; Owner = str "owner" v; Repository = str "repository" v })
+        |> List.filter (fun s -> s.Name <> "")
+
+    /// The systems belong to the document, not to an app: they go on its first app (ADR041).
+    let private withSystems (doc: JsonValue) (apps: App list) : App list =
+        match apps with
+        | first :: rest -> { first with Systems = systemDecls doc } :: rest
+        | [] -> []
+
     /// Version 0.1 documents hold an `apps` array; version 0.0 documents are a single app.
     let private ofDocument (doc: JsonValue) : Result<App list, string> =
         match prop "apps" doc with
-        | Some (JsonValue.Array xs) when xs |> Array.forall isApp -> Ok (xs |> Array.toList |> List.map ofApp)
+        | Some (JsonValue.Array xs) when xs |> Array.forall isApp -> Ok (xs |> Array.toList |> List.map ofApp |> withSystems doc)
         | Some _ -> Error "Not a haya describe document: every entry of 'apps' needs 'responsibilities', 'collaborators' or 'app'"
         | None when isApp doc -> Ok [ ofApp doc ]
         | None -> Error "Not a haya describe document: expected 'apps', 'responsibilities', 'collaborators' or 'app'"

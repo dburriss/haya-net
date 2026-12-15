@@ -7,7 +7,6 @@ namespace Shop.Fulfilment;
     Description = "Picks up placed orders and books their shipment",
     System = "Shop",
     Owner = "Fulfilment Team",
-    Repository = "org/shop",
     Technology = ".NET 10 / Worker Service",
     Kind = AppKind.Worker,
     Lifecycle = "production",

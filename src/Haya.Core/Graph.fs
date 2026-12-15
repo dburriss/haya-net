@@ -240,26 +240,34 @@ module Graph =
                     Owner = c.Owner
                     Repository = c.Repository })
 
+        // what is said about a system as a whole (ADR041); the declaration says it first, a collaborator fills what is left
+        let declaredSystems = apps |> List.collect (_.Systems) |> SystemDescriptor.merge |> fst
+        let declaration (system: string) = SystemDescriptor.tryFind system declaredSystems |> Option.defaultValue (SystemDescriptor.named system)
+        let orElse (declared: string) (said: string) = if declared <> "" then declared else said
+
         let ownSystemNodes =
             (ownSystems @ (declaredHere |> List.map (_.System)))
             |> List.distinct
             |> List.filter (fun s -> s <> "")
             |> List.map (fun s ->
                 let mine = ownApps |> List.filter (fun (m, _) -> m.System = s) |> List.map snd
+                let d = declaration s
                 { emptyNode with
                     Id = systemId s; Kind = NodeKind.System; Name = s; OwnSystem = true
+                    Description = d.Description; Owner = d.Owner; Repository = d.Repository
                     Metrics = Totals.ofApps mine })
         let otherSystemNodes =
             otherSystems
             |> List.map (fun c ->
+                let d = declaration c.System
                 { emptyNode with
                     Id = systemId c.System
                     Kind = NodeKind.System
                     Name = c.System
                     Relationship = c.Relationship
-                    Description = c.Description
-                    Owner = c.Owner
-                    Repository = c.Repository })
+                    Description = orElse d.Description c.Description
+                    Owner = orElse d.Owner c.Owner
+                    Repository = orElse d.Repository c.Repository })
 
         let userNodes =
             users

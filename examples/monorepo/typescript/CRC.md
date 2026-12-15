@@ -63,13 +63,13 @@ C4Context
 title C4 System Diagram for Shop
 
 Enterprise_Boundary(Enterprise, Enterprise, "The enterprise boundary") {
-  System(user_support_agent, Support Agent, "[AI agent] LLM agent that helps the support team")
-  System(shop, Shop, "Lets the support team look up orders and refund them")
+  System(user_support_agent, "Support Agent", "[AI agent] LLM agent that helps the support team")
+  System(shop, "Shop", "The web shop: browsing, checkout, fulfilment and support")
 }
-System_Ext(user_shopper_app, Shopper App, "[Mobile app] iOS and Android app of the shop")
-Person_Ext(user_customer, Customer, "Buys from the web shop")
-System_Ext(carrier, Carrier, "Delivers parcels")
-System_Ext(payments, Payments, "Charges cards")
+System_Ext(user_shopper_app, "Shopper App", "[Mobile app] iOS and Android app of the shop")
+Person_Ext(user_customer, "Customer", "Buys from the web shop")
+System_Ext(carrier, "Carrier", "Delivers parcels")
+System_Ext(payments, "Payments", "Charges cards")
 
 Rel(user_support_agent, shop, "Looks up and refunds orders")
 Rel(shop, carrier, "Book shipment")

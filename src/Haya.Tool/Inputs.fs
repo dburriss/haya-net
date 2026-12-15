@@ -13,13 +13,15 @@ module Inputs =
     /// keep the type graph, and whether to measure the size and complexity of the code (`Metrics`, ADR038).
     /// `Phase` receives the label of what is being worked on (`Status.openingLabel`, `Status.analysingLabel`) for a spinner, and
     /// `Warn` each warning line (with its "Warning: " prefix); the defaults ignore phases and print warnings to stderr.
-    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool; Metrics: bool; Repository: RepositorySettings; Phase: string -> unit; Warn: string -> unit }
+    type AnalysisOptions = { References: Roslyn.ReferenceOptions; Verbose: bool; Members: bool; TypeGraph: bool; Metrics: bool; Repository: RepositorySettings; Systems: SystemDescriptor list; Phase: string -> unit; Warn: string -> unit }
 
     let analysisOptions (includeReferences: bool) (assemblyGlobs: string list) (verbose: bool) =
-        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false; Metrics = false; Repository = RepositorySettings.none; Phase = ignore; Warn = fun line -> eprintfn "%s" line }
+        { References = { Include = includeReferences; AssemblyGlobs = assemblyGlobs }; Verbose = verbose; Members = false; TypeGraph = false; Metrics = false; Repository = RepositorySettings.none; Systems = []; Phase = ignore; Warn = fun line -> eprintfn "%s" line }
 
-    /// The options with the repository settings of the configuration (ADR037): a slug is expanded and an app with none gets the default.
-    let withRepository (repository: RepositorySettings) (options: AnalysisOptions) = { options with Repository = repository }
+    /// The options with what the configuration says about repositories (ADR037: a slug is expanded and an app with none gets the default)
+    /// and about systems (ADR041: the `systems` section, which an app with no repository of its own takes the repository from).
+    let withConfig (cfg: Config.Resolved) (options: AnalysisOptions) =
+        { options with Repository = Config.repository cfg; Systems = Config.systems cfg }
 
     /// The merged apps, and the type graph of each analysed solution, one per app (named as in the app's `App`, or "" when it has
     /// none) and, when projects belong to no single app, a shared one (ADR038). A describe file has no type graph.
@@ -44,7 +46,7 @@ module Inputs =
                 | Some d -> printfn "Dependencies: %d types, %d edges in %d ms" d.Types d.Edges d.Milliseconds
                 | None -> ()
             // ADR027: one analysis can hold several apps. Which app a class belongs to is worked out in Haya.Core.
-            let partitioned, partitionDiagnostics = Partition.appsWith options.Repository analysis.Projects analysis.Components
+            let partitioned, partitionDiagnostics = Partition.appsWith options.Repository options.Systems analysis.Projects analysis.Components
             let diagnostics = analysis.Diagnostics @ partitionDiagnostics
             // errors are returned below and reported by the caller; only warnings are printed here
             for d in diagnostics |> List.filter (fun d -> not d.IsError) do

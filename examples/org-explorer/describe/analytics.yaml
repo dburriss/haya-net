@@ -179,4 +179,9 @@ apps:
         componentName: ReportingUi
         componentSource: Analytics/ReportingUi/ReportingUi.cs
 detail: apps
-version: '0.14'
+systems:
+  -
+    name: Analytics
+    description: Turns the events of every other system into dashboards and reports for the business
+    owner: Data team
+version: '0.15'
