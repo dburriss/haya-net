@@ -181,7 +181,9 @@ module LikeC4 =
                   let path = paths.[id]
                   yield ""
                   yield $"  view {path.Replace('.', '_')}_view of {path} {{"
-                  yield $"    title {q n.Name}"
+                  // inside the system's folder, beside its capability views (LikeC4 folds a title's " / " into folders)
+                  let title = q (n.Name + " / Overview")
+                  yield $"    title {title}"
                   // the view's card says what the system is (LikeC4 shows a view's own description, not the element's summary)
                   if n.Description <> "" then yield $"    description {q n.Description}"
                   yield "    include *"
@@ -242,20 +244,17 @@ module LikeC4 =
             match capabilitySteps index paths c with
             | Some steps when not steps.IsEmpty ->
                 let apps = c.Providers |> List.map (fun (a, _) -> a.Name) |> List.distinct |> String.concat ", "
-                // LikeC4 folds a title's " / " segments into folders: system > capability > graph | sequence
+                // LikeC4 folds a title's " / " segments into folders: system > capability. The view is a graph
+                // (the default variant); LikeC4's Diagram | Sequence toggle switches the same view to a sequence.
                 let system = c.Providers |> List.map (fun (a, _) -> a.System) |> List.filter (fun s -> s <> "") |> List.sort |> List.tryHead
-                let folder = match system with Some s -> $"{s} / {c.Text}" | None -> c.Text
-                // the same steps drawn twice: as a graph and as a sequence
-                for (variant, label) in [ "diagram", "Graph"; "sequence", "Sequence" ] do
-                    let viewId = safeId ("capability_" + c.Id + "_" + variant)
-                    let title = q (folder + " / " + label)
-                    yield ""
-                    yield $"  dynamic view {viewId} {{"
-                    yield $"    variant {variant}"
-                    yield $"    title {title}"
-                    if apps <> "" then yield $"    description {q apps}"
-                    for (a, b, t) in steps do yield $"    {a} -> {b} {q t}"
-                    yield "  }"
+                let title = q (match system with Some s -> $"{s} / {c.Text}" | None -> c.Text)
+                let viewId = safeId ("capability_" + c.Id)
+                yield ""
+                yield $"  dynamic view {viewId} {{"
+                yield $"    title {title}"
+                if apps <> "" then yield $"    description {q apps}"
+                for (a, b, t) in steps do yield $"    {a} -> {b} {q t}"
+                yield "  }"
             | _ -> () ]
 
     let private text (lines: string list) = String.concat "\n" lines + "\n"

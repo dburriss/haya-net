@@ -153,38 +153,30 @@ let private shipDirect =
     [ link "Shipping Service" "Shipping" Direction.Downstream Interaction.Unspecified "Ship order" "OrderService" "web/s.cs" [ "Books a courier" ] ]
 
 [<Fact>]
-let ``A capability that crosses apps is a sequence view of its steps in order`` () =
+let ``A capability that crosses apps is a view of its steps in order`` () =
     let text = singleOf (shopAndShipping shipDirect)
-    let view = (viewLines text "capability_takes-orders_sequence").Value
-    Assert.Contains("variant sequence", view)
-    Assert.Contains("title 'Shop / Takes orders / Sequence'", view)
+    let view = (viewLines text "capability_takes-orders").Value
+    // one view: LikeC4's Diagram | Sequence toggle switches it, so no variant is set; the title's system makes the folder
+    Assert.DoesNotContain("variant", String.concat "\n" view)
+    Assert.Contains("title 'Shop / Takes orders'", view)
     Assert.Contains("description 'Shop Web'", view)
     Assert.Equal<string list>(
         [ "shop.shop_web -> shipping.shipping_service 'Ship order · Books a courier'"
           "shipping.shipping_service -> carriers 'Book · Books a courier'" ],
-        (steps text "capability_takes-orders_sequence").Value)
+        (steps text "capability_takes-orders").Value)
     // the capability of the other app has its own view, entered from the caller
-    Assert.True((viewLines text "capability_books-a-courier_sequence").IsSome)
-
-[<Fact>]
-let ``Each capability is also a graph view of the same steps, in the same folder`` () =
-    let text = singleOf (shopAndShipping shipDirect)
-    let graph = (viewLines text "capability_takes-orders_diagram").Value
-    Assert.Contains("variant diagram", graph)
-    // LikeC4 folds the title's " / " segments into folders: system > capability > graph | sequence
-    Assert.Contains("title 'Shop / Takes orders / Graph'", graph)
-    Assert.Equal<string list>((steps text "capability_takes-orders_sequence").Value, (steps text "capability_takes-orders_diagram").Value)
+    Assert.True((viewLines text "capability_books-a-courier").IsSome)
 
 [<Fact>]
 let ``An event edge is titled as an event`` () =
     let text = singleOf (shopAndShipping [ link "Shipping Service" "Shipping" Direction.Downstream Interaction.Publishes "OrderPlaced" "OrderService" "web/s.cs" [ "Books a courier" ] ])
-    Assert.Contains("shop.shop_web -> shipping.shipping_service 'OrderPlaced · Books a courier (event)'", (steps text "capability_takes-orders_sequence").Value)
+    Assert.Contains("shop.shop_web -> shipping.shipping_service 'OrderPlaced · Books a courier (event)'", (steps text "capability_takes-orders").Value)
 
 [<Fact>]
 let ``A system that is entered into an app of it is shown as that app`` () =
     // a collaborator naming only a system, whose app then takes the call
     let text = singleOf (shopAndShipping [ link "" "Shipping" Direction.Downstream Interaction.Unspecified "Ship order" "OrderService" "web/s.cs" [ "Books a courier" ] ])
-    let s = (steps text "capability_takes-orders_sequence").Value
+    let s = (steps text "capability_takes-orders").Value
     Assert.Contains("shop.shop_web -> shipping.shipping_service 'Ship order · Books a courier'", s)
     Assert.DoesNotContain(s, fun l -> l.Contains "-> shipping '")
 
@@ -192,7 +184,7 @@ let ``A system that is entered into an app of it is shown as that app`` () =
 let ``A capability that calls nothing gets no view`` () =
     let text = singleOf [ appWith [ meta "Shop Web" "Shop"; resp "Takes orders" "OrderService" "web/s.cs" ] [ "OrderService", "web/s.cs" ] ]
     Assert.DoesNotContain("dynamic view", text)
-    Assert.DoesNotContain("variant sequence", text)
+    Assert.DoesNotContain("dynamic view", text)
 
 [<Fact>]
 let ``Capabilities with the same slug get numbered ids, and every id is a valid name`` () =
@@ -220,11 +212,11 @@ let ``Capabilities with the same slug get numbered ids, and every id is a valid 
         text.Split('\n')
         |> Array.choose (fun l -> let t = l.Trim() in if t.StartsWith "dynamic view " then Some (t.Substring(13).Split(' ').[0]) else None)
         |> List.ofArray
-    Assert.Contains("capability_takes-orders_sequence", ids)
-    Assert.Contains("capability_takes-orders-2_sequence", ids)
+    Assert.Contains("capability_takes-orders", ids)
+    Assert.Contains("capability_takes-orders-2", ids)
     // a leading digit is covered by the prefix; the capability called "Index" does not take the overview's name
-    Assert.Contains("capability_2fa-login_sequence", ids)
-    Assert.Contains("capability_index_sequence", ids)
+    Assert.Contains("capability_2fa-login", ids)
+    Assert.Contains("capability_index", ids)
     Assert.Equal(ids.Length, (List.distinct ids).Length)
     let valid (id: string) = id <> "" && not (System.Char.IsDigit id.[0]) && id |> Seq.forall (fun c -> System.Char.IsLetterOrDigit c || c = '-' || c = '_')
     Assert.All(ids, fun id -> Assert.True(valid id, id))
@@ -235,9 +227,9 @@ let ``The system filter omits views whose participants are not in the model`` ()
     // Carriers is only reached from Shipping, so filtering to Shop drops it and with it the whole takes-orders view
     let filtered = generated LikeC4Layout.SingleFile (Some "Shop") apps |> List.exactlyOne |> snd
     Assert.DoesNotContain("system carriers", filtered)
-    Assert.True((viewLines filtered "capability_takes-orders_sequence").IsNone)
+    Assert.True((viewLines filtered "capability_takes-orders").IsNone)
     // unfiltered, the same view is there
-    Assert.True((viewLines (singleOf apps) "capability_takes-orders_sequence").IsSome)
+    Assert.True((viewLines (singleOf apps) "capability_takes-orders").IsSome)
     // every step of a kept view names elements that are in the model
     for line in filtered.Split('\n') |> Array.filter (fun l -> l.Contains " -> " && l.StartsWith "    ") do
         Assert.DoesNotContain("carriers", line)
@@ -245,9 +237,9 @@ let ``The system filter omits views whose participants are not in the model`` ()
 [<Fact>]
 let ``Split layout puts the capability views in views.c4 only`` () =
     let files = generated LikeC4Layout.SplitFiles None (shopAndShipping shipDirect) |> Map.ofList
-    Assert.Contains("dynamic view capability_takes-orders_sequence {", files.["out/views.c4"])
+    Assert.Contains("dynamic view capability_takes-orders {", files.["out/views.c4"])
     Assert.DoesNotContain("dynamic view", files.["out/model.c4"])
-    Assert.DoesNotContain("variant sequence", files.["out/model.c4"])
+    Assert.DoesNotContain("dynamic view", files.["out/model.c4"])
     Assert.DoesNotContain("dynamic view", files.["out/specification.c4"])
 
 let private exampleApps =
@@ -261,6 +253,11 @@ let private exampleApps =
 [<Fact>]
 let ``The example's order processing view steps into the receipt worker`` () =
     let text = singleOf exampleApps.Value
-    let view = (viewLines text "capability_handles-order-processing_sequence").Value
-    Assert.Contains("variant sequence", view)
+    let view = (viewLines text "capability_handles-order-processing").Value
     Assert.Contains("ordering.payment_events -> ordering.receipt_worker 'PaymentCompleted · Turns each completed payment into a receipt to send (event)'", view)
+
+[<Fact>]
+let ``A system's own view is titled inside its folder, beside its capability views`` () =
+    let text = singleOf (shopAndShipping shipDirect)
+    Assert.Contains("title 'Shop / Overview'", text)
+    Assert.DoesNotContain("title 'Shop'", text)
