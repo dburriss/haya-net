@@ -270,7 +270,7 @@ await registerExplore(yargs(hideBin(Bun.argv)).scriptName("haya"), dispatchExplo
       return exec("LikeC4", Array.from(cmd.InputPaths), cmd.OutputPath, (ds) => {
         const r = generateLikeC4(cmd, ds);
         return r.tag === 0 ? { files: Array.from(r.fields[0]) as [string, string][] } : { error: r.fields[0] };
-      }, settingsOf(cfg));
+      }, settingsOf(cfg), true);
     },
   )
   .command(

@@ -83,7 +83,7 @@ output, an array of entities, is for the Datadog Catalog API.
 
 ## `likec4`
 
-Exports the systems, apps, users and relationships as a [LikeC4](https://likec4.dev/dsl/specification/) model (`.c4`). Classes and members are not exported. Decision: [ADR040](../adr/ADR040-likec4-export.md).
+Exports the systems, apps, users and relationships as a [LikeC4](https://likec4.dev/dsl/specification/) model (`.c4`). Classes and members are not exported. Decisions: [ADR040](../adr/ADR040-likec4-export.md), [ADR046](../adr/ADR046-likec4-capability-sequences.md).
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ Exports the systems, apps, users and relationships as a [LikeC4](https://likec4.
 | `--layout` | `single` (one file) or `split` (`specification.c4`, `model.c4` and `views.c4` in a folder) | `single` |
 | `--system <name>` | Only this system, its apps and the elements directly connected to them by an edge (each inside its own system, without that system's other apps). Matches the system name or id, ignoring case; an unknown name is an error that lists the known systems | all systems |
 
-The file has a `specification` (only the element kinds, tags and relationship kinds in use), a `model` and `views` (`index`, plus `<system>_view` for each system). Output is the same from the C# and the TypeScript tool.
+The file has a `specification` (only the element kinds, tags and relationship kinds in use), a `model` and `views` (`index`, plus `<system>_view` for each system, then a `capability_<slug>` sequence view per capability that has calls). A capability view lists the steps of its flow between apps, systems and users, each titled `Label · Responsibilities` (events end ` (event)`), up to 6 app hops as on the site; a capability with no steps has none, and with `--system` only those whose participants all remain. The command always analyses at members detail (slower than apps detail); there is no flag for it. Output is the same from the C# and the TypeScript tool.
 
 ## `site generate`
 

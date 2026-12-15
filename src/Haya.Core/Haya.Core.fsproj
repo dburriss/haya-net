@@ -53,6 +53,7 @@
         <Compile Include="McpTools.fs" />
         <Compile Include="ViewerAssets.fs" />
         <Compile Include="Explore.fs" />
+        <Compile Include="Flow.fs" />
         <Compile Include="SiteModel.fs" />
         <Compile Include="SiteJson.fs" />
         <Compile Include="SiteTheme.fs" />

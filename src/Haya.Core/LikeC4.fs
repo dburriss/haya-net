@@ -3,7 +3,9 @@ namespace Haya.Core
 open Haya.Core.Analysis
 
 /// The LikeC4 DSL (`.c4`, https://likec4.dev/dsl/specification/) from the resolved graph (ADR040): a `specification` of the
-/// element kinds in use, a `model` of systems with their apps and users, and `views`. Classes and members are not exported.
+/// element kinds in use, a `model` of systems with their apps and users, and `views`: an overview, one per own system, and one
+/// dynamic sequence view per capability (a responsibility) that follows its flow across apps and systems (`Flow`). Classes and
+/// members are not exported: a class in a flow is shown as its app, and a step between an element and itself or its descendant is dropped.
 module LikeC4 =
     open Graph
 
@@ -167,7 +169,7 @@ module LikeC4 =
           yield "}" ]
         |> fun lines -> lines, paths
 
-    let private views (nodes: Node list) (paths: Map<string, string>) (viewIds: string list) : string list =
+    let private views (nodes: Node list) (paths: Map<string, string>) (viewIds: string list) (extra: string list) : string list =
         [ yield "views {"
           yield "  view index {"
           yield "    title 'Overview'"
@@ -185,7 +187,70 @@ module LikeC4 =
                   yield "    include *"
                   yield "  }"
               | _ -> ()
+          yield! extra
           yield "}" ]
+
+    /// The steps of one capability as `(source, target, title)` over model paths, or None when a participant is not in the model.
+    let private capabilitySteps (index: Index.Index) (paths: Map<string, string>) (entry: Flow.CapabilityEntry) : (string * string * string) list option =
+        let appPath (name: string) (system: string) =
+            index.Entities
+            |> List.tryFind (fun e -> e.Kind = Index.App && e.Name = name && e.System = system)
+            |> Option.bind (fun e -> Map.tryFind (e.Id.Substring 4) paths)
+        // the entity id of a flow node id: its `in:`, `out:` or `c:` prefix dropped
+        let entityOf (nodeId: string) = nodeId.Substring(nodeId.IndexOf ':' + 1)
+        let flows = entry.Flows |> List.sortBy (fun f -> f.App.Name, f.App.System)
+        let steps =
+            flows
+            |> List.collect (fun f ->
+                let columns = f.Nodes |> List.map (fun n -> n.Id, n.Column) |> Map.ofList
+                // a system that an edge enters at an app of it is shown as that app
+                let entered =
+                    f.Edges
+                    |> List.filter (fun e -> e.From.StartsWith "out:sys:" && e.To.StartsWith "c:")
+                    |> List.choose (fun e ->
+                        Index.tryFind index (entityOf e.To)
+                        |> Option.bind (fun c -> appPath c.App c.System)
+                        |> Option.map (fun p -> e.From, p))
+                    |> List.sortBy snd
+                    |> List.distinctBy fst
+                    |> Map.ofList
+                let participant (nodeId: string) =
+                    match Map.tryFind nodeId entered with
+                    | Some p -> Some p
+                    | None ->
+                        if nodeId.StartsWith "c:" then
+                            Index.tryFind index (entityOf nodeId) |> Option.bind (fun c -> appPath c.App c.System)
+                        else Map.tryFind ((entityOf nodeId).Substring((entityOf nodeId).IndexOf ':' + 1)) paths
+                f.Edges
+                |> List.sortBy (fun e ->
+                    (Map.tryFind e.From columns |> Option.defaultValue 0), e.From, e.To,
+                    (if e.Label = "" then "" else e.Label), String.concat ", " e.Responsibilities)
+                |> List.map (fun e ->
+                    let parts = [ e.Label; String.concat ", " e.Responsibilities ] |> List.filter (fun x -> x <> "")
+                    let title = if parts.IsEmpty then "calls" else String.concat " · " parts
+                    participant e.From, participant e.To, (if e.Event then title + " (event)" else title)))
+        if steps |> List.exists (fun (a, b, _) -> a.IsNone || b.IsNone) then None
+        else
+            steps
+            |> List.choose (fun (a, b, t) -> Some (a.Value, b.Value, t))
+            |> List.filter (fun (a, b, _) -> a <> b && not (b.StartsWith (a + ".")) && not (a.StartsWith (b + ".")))
+            |> List.distinct
+            |> Some
+
+    let private capabilityViews (index: Index.Index) (paths: Map<string, string>) : string list =
+        [ for c in Flow.capabilities index do
+            match capabilitySteps index paths c with
+            | Some steps when not steps.IsEmpty ->
+                let apps = c.Providers |> List.map (fun (a, _) -> a.Name) |> List.distinct |> String.concat ", "
+                yield ""
+                let viewId = safeId ("capability_" + c.Id)
+                yield $"  dynamic view {viewId} {{"
+                yield "    variant sequence"
+                yield $"    title {q c.Text}"
+                if apps <> "" then yield $"    description {q apps}"
+                for (a, b, t) in steps do yield $"    {a} -> {b} {q t}"
+                yield "  }"
+            | _ -> () ]
 
     let private text (lines: string list) = String.concat "\n" lines + "\n"
 
@@ -203,7 +268,8 @@ module LikeC4 =
         |> Result.map (fun (g, viewIds) ->
             let spec = specification g.Nodes g.Edges
             let modelLines, paths = model g.Nodes g.Edges
-            let viewLines = views g.Nodes paths viewIds
+            let index = Index.ofGraph (Graph.ofApps Detail.Members apps) []
+            let viewLines = views g.Nodes paths viewIds (capabilityViews index paths)
             match cmd.Layout with
             | SingleFile -> [ cmd.OutputPath, text ([ header; "" ] @ spec @ [ "" ] @ modelLines @ [ "" ] @ viewLines) ]
             | SplitFiles ->

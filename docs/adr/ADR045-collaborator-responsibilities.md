@@ -42,7 +42,7 @@ The semantics follow the direction of the collaborator.
 
 ### Left out
 - The CRC output (it lists collaborators by name and description).
-- A LikeC4 step named after the responsibility.
+- A LikeC4 step named after the responsibility (superseded by [ADR046](ADR046-likec4-capability-sequences.md), which adds it).
 - Backstage and Datadog, which have no entity for it.
 - A graph edge for `Important`: it is a note on a class, not a relationship.
 - Changes to the derivation of `Uses` inside one app (ADR018).

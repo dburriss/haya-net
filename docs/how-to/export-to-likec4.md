@@ -27,13 +27,29 @@ haya likec4 --system WebShop ./Example.sln
 
 The name is matched ignoring case, against the system name or id. An unknown name is an error that lists the systems found.
 
+## Sequence views per capability
+
+Besides the system views, the model has a `capability_<slug>` view for each capability that has calls, drawn as a sequence diagram: the apps, systems and users that call in and what the capability calls, in the order the [site](../reference/site.md) shows. Each step is titled with the collaboration's label and the responsibilities it names, for example `Send receipt · Sends a receipt for each paid order`; events end ` (event)`. These steps come from collaborators that name their `Responsibilities`, so a capability whose collaborators name none has no view.
+
+```
+dynamic view capability_handles-order-processing {
+  variant sequence
+  title 'Handles order processing'
+  ordering.receipt_worker -> email 'Send receipt · Sends a receipt for each paid order'
+}
+```
+
+Open one in LikeC4 as below and pick the view named after the capability. The flow stops at 6 app hops, as on the site. With `--system`, only capabilities whose participants are all in the reduced model get a view.
+
+The command now analyses at members detail to find these flows, so it is slower than before on a large codebase. There is no flag to turn the views off.
+
 ## Open it
 
 ```bash
 npx likec4 start docs/likec4        # a folder, or the folder holding model.c4
 ```
 
-LikeC4 reads every `.c4` file in the folder. The model has an `index` view and one `<system>_view` per system. A system that has a description (the `System` attribute or the `systems` section of the configuration, see [Describe a system](configure-haya.md#describe-a-system)) has it as the `summary` of its element and as the `description` of its view, which is what the view's card in LikeC4 shows.
+LikeC4 reads every `.c4` file in the folder. The model has an `index` view, one `<system>_view` per system and one sequence view per capability (start with `npx likec4 start`). A system that has a description (the `System` attribute or the `systems` section of the configuration, see [Describe a system](configure-haya.md#describe-a-system)) has it as the `summary` of its element and as the `description` of its view, which is what the view's card in LikeC4 shows.
 
 ## Notes
 

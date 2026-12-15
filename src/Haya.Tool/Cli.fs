@@ -212,7 +212,7 @@ module Cli =
                       OutputPath = outputPath
                       Layout = layout
                       System = Matches.tryString Ids.SystemFilter m
-                      CurrentDirectory = currentDir }, options)
+                      CurrentDirectory = currentDir }, { options with Members = true })
         }
 
     let execLikeC4Async (cmd: LikeC4Command, options: AnalysisOptions) = task {

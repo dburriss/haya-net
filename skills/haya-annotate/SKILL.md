@@ -7,7 +7,7 @@ description: Annotate a C# or TypeScript codebase with Haya attributes (App/Resp
 
 Haya turns a few attributes placed in code into living architecture docs. You annotate the code; `haya` reads it
 (Roslyn for C#, the TypeScript compiler for TS) and renders CRC markdown, Mermaid C4 diagrams, an html explorer,
-Backstage and Datadog entities, and a LikeC4 model (`haya likec4`). Annotate sparingly: the output is only as good as the few classes you pick.
+Backstage and Datadog entities, and a LikeC4 model with a sequence view per capability (`haya likec4`). Annotate sparingly: the output is only as good as the few classes you pick.
 
 Two jobs, one tool: **annotate** a codebase (Workflow below), or **ask questions** of one that is already annotated
 (Explore, further down). Check which you are in first: a `.haya/` folder, a `CRC.md`, `haya` or `@haya/annotations` in
