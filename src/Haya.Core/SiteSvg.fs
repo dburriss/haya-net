@@ -24,6 +24,7 @@ module SiteSvg =
     let flow (path: string) (f: CapabilityFlow) : string =
         if f.Nodes.IsEmpty then ""
         else
+            let crossesApps = (f.Nodes |> List.map (_.App) |> List.filter (fun a -> a <> "") |> List.distinct).Length > 1
             let columns = f.Nodes |> List.map (_.Column) |> List.distinct |> List.sort
             let rowsIn (c: int) = f.Nodes |> List.filter (fun n -> n.Column = c)
             let tallest = columns |> List.map (fun c -> (rowsIn c).Length) |> List.max
@@ -43,8 +44,12 @@ module SiteSvg =
                 |> Map.ofList
             let node (n: FlowNode) =
                 let x, y = position.[n.Id]
-                // a class's file is in its tooltip, whole; a collaborator's technology or system is its second line
-                let shown = if n.Kind = "caller" || n.Kind = "callee" then n.Detail else ""
+                // a class's file is in its tooltip, whole; a collaborator's technology or system is its second line, and when the flow
+                // crosses apps a class says which app it is in
+                let shown =
+                    if n.Kind = "caller" || n.Kind = "callee" then n.Detail
+                    elif crossesApps then n.App
+                    else ""
                 let body =
                     "<rect class=\"flow-node flow-" + n.Kind + "\" x=\"" + string x + "\" y=\"" + string y + "\" width=\"" + string nodeWidth
                     + "\" height=\"" + string nodeHeight + "\" rx=\"6\"/>"

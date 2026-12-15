@@ -71,7 +71,7 @@ module SiteJson =
         record [ yield "id", str c.Id; yield "name", str c.Text; yield "url", str c.Path; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
 
     let private flowNodeJson (n: FlowNode) =
-        record [ yield "id", str n.Id; yield "column", int n.Column; yield "kind", str n.Kind; yield "name", str n.Name; yield! opt "detail" n.Detail; yield! opt "url" n.Path ]
+        record [ yield "id", str n.Id; yield "column", int n.Column; yield "kind", str n.Kind; yield "name", str n.Name; yield! opt "detail" n.Detail; yield! opt "app" n.App; yield! opt "url" n.Path ]
 
     let private flowEdgeJson (e: FlowEdge) =
         record [ yield "from", str e.From; yield "to", str e.To; yield! opt "label" e.Label; if e.Event then yield "event", JsonValue.Boolean true ]

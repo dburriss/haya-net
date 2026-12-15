@@ -12,7 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Every capability of the site has a page of its own (`capabilities/<id>/index.html` and `index.json`, ADR042): its providing apps, the classes that carry it, and a flow diagram of who calls in and what it calls, followed through the call graph between annotated classes (ADR018). The diagram is inline svg, so it needs no script; the same calls are listed under it. Without class dependencies (describe without `--detail members`) only the carriers' own collaborators are shown, and the page says so.
 
+- A capability's flow continues across apps and systems (ADR043): a collaborator that is an app or a system, or a queue or topic that other apps consume from, leads on into the classes that take the call and what they call, up to 6 apps deep. A class says which app it is in when a flow spans more than one.
+
 ### Changed
+- A class's link to a collaborator has the direction of the class (ADR043); before, a call that both apps declared gave the class at each end both directions. The index format is 0.8 (an older cache is rebuilt once).
 - The rows of the Capabilities table link to the capability's page, and a capability's search hit opens that page instead of the table row. The rows of the `capabilities` json gain a `url`.
 
 ## [0.8.0] - 2026-12-15

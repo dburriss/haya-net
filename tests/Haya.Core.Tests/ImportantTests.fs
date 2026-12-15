@@ -196,5 +196,5 @@ let ``The index marks an important type, summarises it by its reason, and is ver
     let orders = (Index.tryFind ix "t:Orders").Value
     Assert.False orders.Important
     Assert.Equal("Takes orders", orders.Summary)
-    Assert.Equal("0.7", Index.Version)
+    Assert.Equal("0.8", Index.Version)
     Assert.Contains("\"important\": true", Serializer.toJson (Index.entityJson false cache))

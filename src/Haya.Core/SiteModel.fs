@@ -79,7 +79,7 @@ module SiteModel =
     /// in), `class` (an annotated class on the way), `carrier` (a class that carries the capability) or `callee` (a collaborator
     /// that is called). `App` is the app a class is in ("" for a collaborator). `Detail` is a second line (a class's file, a collaborator's technology or system); `Path` the page of the
     /// app or system a collaborator names, "" when there is none.
-    type FlowNode = { Id: string; Column: int; Kind: string; Name: string; Detail: string; Path: string }
+    type FlowNode = { Id: string; Column: int; Kind: string; Name: string; Detail: string; Path: string; App: string }
 
     /// A call from one node to the next. `Label` is what the collaboration carries, or the unannotated types between two classes
     /// (`via A, B`); `Event` when it goes through events (ADR030), which are drawn dashed.
@@ -408,68 +408,104 @@ module SiteModel =
 
     let private viaLabel (via: string list) = if via.IsEmpty then "" else "via " + String.concat ", " via
 
-    /// The flow of a capability in one app. `carriers` are the app's classes that carry it.
-    let private flowOf (index: Index.Index) (paths: Paths) (app: CapabilityApp) (carriers: Index.Entity list) : CapabilityFlow =
+    /// How far a flow follows calls from app to app.
+    let private maxAppHops = 6
+
+    /// The flow of a capability in one app (`app`, shown as `shown`), followed across apps and systems: a collaborator that the
+    /// classes call and that is an app, a system or a queue or topic other apps consume from continues in the classes of the
+    /// apps that it reaches (ADR043). `carriers` are the app's classes that carry the capability.
+    let private flowOf (index: Index.Index) (paths: Paths) (apps: Index.Entity list) (app: Index.Entity) (shown: CapabilityApp) (carriers: Index.Entity list) : CapabilityFlow =
         let hasUses = index.Links |> List.exists (fun l -> l.Kind = Index.Uses)
         let usesOf (m: Map<string, Index.Link list>) (id: string) (other: Index.Link -> string) =
             Map.tryFind id m |> Option.defaultValue [] |> List.filter (fun l -> l.Kind = Index.Uses) |> List.map (fun l -> l, other l)
         let carrierIds = carriers |> List.map (_.Id)
-        let back = walk (fun id -> usesOf index.Incoming id (_.From)) carrierIds
-        let forward = walk (fun id -> usesOf index.Outgoing id (_.To)) carrierIds
         let collaborations (id: string) (direction: string) =
             (Index.links index id).Out
             |> List.filter (fun (l, _) -> l.Kind = Index.Collaborates && l.Direction = direction)
             |> List.sortBy (fun (l, e) -> e.Id, l.Label)
-        // the classes of a walk that have a collaboration in `direction`, and the hops from each back to a carrier
-        let ends (seen: Map<string, int * (string * string list) option>) (direction: string) =
-            seen |> Map.toList |> List.map fst |> List.filter (fun id -> not (collaborations id direction).IsEmpty)
         let rec chain (seen: Map<string, int * (string * string list) option>) (id: string) : (string * (string * string list)) list =
             match Map.tryFind id seen with
             | Some (_, Some (parent, via)) -> (id, (parent, via)) :: chain seen parent
             | _ -> []
-        let entries = ends back "upstream"
-        let exits = ends forward "downstream"
+        // the classes of a walk that have a collaboration in `direction`
+        let ends (seen: Map<string, int * (string * string list) option>) (direction: string) =
+            seen |> Map.toList |> List.map fst |> List.filter (fun id -> not (collaborations id direction).IsEmpty)
         let depthOf (seen: Map<string, int * (string * string list) option>) (id: string) = fst seen.[id]
-        let maxBack = entries |> List.map (depthOf back) |> List.fold max 0
-        let maxForward = exits |> List.map (depthOf forward) |> List.fold max 0
-        let backClasses = entries |> List.collect (fun e -> e :: (chain back e |> List.map (fun (_, (p, _)) -> p))) |> List.distinct
-        let forwardClasses = exits |> List.collect (fun e -> e :: (chain forward e |> List.map (fun (_, (p, _)) -> p))) |> List.distinct
-        let classIds = (carrierIds @ backClasses @ forwardClasses) |> List.distinct |> List.sort
-        let columnOf (id: string) =
-            if List.contains id carrierIds then maxBack + 1
-            elif List.contains id backClasses then maxBack - depthOf back id + 1
-            else maxBack + 1 + depthOf forward id
-        let classNode (id: string) =
-            match Index.tryFind index id with
-            | Some e ->
-                Some { Id = "c:" + id; Column = columnOf id; Kind = (if List.contains id carrierIds then "carrier" else "class")
-                       Name = e.Name; Detail = e.Source; Path = "" }
-            | None -> None
+        let classNode (column: int) (id: string) =
+            Index.tryFind index id
+            |> Option.map (fun e ->
+                { Id = "c:" + id; Column = column; Kind = (if List.contains id carrierIds then "carrier" else "class")
+                  Name = e.Name; Detail = e.Source; Path = ""; App = e.App })
         let collaboratorNode (prefix: string) (column: int) (kind: string) (e: Index.Entity) (l: Index.Link) =
             let conn = connectionOf paths l e
             { Id = prefix + e.Id; Column = column; Kind = kind; Name = e.Name
-              Detail = (if e.Tech <> "" then e.Tech elif e.System <> "" then e.System else ""); Path = conn.Path }
+              Detail = (if e.Tech <> "" then e.Tech elif e.System <> "" then e.System else ""); Path = conn.Path; App = "" }
+
+        // ---- incoming: the classes that reach a carrier, and the collaborators that call them
+        let back = walk (fun id -> usesOf index.Incoming id (_.From)) carrierIds
+        let entries = ends back "upstream"
+        let maxBack = entries |> List.map (depthOf back) |> List.fold max 0
+        let backClasses = entries |> List.collect (fun e -> e :: (chain back e |> List.map (fun (_, (p, _)) -> p))) |> List.distinct
+        let backColumn (id: string) = if List.contains id carrierIds then maxBack + 1 else maxBack - depthOf back id + 1
         let callerNodes, callerEdges =
             [ for id in entries do
                 for (l, e) in collaborations id "upstream" ->
                     collaboratorNode "in:" 0 "caller" e l,
                     { From = "in:" + e.Id; To = "c:" + id; Label = l.Label; Event = l.Interaction <> "" } ]
             |> List.unzip
-        let calleeColumn = maxBack + 1 + maxForward + 1
-        let calleeNodes, calleeEdges =
-            [ for id in exits do
-                for (l, e) in collaborations id "downstream" ->
-                    collaboratorNode "out:" calleeColumn "callee" e l,
-                    { From = "c:" + id; To = "out:" + e.Id; Label = l.Label; Event = l.Interaction <> "" } ]
-            |> List.unzip
-        let hopEdges =
-            (entries |> List.collect (chain back) |> List.map (fun (id, (parent, via)) -> { From = "c:" + id; To = "c:" + parent; Label = viaLabel via; Event = false }))
-            @ (exits |> List.collect (chain forward) |> List.map (fun (id, (parent, via)) -> { From = "c:" + parent; To = "c:" + id; Label = viaLabel via; Event = false }))
+        let backNodes = backClasses |> List.choose (fun id -> classNode (backColumn id) id)
+        let backEdges =
+            entries |> List.collect (chain back)
+            |> List.map (fun (id, (parent, via)) -> { From = "c:" + id; To = "c:" + parent; Label = viaLabel via; Event = false })
+
+        // ---- outgoing: from `starts` forward, and on into the apps that the collaborators reach
+        let matchesCaller (caller: Index.Entity) (far: Index.Entity) =
+            far.Id = caller.Id || (far.Kind = Index.System && caller.System <> "" && far.Name = caller.System)
+        let rec downstream (visited: Set<string>) (hops: int) (current: Index.Entity) (starts: string list) (startColumn: int) : FlowNode list * FlowEdge list =
+            let seen = walk (fun id -> usesOf index.Outgoing id (_.To)) starts
+            let exits = ends seen "downstream"
+            let maxForward = exits |> List.map (depthOf seen) |> List.fold max 0
+            let reached = exits |> List.collect (fun e -> e :: (chain seen e |> List.map (fun (_, (p, _)) -> p))) |> List.distinct
+            let classes = (starts @ reached) |> List.distinct |> List.choose (fun id -> classNode (startColumn + depthOf seen id) id)
+            let hops' =
+                exits |> List.collect (chain seen)
+                |> List.map (fun (id, (parent, via)) -> { From = "c:" + parent; To = "c:" + id; Label = viaLabel via; Event = false })
+            let calleeColumn = startColumn + maxForward + 1
+            let calls =
+                [ for id in exits do
+                    for (l, e) in collaborations id "downstream" -> id, l, e ]
+            let calleeNodes = calls |> List.map (fun (_, l, e) -> collaboratorNode "out:" calleeColumn "callee" e l)
+            let calleeEdges = calls |> List.map (fun (id, l, e) -> { From = "c:" + id; To = "out:" + e.Id; Label = l.Label; Event = l.Interaction <> "" })
+            // what the callee goes on to do: the classes of other apps that take this call
+            let onward =
+                if hops >= maxAppHops then []
+                else
+                    [ for (_, _, e) in calls |> List.distinctBy (fun (_, _, e) -> e.Id) do
+                        for t in apps do
+                            if not (visited.Contains t.Id) then
+                                let direct = (e.Kind = Index.App && t.Id = e.Id) || (e.Kind = Index.System && t.System = e.Name)
+                                let taking =
+                                    componentsIn index t
+                                    |> List.choose (fun c ->
+                                        collaborations c.Id "upstream"
+                                        |> List.tryFind (fun (_, far) -> far.Id = e.Id || (direct && matchesCaller current far))
+                                        |> Option.map (fun (l, _) -> c, l))
+                                if not taking.IsEmpty then yield e, t, taking ]
+            let onwardNodes, onwardEdges =
+                onward
+                |> List.map (fun (e, t, taking) ->
+                    let ns, es = downstream (visited.Add t.Id) (hops + 1) t (taking |> List.map (fun (c, _) -> c.Id)) (calleeColumn + 1)
+                    let entering = taking |> List.map (fun (c, l) -> { From = "out:" + e.Id; To = "c:" + c.Id; Label = l.Label; Event = l.Interaction <> "" })
+                    ns, entering @ es)
+                |> List.unzip
+            classes @ calleeNodes @ List.concat onwardNodes, hops' @ calleeEdges @ List.concat onwardEdges
+
+        let forwardNodes, forwardEdges = downstream (Set.singleton app.Id) 0 app carrierIds (maxBack + 1)
         let nodes =
-            (callerNodes @ (classIds |> List.choose classNode) @ calleeNodes)
+            (callerNodes @ backNodes @ forwardNodes)
             |> List.distinctBy (_.Id)
             |> List.sortBy (fun n -> n.Column, n.Kind, n.Name, n.Id)
-        { App = app; Nodes = nodes; Edges = (callerEdges @ hopEdges @ calleeEdges) |> List.distinct; CallGraph = hasUses }
+        { App = shown; Nodes = nodes; Edges = (callerEdges @ backEdges @ forwardEdges) |> List.distinct; CallGraph = hasUses }
 
     /// Every page of the site, in a fixed order: overview, owners, systems, apps, capabilities, explorer.
     let build (index: Index.Index) : Route list =
@@ -489,7 +525,7 @@ module SiteModel =
                     [ for (a, _) in responsibilityRows do
                         let carriers = componentsIn index a |> List.filter (fun t -> t.Responsibilities |> List.exists (fun d -> lower d = key))
                         if not carriers.IsEmpty then
-                            yield flowOf index paths { Name = a.Name; Path = pathIn paths.App a.Id; System = a.System } carriers ]
+                            yield flowOf index paths apps a { Name = a.Name; Path = pathIn paths.App a.Id; System = a.System } carriers ]
                 CapabilityDetail { Row = c; Flows = flows } ]
 
         let overview =

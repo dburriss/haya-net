@@ -159,9 +159,9 @@ let ``A describe document from before 0.11 decodes with no interaction`` () =
 
 [<Fact>]
 let ``The index version moved with the interaction, so an older cache is rebuilt`` () =
-    Assert.Equal("0.7", Index.Version)
+    Assert.Equal("0.8", Index.Version)
     let json = Index.encode (Index.persist "t" [] "lexical" [ sample ] [])
-    let old = json.Replace("\"version\": \"0.7\"", "\"version\": \"0.3\"")
+    let old = json.Replace("\"version\": \"0.8\"", "\"version\": \"0.3\"")
     match Index.decode old with
     | Error e -> Assert.Contains("another version", e)
     | Ok _ -> failwith "an older index should not be read"

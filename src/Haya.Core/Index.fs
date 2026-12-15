@@ -14,8 +14,9 @@ module Index =
     /// 0.5 added the code metrics of types and apps and the `shared` type graph (ADR038). 0.6 followed describe 0.14 (ADR039): the shared
     /// types and the unplaced code are in the described apps, so the type graphs are only the apps' own, with no `poolKeys` or `shared` one.
     /// 0.7 followed describe 0.15 (ADR041): the described systems (description, owner, repository) are in the index.
+    /// 0.8 gave a class's link to a collaborator the direction of the class itself (ADR043), so an older cache is rebuilt.
     [<Literal>]
-    let Version = "0.7"
+    let Version = "0.8"
 
     module internal Text =
         open System
@@ -464,14 +465,22 @@ module Index =
                 | Some f, Some t ->
                     let link = { emptyLink with Kind = Collaborates; Label = e.Label; Direction = directionName e.Direction; Interaction = Interaction.name e.Interaction; Protocol = e.Protocol }
                     yield { link with From = f; To = t }
-                    // a class connects to the far node it calls (or is called by)
+                    // a class connects to the far node it calls (or is called by). Its direction is its own, not the edge's: the edge
+                    // has one, but when both apps declare it a class at either end sits on it. A class at the `From` end calls the far
+                    // node and one at the `To` end is called by it, unless the link carries events: a consumer is upstream and a
+                    // publisher downstream, whichever end they are on (ADR030).
+                    let own (caller: bool) =
+                        match e.Interaction with
+                        | Interaction.Consumes -> "upstream"
+                        | Interaction.Publishes -> "downstream"
+                        | _ -> if caller then "downstream" else "upstream"
                     for c in e.FromComponents do
                         match Map.tryFind c idOfComponent with
-                        | Some cid -> yield { link with From = cid; To = t }
+                        | Some cid -> yield { link with From = cid; To = t; Direction = own true }
                         | None -> ()
                     for c in e.ToComponents do
                         match Map.tryFind c idOfComponent with
-                        | Some cid -> yield { link with From = cid; To = f }
+                        | Some cid -> yield { link with From = cid; To = f; Direction = own false }
                         | None -> ()
                 | _ -> () ]
 

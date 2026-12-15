@@ -395,6 +395,79 @@ let ``A capability page draws the flow as svg and lists the same calls`` () =
     // the same bytes each time
     Assert.Equal(h, Site.render explorer Site.Html orderFlow.Value)
 
+// ---------------------------------------------------------------- flows across apps and systems (ADR043)
+
+let private crossDescriptor name system direction desc comp source : Descriptor =
+    Collaborator
+        { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = desc
+          Description = ""; Name = name; System = system; Relationship = Relationship.Internal; ComponentName = comp
+          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = "" }
+
+let private classOf name source (uses: (string * string) list) : ComponentDetail =
+    { Name = name; Source = source; Constructors = []; Members = []; Metrics = None
+      Dependencies = uses |> List.map (fun (n, s) -> { Name = n; Source = s; Via = [] }) }
+
+let private crossAppsWith (callsBack: bool) =
+    let meta name system : Descriptor =
+        AppDecl { Name = name; Description = ""; System = system; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api
+                  Lifecycle = ""; Tier = ""; Tags = [] }
+    let shopDescriptors =
+            [ meta "Shop Web" "Shop"
+              crossDescriptor "Browser" "Shop" Direction.Upstream "Places order" "OrderController" "web/c.cs"
+              resp "Takes orders" "OrderService" "web/s.cs"
+              crossDescriptor "Shipping Service" "Shipping" Direction.Downstream "Ship order" "OrderService" "web/s.cs" ]
+            @ (if callsBack then [ crossDescriptor "Shipping Service" "Shipping" Direction.Upstream "Delivered" "OrderService" "web/s.cs" ] else [])
+    let shop =
+        App.ofDescriptors shopDescriptors
+        |> App.withComponents [ classOf "OrderController" "web/c.cs" [ "OrderService", "web/s.cs" ]; classOf "OrderService" "web/s.cs" [] ]
+    let shippingDescriptors =
+            [ meta "Shipping Service" "Shipping"
+              crossDescriptor "Shop Web" "Shop" Direction.Upstream "Ship order" "ShipHandler" "ship/h.cs"
+              resp "Books a courier" "Courier" "ship/k.cs"
+              crossDescriptor "Carrier API" "Carriers" Direction.Downstream "Book" "Courier" "ship/k.cs" ]
+            @ (if callsBack then [ crossDescriptor "Shop Web" "Shop" Direction.Downstream "Delivered" "Courier" "ship/k.cs" ] else [])
+    let shipping =
+        App.ofDescriptors shippingDescriptors
+        |> App.withComponents [ classOf "ShipHandler" "ship/h.cs" [ "Courier", "ship/k.cs" ]; classOf "Courier" "ship/k.cs" [] ]
+    Site.routes (indexOf [ shop; shipping ])
+
+let private crossApps () = crossAppsWith false
+
+let private flowOfTakesOrders (rs: Route list) =
+    match page rs "capabilities/takes-orders/index.html" with
+    | CapabilityDetail c -> List.exactlyOne c.Flows
+    | p -> failwithf "not a capability page: %A" p
+
+[<Fact>]
+let ``A flow continues into the app that a collaborator names, across systems`` () =
+    let rs = crossApps ()
+    let f = flowOfTakesOrders rs
+    let named kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Name) |> List.sort
+    Assert.Equal<string list>([ "Browser" ], named "caller")
+    // the carrier, then the classes of the other app that take the call and what they reach
+    Assert.Equal<string list>([ "OrderService" ], named "carrier")
+    Assert.Equal<string list>([ "Courier"; "OrderController"; "ShipHandler" ], named "class")
+    Assert.Equal<string list>([ "Carriers"; "Shipping Service" ], named "callee")
+    let column name = (f.Nodes |> List.find (fun n -> n.Name = name)).Column
+    Assert.True(column "OrderService" < column "Shipping Service")
+    Assert.True(column "Shipping Service" < column "ShipHandler")
+    Assert.True(column "ShipHandler" < column "Courier")
+    Assert.True(column "Courier" < column "Carriers")
+    Assert.Equal("Shipping Service", (f.Nodes |> List.find (fun n -> n.Name = "Courier")).App)
+    Assert.Contains(f.Edges, fun e -> e.From.StartsWith "out:" && e.To.EndsWith "ShipHandler" && e.Label = "Ship order")
+    // the page says which app each class is in
+    let h = Site.render explorer Site.Html (page rs "capabilities/takes-orders/index.html")
+    Assert.Contains("class=\"flow-detail\"", h)
+
+[<Fact>]
+let ``A flow does not loop when apps call each other`` () =
+    // Shipping Service calls Shop Web back, which calls Shipping Service: the walk stops at an app it has been in
+    let rs = crossAppsWith true
+    let f = flowOfTakesOrders rs
+    Assert.Equal(1, (f.Nodes |> List.filter (fun n -> n.Name = "ShipHandler")).Length)
+    Assert.Equal(1, (f.Nodes |> List.filter (fun n -> n.Name = "Courier")).Length)
+    Assert.Contains(f.Nodes, fun n -> n.Kind = "callee" && n.Name = "Shop Web")
+
 [<Fact>]
 let ``A capability that nothing calls and that calls nothing says so`` () =
     let h = html exampleRoutes.Value "capabilities/records-each-payment-for-the-receipt/index.html"
