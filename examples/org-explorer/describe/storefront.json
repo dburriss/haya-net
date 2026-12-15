@@ -4,128 +4,91 @@
       "collaborators": [
         {
           "direction": "Downstream",
-          "tech": "Node.js",
-          "protocol": "HTTPS",
-          "dataDescription": "Browse products",
-          "description": "Serves product data",
-          "name": "CatalogApi",
-          "system": "Catalog",
+          "tech": "PostgreSQL",
+          "protocol": "PostgreSQL",
+          "dataDescription": "Read content",
+          "description": "Store for editorial content",
+          "name": "ContentDb",
+          "system": "Storefront",
           "relationship": "Internal",
-          "componentName": "CatalogApiClient",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "shop/catalogapi",
-          "owner": "Catalog team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": "Elasticsearch",
-          "protocol": "HTTPS",
-          "dataDescription": "Search products",
-          "description": "Product search",
-          "name": "SearchApi",
-          "system": "Catalog",
-          "relationship": "Internal",
-          "componentName": "SearchApiClient",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "shop/searchapi",
-          "owner": "Catalog team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": ".NET 10",
-          "protocol": "HTTPS",
-          "dataDescription": "Manage basket",
-          "description": "Holds a customer's basket",
-          "name": "BasketApi",
-          "system": "Ordering",
-          "relationship": "Internal",
-          "componentName": "BasketApiClient",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "shop/basketapi",
-          "owner": "Ordering team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": ".NET 10",
-          "protocol": "HTTPS",
-          "dataDescription": "Place order",
-          "description": "Turns a basket into an order",
-          "name": "CheckoutApi",
-          "system": "Ordering",
-          "relationship": "Internal",
-          "componentName": "CheckoutApiClient",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "shop/checkoutapi",
-          "owner": "Ordering team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": "Keycloak",
-          "protocol": "HTTPS",
-          "dataDescription": "Sign in",
-          "description": "Signs customers in",
-          "name": "AuthApi",
-          "system": "Identity",
-          "relationship": "Internal",
-          "componentName": "AuthApiClient",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "shop/authapi",
-          "owner": "Identity team"
-        },
-        {
-          "direction": "Upstream",
-          "tech": "",
-          "protocol": "",
-          "dataDescription": "Browses and buys",
-          "description": "Shops for products",
-          "name": "Customer",
-          "system": "",
-          "relationship": "External",
-          "componentName": "Customer",
-          "componentSource": "Storefront/WebShop/WebShop.ts",
-          "repository": "",
-          "owner": "",
-          "kind": "Person",
-          "user": true
+          "componentName": "ContentDbClient",
+          "componentSource": "evals/sample-data/Storefront/ContentCms/ContentCms.cs",
+          "repository": "https://github.com/shop/contentdb",
+          "owner": "Storefront team"
         }
       ],
       "metrics": {
-        "types": 25,
-        "annotatedTypes": 7,
-        "annotatedLloc": 350,
-        "loc": 749,
-        "lloc": 602,
-        "cc": 212,
-        "cogc": 106,
-        "methods": 56,
-        "maxCc": 6,
-        "maxCogC": 4
+        "annotatedLloc": 72,
+        "annotatedTypes": 2,
+        "cc": 106,
+        "cogc": 45,
+        "lloc": 539,
+        "loc": 598,
+        "maxCc": 4,
+        "maxCogC": 3,
+        "methods": 51,
+        "types": 60
       },
       "app": {
-        "name": "WebShop",
-        "tags": ["customer-facing", "web"],
-        "description": "The customer-facing web shop",
+        "name": "ContentCms",
+        "description": "Editorial content for the shop",
         "system": "Storefront",
-        "repository": "shop/webshop",
+        "repository": "https://github.com/shop/contentcms",
         "owner": "Storefront team",
-        "tech": "Next.js",
-        "kind": "WebApp",
+        "tech": "Strapi",
+        "kind": "Service",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "3",
+        "tags": [
+          "content"
+        ]
       },
       "responsibilities": [
         {
-          "description": "Shows the catalogue and search results",
-          "componentName": "WebShop",
-          "componentSource": "Storefront/WebShop/WebShop.ts"
-        },
-        {
-          "description": "Runs the basket and checkout journey",
-          "componentName": "WebShop",
-          "componentSource": "Storefront/WebShop/WebShop.ts"
+          "description": "Manages banners and landing pages",
+          "componentName": "ContentCms",
+          "componentSource": "evals/sample-data/Storefront/ContentCms/ContentCms.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [],
+      "metrics": {
+        "annotatedLloc": 32,
+        "annotatedTypes": 1,
+        "cc": 10,
+        "cogc": 3,
+        "lloc": 137,
+        "loc": 147,
+        "maxCc": 3,
+        "maxCogC": 3,
+        "methods": 8,
+        "types": 10
+      },
+      "app": {
+        "name": "ContentDb",
+        "description": "Store for editorial content",
+        "system": "Storefront",
+        "repository": "https://github.com/shop/contentdb",
+        "owner": "Storefront team",
+        "tech": "PostgreSQL",
+        "kind": "Database",
+        "lifecycle": "production",
+        "tier": "3",
+        "tags": [
+          "content",
+          "storage"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Stores editorial content",
+          "componentName": "ContentDb",
+          "componentSource": "evals/sample-data/Storefront/ContentDb/ContentDb.cs"
+        }
+      ],
+      "language": "dotnet"
     },
     {
       "collaborators": [
@@ -139,8 +102,8 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogApiClient",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
-          "repository": "shop/catalogapi",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
+          "repository": "https://github.com/shop/catalogapi",
           "owner": "Catalog team"
         },
         {
@@ -153,8 +116,8 @@
           "system": "Ordering",
           "relationship": "Internal",
           "componentName": "CheckoutApiClient",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
-          "repository": "shop/checkoutapi",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
+          "repository": "https://github.com/shop/checkoutapi",
           "owner": "Ordering team"
         },
         {
@@ -167,8 +130,8 @@
           "system": "Identity",
           "relationship": "Internal",
           "componentName": "AuthApiClient",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
-          "repository": "shop/authapi",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
+          "repository": "https://github.com/shop/authapi",
           "owner": "Identity team"
         },
         {
@@ -181,8 +144,8 @@
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "OrderTrackingClient",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
-          "repository": "shop/ordertracking",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
+          "repository": "https://github.com/shop/ordertracking",
           "owner": "Shipping team"
         },
         {
@@ -195,7 +158,7 @@
           "system": "",
           "relationship": "External",
           "componentName": "Customer",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
           "repository": "",
           "owner": "",
           "kind": "Person",
@@ -211,7 +174,7 @@
           "system": "",
           "relationship": "External",
           "componentName": "ShopperAppController",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts",
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs",
           "repository": "",
           "owner": "",
           "kind": "MobileApp",
@@ -219,120 +182,176 @@
         }
       ],
       "metrics": {
-        "types": 12,
+        "annotatedLloc": 146,
         "annotatedTypes": 7,
-        "annotatedLloc": 224,
-        "loc": 412,
-        "lloc": 289,
-        "cc": 159,
-        "cogc": 222,
-        "methods": 36,
-        "maxCc": 8,
-        "maxCogC": 11
+        "cc": 117,
+        "cogc": 49,
+        "lloc": 506,
+        "loc": 560,
+        "maxCc": 6,
+        "maxCogC": 5,
+        "methods": 53,
+        "types": 61
       },
       "app": {
         "name": "MobileBff",
-        "tags": ["customer-facing", "mobile"],
         "description": "Backend for the mobile apps",
         "system": "Storefront",
-        "repository": "shop/mobilebff",
+        "repository": "https://github.com/shop/mobilebff",
         "owner": "Storefront team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "1",
+        "tags": [
+          "customer-facing",
+          "mobile"
+        ]
       },
       "responsibilities": [
         {
           "description": "Shapes catalogue, order and sign-in data for the mobile apps",
           "componentName": "MobileBff",
-          "componentSource": "Storefront/MobileBff/MobileBff.ts"
+          "componentSource": "evals/sample-data/Storefront/MobileBff/MobileBff.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
     },
     {
       "collaborators": [
         {
           "direction": "Downstream",
-          "tech": "PostgreSQL",
-          "protocol": "PostgreSQL",
-          "dataDescription": "Read content",
-          "description": "Store for editorial content",
-          "name": "ContentDb",
-          "system": "Storefront",
+          "tech": ".NET 10",
+          "protocol": "HTTPS",
+          "dataDescription": "Place order",
+          "description": "Turns a basket into an order",
+          "name": "CheckoutApi",
+          "system": "Ordering",
           "relationship": "Internal",
-          "componentName": "ContentDbClient",
-          "componentSource": "Storefront/ContentCms/ContentCms.cs",
-          "repository": "shop/contentdb",
-          "owner": "Storefront team"
+          "componentName": "WebShop",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "https://github.com/shop/checkoutapi",
+          "owner": "Ordering team",
+          "responsibilities": [
+            "Validates a checkout"
+          ]
+        },
+        {
+          "direction": "Upstream",
+          "tech": "",
+          "protocol": "",
+          "dataDescription": "Browses and buys",
+          "description": "Shops for products",
+          "name": "Customer",
+          "system": "",
+          "relationship": "External",
+          "componentName": "WebShop",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "",
+          "owner": "",
+          "kind": "Person",
+          "user": true,
+          "responsibilities": [
+            "Runs the basket and checkout journey"
+          ]
+        },
+        {
+          "direction": "Downstream",
+          "tech": "Node.js",
+          "protocol": "HTTPS",
+          "dataDescription": "Browse products",
+          "description": "Serves product data",
+          "name": "CatalogApi",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "CatalogApiClient",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "https://github.com/shop/catalogapi",
+          "owner": "Catalog team"
+        },
+        {
+          "direction": "Downstream",
+          "tech": "Elasticsearch",
+          "protocol": "HTTPS",
+          "dataDescription": "Search products",
+          "description": "Product search",
+          "name": "SearchApi",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "SearchApiClient",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "https://github.com/shop/searchapi",
+          "owner": "Catalog team"
+        },
+        {
+          "direction": "Downstream",
+          "tech": ".NET 10",
+          "protocol": "HTTPS",
+          "dataDescription": "Manage basket",
+          "description": "Holds a customer's basket",
+          "name": "BasketApi",
+          "system": "Ordering",
+          "relationship": "Internal",
+          "componentName": "BasketApiClient",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "https://github.com/shop/basketapi",
+          "owner": "Ordering team"
+        },
+        {
+          "direction": "Downstream",
+          "tech": "Keycloak",
+          "protocol": "HTTPS",
+          "dataDescription": "Sign in",
+          "description": "Signs customers in",
+          "name": "AuthApi",
+          "system": "Identity",
+          "relationship": "Internal",
+          "componentName": "AuthApiClient",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs",
+          "repository": "https://github.com/shop/authapi",
+          "owner": "Identity team"
         }
       ],
       "metrics": {
-        "types": 5,
-        "annotatedTypes": 2,
-        "annotatedLloc": 108,
-        "loc": 179,
-        "lloc": 132,
-        "cc": 26,
-        "cogc": 36,
-        "methods": 6,
-        "maxCc": 8,
-        "maxCogC": 7
+        "annotatedLloc": 141,
+        "annotatedTypes": 5,
+        "cc": 197,
+        "cogc": 81,
+        "lloc": 778,
+        "loc": 859,
+        "maxCc": 6,
+        "maxCogC": 4,
+        "methods": 96,
+        "types": 88
       },
       "app": {
-        "name": "ContentCms",
-        "tags": ["content"],
-        "description": "Editorial content for the shop",
+        "name": "WebShop",
+        "description": "The customer-facing web shop",
         "system": "Storefront",
-        "repository": "shop/contentcms",
+        "repository": "https://github.com/shop/webshop",
         "owner": "Storefront team",
-        "tech": "Strapi",
-        "kind": "Service",
+        "tech": ".NET 10",
+        "kind": "WebApp",
         "lifecycle": "production",
-        "tier": "3"
+        "tier": "1",
+        "tags": [
+          "customer-facing",
+          "web"
+        ]
       },
       "responsibilities": [
         {
-          "description": "Manages banners and landing pages",
-          "componentName": "ContentCms",
-          "componentSource": "Storefront/ContentCms/ContentCms.cs"
-        }
-      ]
-    },
-    {
-      "collaborators": [],
-      "metrics": {
-        "types": 5,
-        "annotatedTypes": 1,
-        "annotatedLloc": 39,
-        "loc": 197,
-        "lloc": 71,
-        "cc": 22,
-        "cogc": 11,
-        "methods": 6,
-        "maxCc": 7,
-        "maxCogC": 9
-      },
-      "app": {
-        "name": "ContentDb",
-        "tags": ["content", "storage"],
-        "description": "Store for editorial content",
-        "system": "Storefront",
-        "repository": "shop/contentdb",
-        "owner": "Storefront team",
-        "tech": "PostgreSQL",
-        "kind": "Database",
-        "lifecycle": "production",
-        "tier": "3"
-      },
-      "responsibilities": [
+          "description": "Shows the catalogue and search results",
+          "componentName": "WebShop",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs"
+        },
         {
-          "description": "Stores editorial content",
-          "componentName": "ContentDb",
-          "componentSource": "Storefront/ContentDb/ContentDb.cs"
+          "description": "Runs the basket and checkout journey",
+          "componentName": "WebShop",
+          "componentSource": "evals/sample-data/Storefront/WebShop/WebShop.cs"
         }
-      ]
+      ],
+      "language": "dotnet"
     }
   ],
   "detail": "apps",
@@ -343,5 +362,5 @@
       "owner": "Storefront team"
     }
   ],
-  "version": "0.15"
+  "version": "0.16"
 }

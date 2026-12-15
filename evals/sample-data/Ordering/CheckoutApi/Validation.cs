@@ -15,4 +15,6 @@ public class CheckoutValidator
 
     public string? ValidateAmount(long amountCents) =>
         amountCents <= 0 ? "The basket is empty" : null;
+
+    public string? ValidateTotal(Money total) => ValidateAmount(total.ToCents());
 }

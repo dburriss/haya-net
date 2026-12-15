@@ -3,6 +3,25 @@
     {
       "collaborators": [
         {
+          "direction": "Upstream",
+          "tech": "LLM",
+          "protocol": "HTTPS",
+          "dataDescription": "Looks up products",
+          "description": "A partner's LLM assistant that answers shoppers' product questions",
+          "name": "Shopping Assistant",
+          "system": "",
+          "relationship": "External",
+          "componentName": "CatalogApi",
+          "componentSource": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
+          "repository": "",
+          "owner": "",
+          "kind": "Agent",
+          "user": true,
+          "responsibilities": [
+            "Serves products and categories"
+          ]
+        },
+        {
           "direction": "Downstream",
           "tech": "MongoDB",
           "protocol": "MongoDB",
@@ -12,8 +31,8 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogDbClient",
-          "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
-          "repository": "shop/catalogdb",
+          "componentSource": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
+          "repository": "https://github.com/shop/catalogdb",
           "owner": "Catalog team"
         },
         {
@@ -26,9 +45,12 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "PricingServiceClient",
-          "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
-          "repository": "shop/pricingservice",
-          "owner": "Catalog team"
+          "componentSource": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
+          "repository": "https://github.com/shop/pricingservice",
+          "owner": "Catalog team",
+          "responsibilities": [
+            "Applies pricing rules to prices"
+          ]
         },
         {
           "direction": "Downstream",
@@ -40,25 +62,12 @@
           "system": "Warehouse",
           "relationship": "Internal",
           "componentName": "StockLevelsClient",
-          "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
-          "repository": "shop/stocklevels",
-          "owner": "Warehouse team"
-        },
-        {
-          "direction": "Upstream",
-          "tech": "LLM",
-          "protocol": "HTTPS",
-          "dataDescription": "Looks up products",
-          "description": "A partner's LLM assistant that answers shoppers' product questions",
-          "name": "Shopping Assistant",
-          "system": "",
-          "relationship": "External",
-          "componentName": "AssistantController",
-          "componentSource": "Catalog/CatalogApi/CatalogApi.ts",
-          "repository": "",
-          "owner": "",
-          "kind": "Agent",
-          "user": true
+          "componentSource": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
+          "repository": "https://github.com/shop/stocklevels",
+          "owner": "Warehouse team",
+          "responsibilities": [
+            "Reports stock levels"
+          ]
         }
       ],
       "components": [
@@ -78,19 +87,19 @@
           "dependencies": [
             {
               "name": "CatalogDbClient",
-              "source": "Catalog/CatalogApi/CatalogApi.ts",
+              "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
               "via": []
             },
             {
               "name": "PricingServiceClient",
-              "source": "Catalog/CatalogApi/CatalogApi.ts",
+              "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
               "via": [
                 "ProductQuery"
               ]
             },
             {
               "name": "StockLevelsClient",
-              "source": "Catalog/CatalogApi/CatalogApi.ts",
+              "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs",
               "via": [
                 "ProductQuery",
                 "AvailabilityService"
@@ -100,8 +109,8 @@
           "members": [
             {
               "kind": "Method",
-              "name": "getProduct",
-              "type": "Promise<Product | undefined>",
+              "name": "GetProduct",
+              "type": "Task<ProductView?>",
               "parameters": [
                 {
                   "name": "id",
@@ -111,42 +120,50 @@
             },
             {
               "kind": "Method",
-              "name": "listCategory",
-              "type": "Promise<Product[]>",
+              "name": "ListCategory",
+              "type": "Task<CategoryPage>",
               "parameters": [
                 {
                   "name": "category",
                   "type": "string"
+                },
+                {
+                  "name": "page",
+                  "type": "int"
+                },
+                {
+                  "name": "pageSize",
+                  "type": "int?"
                 }
               ]
             }
           ],
           "metrics": {
-            "loc": 68,
-            "lloc": 37,
-            "cc": 6,
-            "cogc": 2,
-            "methods": 2,
-            "maxCc": 5,
-            "maxCogC": 2
+            "cc": 3,
+            "cogc": 1,
+            "lloc": 33,
+            "loc": 38,
+            "maxCc": 2,
+            "maxCogC": 1,
+            "methods": 2
           },
           "name": "CatalogApi",
-          "source": "Catalog/CatalogApi/CatalogApi.ts"
+          "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs"
         },
         {
           "constructors": [
             [
               {
                 "name": "db",
-                "type": "Db"
+                "type": "IMongoDatabase"
               }
             ]
           ],
           "members": [
             {
               "kind": "Method",
-              "name": "readProducts",
-              "type": "Promise<void>",
+              "name": "ReadProducts",
+              "type": "Task<IReadOnlyList<Product>>",
               "parameters": [
                 {
                   "name": "request",
@@ -156,31 +173,31 @@
             }
           ],
           "metrics": {
-            "loc": 104,
-            "lloc": 88,
-            "cc": 27,
-            "cogc": 32,
-            "methods": 7,
-            "maxCc": 5,
-            "maxCogC": 6
+            "cc": 3,
+            "cogc": 3,
+            "lloc": 25,
+            "loc": 26,
+            "maxCc": 3,
+            "maxCogC": 3,
+            "methods": 1
           },
           "name": "CatalogDbClient",
-          "source": "Catalog/CatalogApi/CatalogApi.ts"
+          "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs"
         },
         {
           "constructors": [
             [
               {
                 "name": "channel",
-                "type": "Channel"
+                "type": "GrpcChannel"
               }
             ]
           ],
           "members": [
             {
               "kind": "Method",
-              "name": "prices",
-              "type": "Promise<void>",
+              "name": "Prices",
+              "type": "Task<PricingServiceResponse>",
               "parameters": [
                 {
                   "name": "request",
@@ -190,16 +207,16 @@
             }
           ],
           "metrics": {
-            "loc": 211,
-            "lloc": 179,
-            "cc": 25,
-            "cogc": 28,
-            "methods": 10,
-            "maxCc": 6,
-            "maxCogC": 4
+            "cc": 1,
+            "cogc": 0,
+            "lloc": 18,
+            "loc": 19,
+            "maxCc": 1,
+            "maxCogC": 0,
+            "methods": 1
           },
           "name": "PricingServiceClient",
-          "source": "Catalog/CatalogApi/CatalogApi.ts"
+          "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs"
         },
         {
           "constructors": [
@@ -213,8 +230,8 @@
           "members": [
             {
               "kind": "Method",
-              "name": "availability",
-              "type": "Promise<void>",
+              "name": "Availability",
+              "type": "Task<StockLevelsResponse>",
               "parameters": [
                 {
                   "name": "request",
@@ -224,84 +241,520 @@
             }
           ],
           "metrics": {
-            "loc": 140,
-            "lloc": 115,
-            "cc": 25,
-            "cogc": 22,
-            "methods": 8,
-            "maxCc": 7,
-            "maxCogC": 4
+            "cc": 3,
+            "cogc": 1,
+            "lloc": 30,
+            "loc": 32,
+            "maxCc": 3,
+            "maxCogC": 1,
+            "methods": 1
           },
           "name": "StockLevelsClient",
-          "source": "Catalog/CatalogApi/CatalogApi.ts"
+          "source": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs"
         }
       ],
       "metrics": {
-        "types": 13,
+        "annotatedLloc": 106,
         "annotatedTypes": 4,
-        "annotatedLloc": 419,
-        "loc": 635,
-        "lloc": 491,
-        "cc": 140,
-        "cogc": 96,
-        "methods": 60,
-        "maxCc": 7,
-        "maxCogC": 6
+        "cc": 115,
+        "cogc": 60,
+        "lloc": 622,
+        "loc": 681,
+        "maxCc": 5,
+        "maxCogC": 6,
+        "methods": 56,
+        "types": 68
       },
       "app": {
         "name": "CatalogApi",
-        "tags": ["catalog", "customer-facing"],
         "description": "Serves product data",
         "system": "Catalog",
-        "repository": "shop/catalogapi",
+        "repository": "https://github.com/shop/catalogapi",
         "owner": "Catalog team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "1",
+        "tags": [
+          "catalog",
+          "customer-facing"
+        ]
       },
       "responsibilities": [
         {
           "description": "Serves products and categories",
           "componentName": "CatalogApi",
-          "componentSource": "Catalog/CatalogApi/CatalogApi.ts"
+          "componentSource": "evals/sample-data/Catalog/CatalogApi/CatalogApi.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
     },
     {
       "collaborators": [],
+      "components": [
+        {
+          "constructors": [],
+          "members": [
+            {
+              "kind": "Property",
+              "name": "Indexes",
+              "type": "IReadOnlyList<IndexSpec>"
+            },
+            {
+              "kind": "Field",
+              "name": "Collection",
+              "type": "string"
+            }
+          ],
+          "metrics": {
+            "cc": 0,
+            "cogc": 0,
+            "lloc": 11,
+            "loc": 14,
+            "maxCc": 0,
+            "maxCogC": 0,
+            "methods": 0
+          },
+          "name": "CatalogDb",
+          "source": "evals/sample-data/Catalog/CatalogDb/CatalogDb.cs"
+        }
+      ],
       "metrics": {
-        "types": 10,
+        "annotatedLloc": 11,
         "annotatedTypes": 1,
-        "annotatedLloc": 67,
-        "loc": 255,
-        "lloc": 157,
-        "cc": 17,
-        "cogc": 7,
-        "methods": 7,
-        "maxCc": 5,
-        "maxCogC": 3
+        "cc": 5,
+        "cogc": 0,
+        "lloc": 90,
+        "loc": 100,
+        "maxCc": 1,
+        "maxCogC": 0,
+        "methods": 5,
+        "types": 14
       },
       "app": {
         "name": "CatalogDb",
-        "tags": ["catalog", "storage"],
         "description": "Store for products",
         "system": "Catalog",
-        "repository": "shop/catalogdb",
+        "repository": "https://github.com/shop/catalogdb",
         "owner": "Catalog team",
         "tech": "MongoDB",
         "kind": "Database",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "1",
+        "tags": [
+          "catalog",
+          "storage"
+        ]
       },
       "responsibilities": [
         {
           "description": "Stores products",
           "componentName": "CatalogDb",
-          "componentSource": "Catalog/CatalogDb/CatalogDb.cs"
+          "componentSource": "evals/sample-data/Catalog/CatalogDb/CatalogDb.cs"
         }
-      ]
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [],
+      "components": [
+        {
+          "constructors": [],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "KeyFor",
+              "type": "string",
+              "parameters": [
+                {
+                  "name": "sku",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Property",
+              "name": "Types",
+              "type": "IReadOnlyList<ChangeType>"
+            },
+            {
+              "kind": "Field",
+              "name": "CleanupPolicy",
+              "type": "string"
+            },
+            {
+              "kind": "Field",
+              "name": "Partitions",
+              "type": "int"
+            },
+            {
+              "kind": "Field",
+              "name": "TombstoneKeep",
+              "type": "TimeSpan"
+            },
+            {
+              "kind": "Field",
+              "name": "Topic",
+              "type": "string"
+            }
+          ],
+          "metrics": {
+            "cc": 1,
+            "cogc": 0,
+            "lloc": 14,
+            "loc": 19,
+            "maxCc": 1,
+            "maxCogC": 0,
+            "methods": 1
+          },
+          "name": "CatalogEvents",
+          "source": "evals/sample-data/Catalog/CatalogEvents/CatalogEvents.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 14,
+        "annotatedTypes": 1,
+        "cc": 2,
+        "cogc": 0,
+        "lloc": 84,
+        "loc": 94,
+        "maxCc": 1,
+        "maxCogC": 0,
+        "methods": 2,
+        "types": 11
+      },
+      "app": {
+        "name": "CatalogEvents",
+        "description": "Stream of product changes",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/catalogevents",
+        "owner": "Catalog team",
+        "tech": "Kafka",
+        "kind": "Queue",
+        "lifecycle": "production",
+        "tier": "2",
+        "tags": [
+          "catalog",
+          "event-driven"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Carries product change events",
+          "componentName": "CatalogEvents",
+          "componentSource": "evals/sample-data/Catalog/CatalogEvents/CatalogEvents.cs"
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [
+        {
+          "direction": "Downstream",
+          "tech": "S3",
+          "protocol": "S3",
+          "dataDescription": "Store images",
+          "description": "Store for product images",
+          "name": "ImageStore",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "ImageStoreClient",
+          "componentSource": "evals/sample-data/Catalog/ImageService/ImageService.cs",
+          "repository": "https://github.com/shop/imagestore",
+          "owner": "Catalog team"
+        }
+      ],
+      "components": [
+        {
+          "constructors": [
+            [
+              {
+                "name": "imageStore",
+                "type": "ImageStoreClient"
+              }
+            ]
+          ],
+          "dependencies": [
+            {
+              "name": "ImageStoreClient",
+              "source": "evals/sample-data/Catalog/ImageService/ImageService.cs",
+              "via": []
+            }
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "Resize",
+              "type": "Task<byte[]>",
+              "parameters": [
+                {
+                  "name": "imageId",
+                  "type": "string"
+                },
+                {
+                  "name": "width",
+                  "type": "int"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 3,
+            "cogc": 1,
+            "lloc": 20,
+            "loc": 26,
+            "maxCc": 3,
+            "maxCogC": 1,
+            "methods": 1
+          },
+          "name": "ImageService",
+          "source": "evals/sample-data/Catalog/ImageService/ImageService.cs"
+        },
+        {
+          "constructors": [
+            [
+              {
+                "name": "s3",
+                "type": "IAmazonS3"
+              }
+            ]
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "LoadOriginal",
+              "type": "Task<byte[]?>",
+              "parameters": [
+                {
+                  "name": "imageId",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "LoadVariant",
+              "type": "Task<byte[]?>",
+              "parameters": [
+                {
+                  "name": "key",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "StoreImages",
+              "type": "Task",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "ImageStoreRequest"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 5,
+            "cogc": 1,
+            "lloc": 33,
+            "loc": 37,
+            "maxCc": 2,
+            "maxCogC": 1,
+            "methods": 4
+          },
+          "name": "ImageStoreClient",
+          "source": "evals/sample-data/Catalog/ImageService/ImageService.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 53,
+        "annotatedTypes": 2,
+        "cc": 68,
+        "cogc": 26,
+        "lloc": 270,
+        "loc": 310,
+        "maxCc": 7,
+        "maxCogC": 6,
+        "methods": 35,
+        "types": 36
+      },
+      "app": {
+        "name": "ImageService",
+        "description": "Resizes and serves product images",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/imageservice",
+        "owner": "Catalog team",
+        "tech": ".NET 10",
+        "kind": "Service",
+        "lifecycle": "production",
+        "tier": "3",
+        "tags": [
+          "media"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Serves product images in the requested size",
+          "componentName": "ImageService",
+          "componentSource": "evals/sample-data/Catalog/ImageService/ImageService.cs"
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [],
+      "components": [
+        {
+          "constructors": [],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "OriginalKey",
+              "type": "string",
+              "parameters": [
+                {
+                  "name": "imageId",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Property",
+              "name": "Lifecycle",
+              "type": "IReadOnlyList<LifecycleRule>"
+            },
+            {
+              "kind": "Field",
+              "name": "Bucket",
+              "type": "string"
+            }
+          ],
+          "metrics": {
+            "cc": 1,
+            "cogc": 0,
+            "lloc": 11,
+            "loc": 14,
+            "maxCc": 1,
+            "maxCogC": 0,
+            "methods": 1
+          },
+          "name": "ImageStore",
+          "source": "evals/sample-data/Catalog/ImageStore/ImageStore.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 11,
+        "annotatedTypes": 1,
+        "cc": 15,
+        "cogc": 9,
+        "lloc": 82,
+        "loc": 92,
+        "maxCc": 6,
+        "maxCogC": 4,
+        "methods": 7,
+        "types": 13
+      },
+      "app": {
+        "name": "ImageStore",
+        "description": "Store for product images",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/imagestore",
+        "owner": "Catalog team",
+        "tech": "S3",
+        "kind": "Database",
+        "lifecycle": "production",
+        "tier": "3",
+        "tags": [
+          "media",
+          "storage"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Stores original images",
+          "componentName": "ImageStore",
+          "componentSource": "evals/sample-data/Catalog/ImageStore/ImageStore.cs"
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [],
+      "components": [
+        {
+          "constructors": [],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "Add",
+              "type": "void",
+              "parameters": [
+                {
+                  "name": "rule",
+                  "type": "Rule"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "Rules",
+              "type": "Task<IReadOnlyList<Rule>>",
+              "parameters": []
+            }
+          ],
+          "metrics": {
+            "cc": 5,
+            "cogc": 3,
+            "lloc": 25,
+            "loc": 31,
+            "maxCc": 3,
+            "maxCogC": 2,
+            "methods": 2
+          },
+          "name": "PricingRules",
+          "source": "evals/sample-data/Catalog/PricingRules/PricingRules.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 25,
+        "annotatedTypes": 1,
+        "cc": 62,
+        "cogc": 31,
+        "lloc": 286,
+        "loc": 319,
+        "maxCc": 8,
+        "maxCogC": 6,
+        "methods": 29,
+        "types": 35
+      },
+      "app": {
+        "name": "PricingRules",
+        "description": "Holds the pricing rules",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/pricingrules",
+        "owner": "Catalog team",
+        "tech": ".NET 10",
+        "kind": "Service",
+        "lifecycle": "production",
+        "tier": "2",
+        "tags": [
+          "pricing",
+          "rules-engine"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Stores and serves pricing rules",
+          "componentName": "PricingRules",
+          "componentSource": "evals/sample-data/Catalog/PricingRules/PricingRules.cs",
+          "tags": [
+            "discounts",
+            "rules-engine"
+          ]
+        }
+      ],
+      "language": "dotnet"
     },
     {
       "collaborators": [
@@ -315,8 +768,8 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "PricingRulesClient",
-          "componentSource": "Catalog/PricingService/PricingService.ts",
-          "repository": "shop/pricingrules",
+          "componentSource": "evals/sample-data/Catalog/PricingService/PricingService.cs",
+          "repository": "https://github.com/shop/pricingrules",
           "owner": "Catalog team"
         }
       ],
@@ -333,34 +786,45 @@
           "dependencies": [
             {
               "name": "PricingRulesClient",
-              "source": "Catalog/PricingService/PricingService.ts",
+              "source": "evals/sample-data/Catalog/PricingService/PricingService.cs",
               "via": []
             }
           ],
           "members": [
             {
               "kind": "Method",
-              "name": "price",
-              "type": "Promise<Price>",
+              "name": "Price",
+              "type": "Task<Price?>",
               "parameters": [
                 {
                   "name": "sku",
                   "type": "string"
                 }
               ]
+            },
+            {
+              "kind": "Method",
+              "name": "PriceBasket",
+              "type": "Task<PricingServiceResponse>",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "PricingServiceRequest"
+                }
+              ]
             }
           ],
           "metrics": {
-            "loc": 187,
-            "lloc": 172,
-            "cc": 56,
-            "cogc": 34,
-            "methods": 13,
-            "maxCc": 8,
-            "maxCogC": 6
+            "cc": 7,
+            "cogc": 5,
+            "lloc": 35,
+            "loc": 42,
+            "maxCc": 4,
+            "maxCogC": 4,
+            "methods": 3
           },
           "name": "PricingService",
-          "source": "Catalog/PricingService/PricingService.ts"
+          "source": "evals/sample-data/Catalog/PricingService/PricingService.cs"
         },
         {
           "constructors": [
@@ -374,8 +838,8 @@
           "members": [
             {
               "kind": "Method",
-              "name": "loadRules",
-              "type": "Promise<void>",
+              "name": "LoadRules",
+              "type": "Task<IReadOnlyList<PriceRuleDto>>",
               "parameters": [
                 {
                   "name": "request",
@@ -385,112 +849,500 @@
             }
           ],
           "metrics": {
-            "loc": 124,
-            "lloc": 118,
-            "cc": 23,
-            "cogc": 18,
-            "methods": 10,
-            "maxCc": 4,
-            "maxCogC": 4
+            "cc": 2,
+            "cogc": 0,
+            "lloc": 19,
+            "loc": 19,
+            "maxCc": 2,
+            "maxCogC": 0,
+            "methods": 1
           },
           "name": "PricingRulesClient",
-          "source": "Catalog/PricingService/PricingService.ts"
+          "source": "evals/sample-data/Catalog/PricingService/PricingService.cs"
         }
       ],
       "metrics": {
-        "types": 20,
+        "annotatedLloc": 54,
         "annotatedTypes": 2,
-        "annotatedLloc": 290,
-        "loc": 531,
-        "lloc": 470,
-        "cc": 121,
-        "cogc": 178,
-        "methods": 143,
-        "maxCc": 8,
-        "maxCogC": 6
+        "cc": 54,
+        "cogc": 25,
+        "lloc": 301,
+        "loc": 339,
+        "maxCc": 5,
+        "maxCogC": 5,
+        "methods": 27,
+        "types": 37
       },
       "app": {
         "name": "PricingService",
-        "tags": ["pricing"],
         "description": "Works out the price of a product or basket",
         "system": "Catalog",
-        "repository": "shop/pricingservice",
+        "repository": "https://github.com/shop/pricingservice",
         "owner": "Catalog team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Service",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "1",
+        "tags": [
+          "pricing"
+        ]
       },
       "responsibilities": [
         {
           "description": "Applies pricing rules to prices",
           "componentName": "PricingService",
-          "componentSource": "Catalog/PricingService/PricingService.ts"
+          "componentSource": "evals/sample-data/Catalog/PricingService/PricingService.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [
+        {
+          "direction": "Downstream",
+          "tech": "MongoDB",
+          "protocol": "MongoDB",
+          "dataDescription": "Upsert products",
+          "description": "Store for products",
+          "name": "CatalogDb",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "CatalogDbClient",
+          "componentSource": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs",
+          "repository": "https://github.com/shop/catalogdb",
+          "owner": "Catalog team"
+        },
+        {
+          "direction": "Downstream",
+          "tech": "Node.js",
+          "protocol": "SFTP",
+          "dataDescription": "Read feed",
+          "description": "Receives the nightly supplier file",
+          "name": "SupplierFeed",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "SupplierFeedClient",
+          "componentSource": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs",
+          "repository": "https://github.com/shop/supplierfeed",
+          "owner": "Catalog team"
+        }
+      ],
+      "components": [
+        {
+          "constructors": [
+            [
+              {
+                "name": "catalogDb",
+                "type": "CatalogDbClient"
+              },
+              {
+                "name": "supplierFeed",
+                "type": "SupplierFeedClient"
+              }
+            ]
+          ],
+          "dependencies": [
+            {
+              "name": "CatalogDbClient",
+              "source": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs",
+              "via": []
+            },
+            {
+              "name": "SupplierFeedClient",
+              "source": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs",
+              "via": []
+            }
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "Import",
+              "type": "Task<ImportReport>",
+              "parameters": [
+                {
+                  "name": "feedId",
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 5,
+            "cogc": 5,
+            "lloc": 25,
+            "loc": 28,
+            "maxCc": 5,
+            "maxCogC": 5,
+            "methods": 1
+          },
+          "name": "ProductImporter",
+          "source": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs"
+        },
+        {
+          "constructors": [
+            [
+              {
+                "name": "db",
+                "type": "IMongoDatabase"
+              }
+            ]
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "ListPrices",
+              "type": "Task<IReadOnlyDictionary<string, long>>",
+              "parameters": [
+                {
+                  "name": "skus",
+                  "type": "IEnumerable<string>"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "UpsertProducts",
+              "type": "Task",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "CatalogDbRequest"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 5,
+            "cogc": 4,
+            "lloc": 31,
+            "loc": 32,
+            "maxCc": 3,
+            "maxCogC": 3,
+            "methods": 2
+          },
+          "name": "CatalogDbClient",
+          "source": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs"
+        },
+        {
+          "constructors": [
+            [
+              {
+                "name": "sftp",
+                "type": "SftpClient"
+              }
+            ]
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "ReadFeed",
+              "type": "Task<string>",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "SupplierFeedRequest"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 1,
+            "cogc": 0,
+            "lloc": 16,
+            "loc": 16,
+            "maxCc": 1,
+            "maxCogC": 0,
+            "methods": 1
+          },
+          "name": "SupplierFeedClient",
+          "source": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 72,
+        "annotatedTypes": 3,
+        "cc": 78,
+        "cogc": 48,
+        "lloc": 372,
+        "loc": 412,
+        "maxCc": 6,
+        "maxCogC": 5,
+        "methods": 38,
+        "types": 46
+      },
+      "app": {
+        "name": "ProductImporter",
+        "description": "Loads products from supplier feeds",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/productimporter",
+        "owner": "Catalog team",
+        "tech": ".NET 10",
+        "kind": "Worker",
+        "lifecycle": "deprecated",
+        "tier": "3",
+        "tags": [
+          "batch",
+          "legacy",
+          "suppliers"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Imports supplier product data",
+          "componentName": "ProductImporter",
+          "componentSource": "evals/sample-data/Catalog/ProductImporter/ProductImporter.cs",
+          "tags": [
+            "legacy"
+          ]
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [
+        {
+          "direction": "Downstream",
+          "tech": "MongoDB",
+          "protocol": "MongoDB",
+          "dataDescription": "Persist reviews",
+          "description": "Store for reviews",
+          "name": "ReviewsDb",
+          "system": "Catalog",
+          "relationship": "Internal",
+          "componentName": "ReviewsDbClient",
+          "componentSource": "evals/sample-data/Catalog/ReviewsApi/ReviewsApi.cs",
+          "repository": "https://github.com/shop/reviewsdb",
+          "owner": "Catalog team"
+        }
+      ],
+      "components": [
+        {
+          "constructors": [
+            [
+              {
+                "name": "reviewsDb",
+                "type": "ReviewsDbClient"
+              }
+            ]
+          ],
+          "dependencies": [
+            {
+              "name": "ReviewsDbClient",
+              "source": "evals/sample-data/Catalog/ReviewsApi/ReviewsApi.cs",
+              "via": []
+            }
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "AddReview",
+              "type": "Task",
+              "parameters": [
+                {
+                  "name": "review",
+                  "type": "Review"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "ListReviews",
+              "type": "Task<IReadOnlyList<Review>>",
+              "parameters": [
+                {
+                  "name": "sku",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "Summary",
+              "type": "Task<RatingSummary>",
+              "parameters": [
+                {
+                  "name": "sku",
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 6,
+            "cogc": 4,
+            "lloc": 34,
+            "loc": 40,
+            "maxCc": 4,
+            "maxCogC": 4,
+            "methods": 3
+          },
+          "name": "ReviewsApi",
+          "source": "evals/sample-data/Catalog/ReviewsApi/ReviewsApi.cs"
+        },
+        {
+          "constructors": [
+            [
+              {
+                "name": "db",
+                "type": "IMongoDatabase"
+              }
+            ]
+          ],
+          "members": [
+            {
+              "kind": "Method",
+              "name": "FindByCustomer",
+              "type": "Task<Review?>",
+              "parameters": [
+                {
+                  "name": "sku",
+                  "type": "string"
+                },
+                {
+                  "name": "customerId",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "LoadForSku",
+              "type": "Task<IReadOnlyList<Review>>",
+              "parameters": [
+                {
+                  "name": "sku",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "PersistReviews",
+              "type": "Task",
+              "parameters": [
+                {
+                  "name": "request",
+                  "type": "ReviewsDbRequest"
+                }
+              ]
+            }
+          ],
+          "metrics": {
+            "cc": 4,
+            "cogc": 0,
+            "lloc": 21,
+            "loc": 24,
+            "maxCc": 1,
+            "maxCogC": 0,
+            "methods": 4
+          },
+          "name": "ReviewsDbClient",
+          "source": "evals/sample-data/Catalog/ReviewsApi/ReviewsApi.cs"
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 55,
+        "annotatedTypes": 2,
+        "cc": 62,
+        "cogc": 24,
+        "lloc": 279,
+        "loc": 328,
+        "maxCc": 6,
+        "maxCogC": 5,
+        "methods": 39,
+        "types": 43
+      },
+      "app": {
+        "name": "ReviewsApi",
+        "description": "Customer product reviews",
+        "system": "Catalog",
+        "repository": "https://github.com/shop/reviewsapi",
+        "owner": "Catalog team",
+        "tech": ".NET 10",
+        "kind": "Api",
+        "lifecycle": "experimental",
+        "tier": "3",
+        "tags": [
+          "customer-facing",
+          "pii",
+          "reviews"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Accepts and lists reviews",
+          "componentName": "ReviewsApi",
+          "componentSource": "evals/sample-data/Catalog/ReviewsApi/ReviewsApi.cs"
+        }
+      ],
+      "language": "dotnet"
     },
     {
       "collaborators": [],
       "components": [
         {
-          "constructors": [
-            []
-          ],
+          "constructors": [],
           "members": [
             {
-              "kind": "Method",
-              "name": "rules",
-              "type": "Promise<Rule[]>",
-              "parameters": []
+              "kind": "Property",
+              "name": "Indexes",
+              "type": "IReadOnlyList<IndexSpec>"
+            },
+            {
+              "kind": "Field",
+              "name": "Collection",
+              "type": "string"
             }
           ],
           "metrics": {
-            "loc": 222,
-            "lloc": 197,
-            "cc": 20,
-            "cogc": 28,
-            "methods": 13,
-            "maxCc": 2,
-            "maxCogC": 2
+            "cc": 0,
+            "cogc": 0,
+            "lloc": 10,
+            "loc": 12,
+            "maxCc": 0,
+            "maxCogC": 0,
+            "methods": 0
           },
-          "name": "PricingRules",
-          "source": "Catalog/PricingRules/PricingRules.ts"
+          "name": "ReviewsDb",
+          "source": "evals/sample-data/Catalog/ReviewsDb/ReviewsDb.cs"
         }
       ],
       "metrics": {
-        "types": 14,
+        "annotatedLloc": 10,
         "annotatedTypes": 1,
-        "annotatedLloc": 197,
-        "loc": 392,
-        "lloc": 327,
-        "cc": 150,
-        "cogc": 158,
-        "methods": 52,
-        "maxCc": 2,
-        "maxCogC": 2
+        "cc": 1,
+        "cogc": 0,
+        "lloc": 71,
+        "loc": 76,
+        "maxCc": 1,
+        "maxCogC": 0,
+        "methods": 1,
+        "types": 13
       },
       "app": {
-        "name": "PricingRules",
-        "tags": ["pricing", "rules-engine"],
-        "description": "Holds the pricing rules",
+        "name": "ReviewsDb",
+        "description": "Store for reviews",
         "system": "Catalog",
-        "repository": "shop/pricingrules",
+        "repository": "https://github.com/shop/reviewsdb",
         "owner": "Catalog team",
-        "tech": "Node.js",
-        "kind": "Service",
-        "lifecycle": "production",
-        "tier": "2"
+        "tech": "MongoDB",
+        "kind": "Database",
+        "lifecycle": "experimental",
+        "tier": "3",
+        "tags": [
+          "pii",
+          "reviews",
+          "storage"
+        ]
       },
       "responsibilities": [
         {
-          "description": "Stores and serves pricing rules",
-          "componentName": "PricingRules",
-          "componentSource": "Catalog/PricingRules/PricingRules.ts",
-          "tags": ["discounts", "rules-engine"]
+          "description": "Stores reviews",
+          "componentName": "ReviewsDb",
+          "componentSource": "evals/sample-data/Catalog/ReviewsDb/ReviewsDb.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
     },
     {
       "collaborators": [
@@ -504,8 +1356,8 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "SearchIndexerClient",
-          "componentSource": "Catalog/SearchApi/SearchApi.cs",
-          "repository": "shop/searchindexer",
+          "componentSource": "evals/sample-data/Catalog/SearchApi/SearchApi.cs",
+          "repository": "https://github.com/shop/searchindexer",
           "owner": "Catalog team"
         }
       ],
@@ -522,7 +1374,7 @@
           "dependencies": [
             {
               "name": "SearchIndexerClient",
-              "source": "Catalog/SearchApi/SearchApi.cs",
+              "source": "evals/sample-data/Catalog/SearchApi/SearchApi.cs",
               "via": []
             }
           ],
@@ -544,16 +1396,16 @@
             }
           ],
           "metrics": {
-            "loc": 112,
-            "lloc": 93,
-            "cc": 18,
-            "cogc": 23,
-            "methods": 8,
-            "maxCc": 4,
-            "maxCogC": 3
+            "cc": 6,
+            "cogc": 4,
+            "lloc": 28,
+            "loc": 35,
+            "maxCc": 5,
+            "maxCogC": 4,
+            "methods": 2
           },
           "name": "SearchApi",
-          "source": "Catalog/SearchApi/SearchApi.cs"
+          "source": "evals/sample-data/Catalog/SearchApi/SearchApi.cs"
         },
         {
           "constructors": [
@@ -568,7 +1420,7 @@
             {
               "kind": "Method",
               "name": "QueryIndex",
-              "type": "Task",
+              "type": "Task<SearchIndexerResponse>",
               "parameters": [
                 {
                   "name": "request",
@@ -578,49 +1430,53 @@
             }
           ],
           "metrics": {
-            "loc": 83,
-            "lloc": 44,
-            "cc": 6,
-            "cogc": 4,
-            "methods": 3,
-            "maxCc": 4,
-            "maxCogC": 3
+            "cc": 2,
+            "cogc": 0,
+            "lloc": 20,
+            "loc": 20,
+            "maxCc": 2,
+            "maxCogC": 0,
+            "methods": 1
           },
           "name": "SearchIndexerClient",
-          "source": "Catalog/SearchApi/SearchApi.cs"
+          "source": "evals/sample-data/Catalog/SearchApi/SearchApi.cs"
         }
       ],
       "metrics": {
-        "types": 5,
+        "annotatedLloc": 48,
         "annotatedTypes": 2,
-        "annotatedLloc": 137,
-        "loc": 268,
-        "lloc": 170,
-        "cc": 51,
-        "cogc": 41,
-        "methods": 28,
-        "maxCc": 4,
-        "maxCogC": 3
+        "cc": 66,
+        "cogc": 35,
+        "lloc": 308,
+        "loc": 346,
+        "maxCc": 5,
+        "maxCogC": 4,
+        "methods": 34,
+        "types": 38
       },
       "app": {
         "name": "SearchApi",
-        "tags": ["search", "customer-facing"],
         "description": "Product search",
         "system": "Catalog",
-        "repository": "shop/searchapi",
+        "repository": "https://github.com/shop/searchapi",
         "owner": "Catalog team",
         "tech": "Elasticsearch",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "1"
+        "tier": "1",
+        "tags": [
+          "customer-facing",
+          "search"
+        ]
       },
       "responsibilities": [
         {
           "description": "Answers product searches",
           "componentName": "SearchApi",
-          "componentSource": "Catalog/SearchApi/SearchApi.cs"
+          "componentSource": "evals/sample-data/Catalog/SearchApi/SearchApi.cs"
         }
-      ]
+      ],
+      "language": "dotnet"
     },
     {
       "collaborators": [
@@ -635,8 +1491,8 @@
           "system": "Catalog",
           "relationship": "Internal",
           "componentName": "CatalogEventsClient",
-          "componentSource": "Catalog/SearchIndexer/SearchIndexer.ts",
-          "repository": "shop/catalogevents",
+          "componentSource": "evals/sample-data/Catalog/SearchIndexer/SearchIndexer.cs",
+          "repository": "https://github.com/shop/catalogevents",
           "owner": "Catalog team"
         }
       ],
@@ -653,49 +1509,66 @@
           "dependencies": [
             {
               "name": "CatalogEventsClient",
-              "source": "Catalog/SearchIndexer/SearchIndexer.ts",
+              "source": "evals/sample-data/Catalog/SearchIndexer/SearchIndexer.cs",
               "via": []
             }
           ],
           "members": [
             {
               "kind": "Method",
-              "name": "handle",
-              "type": "Promise<void>",
+              "name": "Handle",
+              "type": "Task",
               "parameters": [
                 {
                   "name": "change",
                   "type": "ProductChanged"
                 }
               ]
+            },
+            {
+              "kind": "Method",
+              "name": "RunOnce",
+              "type": "Task<int>",
+              "parameters": []
             }
           ],
           "metrics": {
-            "loc": 61,
-            "lloc": 38,
-            "cc": 10,
-            "cogc": 4,
-            "methods": 3,
-            "maxCc": 5,
-            "maxCogC": 4
+            "cc": 4,
+            "cogc": 2,
+            "lloc": 22,
+            "loc": 26,
+            "maxCc": 2,
+            "maxCogC": 1,
+            "methods": 2
           },
           "name": "SearchIndexer",
-          "source": "Catalog/SearchIndexer/SearchIndexer.ts"
+          "source": "evals/sample-data/Catalog/SearchIndexer/SearchIndexer.cs"
         },
         {
           "constructors": [
             [
               {
                 "name": "consumer",
-                "type": "Consumer"
+                "type": "IConsumer<string, string>"
               }
             ]
           ],
           "members": [
             {
               "kind": "Method",
-              "name": "consumeChanges",
-              "type": "Promise<void>",
+              "name": "Commit",
+              "type": "void",
+              "parameters": [
+                {
+                  "name": "result",
+                  "type": "ConsumeResult<string, string>"
+                }
+              ]
+            },
+            {
+              "kind": "Method",
+              "name": "ConsumeChanges",
+              "type": "Task<ConsumeResult<string, string>?>",
               "parameters": [
                 {
                   "name": "request",
@@ -705,673 +1578,124 @@
             }
           ],
           "metrics": {
-            "loc": 139,
-            "lloc": 131,
-            "cc": 30,
-            "cogc": 21,
-            "methods": 8,
-            "maxCc": 9,
-            "maxCogC": 8
+            "cc": 3,
+            "cogc": 1,
+            "lloc": 25,
+            "loc": 27,
+            "maxCc": 2,
+            "maxCogC": 1,
+            "methods": 2
           },
           "name": "CatalogEventsClient",
-          "source": "Catalog/SearchIndexer/SearchIndexer.ts"
+          "source": "evals/sample-data/Catalog/SearchIndexer/SearchIndexer.cs"
         }
       ],
       "metrics": {
-        "types": 12,
+        "annotatedLloc": 47,
         "annotatedTypes": 2,
-        "annotatedLloc": 169,
-        "loc": 310,
-        "lloc": 239,
-        "cc": 116,
-        "cogc": 111,
-        "methods": 104,
-        "maxCc": 9,
-        "maxCogC": 8
+        "cc": 65,
+        "cogc": 26,
+        "lloc": 331,
+        "loc": 372,
+        "maxCc": 6,
+        "maxCogC": 6,
+        "methods": 38,
+        "types": 41
       },
       "app": {
         "name": "SearchIndexer",
-        "tags": ["search", "batch"],
         "description": "Keeps the search index up to date",
         "system": "Catalog",
-        "repository": "shop/searchindexer",
+        "repository": "https://github.com/shop/searchindexer",
         "owner": "Catalog team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Worker",
         "lifecycle": "production",
-        "tier": "2"
+        "tier": "2",
+        "tags": [
+          "batch",
+          "search"
+        ]
       },
       "responsibilities": [
         {
           "description": "Updates the index when products change",
           "componentName": "SearchIndexer",
-          "componentSource": "Catalog/SearchIndexer/SearchIndexer.ts"
+          "componentSource": "evals/sample-data/Catalog/SearchIndexer/SearchIndexer.cs"
         }
       ],
-      "language": "javascript"
-    },
-    {
-      "collaborators": [],
-      "metrics": {
-        "types": 4,
-        "annotatedTypes": 1,
-        "annotatedLloc": 82,
-        "loc": 260,
-        "lloc": 121,
-        "cc": 15,
-        "cogc": 12,
-        "methods": 8,
-        "maxCc": 3,
-        "maxCogC": 4
-      },
-      "app": {
-        "name": "CatalogEvents",
-        "tags": ["event-driven", "catalog"],
-        "description": "Stream of product changes",
-        "system": "Catalog",
-        "repository": "shop/catalogevents",
-        "owner": "Catalog team",
-        "tech": "Kafka",
-        "kind": "Queue",
-        "lifecycle": "production",
-        "tier": "2"
-      },
-      "responsibilities": [
-        {
-          "description": "Carries product change events",
-          "componentName": "CatalogEvents",
-          "componentSource": "Catalog/CatalogEvents/CatalogEvents.cs"
-        }
-      ]
-    },
-    {
-      "collaborators": [
-        {
-          "direction": "Downstream",
-          "tech": "S3",
-          "protocol": "S3",
-          "dataDescription": "Store images",
-          "description": "Store for product images",
-          "name": "ImageStore",
-          "system": "Catalog",
-          "relationship": "Internal",
-          "componentName": "ImageStoreClient",
-          "componentSource": "Catalog/ImageService/ImageService.ts",
-          "repository": "shop/imagestore",
-          "owner": "Catalog team"
-        }
-      ],
-      "components": [
-        {
-          "constructors": [
-            [
-              {
-                "name": "imageStore",
-                "type": "ImageStoreClient"
-              }
-            ]
-          ],
-          "dependencies": [
-            {
-              "name": "ImageStoreClient",
-              "source": "Catalog/ImageService/ImageService.ts",
-              "via": []
-            }
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "resize",
-              "type": "Promise<Uint8Array>",
-              "parameters": [
-                {
-                  "name": "imageId",
-                  "type": "string"
-                },
-                {
-                  "name": "width",
-                  "type": "number"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 198,
-            "lloc": 170,
-            "cc": 57,
-            "cogc": 40,
-            "methods": 14,
-            "maxCc": 7,
-            "maxCogC": 6
-          },
-          "name": "ImageService",
-          "source": "Catalog/ImageService/ImageService.ts"
-        },
-        {
-          "constructors": [
-            [
-              {
-                "name": "s3",
-                "type": "S3Client"
-              }
-            ]
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "storeImages",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "request",
-                  "type": "ImageStoreRequest"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 135,
-            "lloc": 96,
-            "cc": 14,
-            "cogc": 15,
-            "methods": 8,
-            "maxCc": 3,
-            "maxCogC": 2
-          },
-          "name": "ImageStoreClient",
-          "source": "Catalog/ImageService/ImageService.ts"
-        }
-      ],
-      "metrics": {
-        "types": 6,
-        "annotatedTypes": 2,
-        "annotatedLloc": 266,
-        "loc": 413,
-        "lloc": 306,
-        "cc": 97,
-        "cogc": 85,
-        "methods": 54,
-        "maxCc": 7,
-        "maxCogC": 6
-      },
-      "app": {
-        "name": "ImageService",
-        "tags": ["media"],
-        "description": "Resizes and serves product images",
-        "system": "Catalog",
-        "repository": "shop/imageservice",
-        "owner": "Catalog team",
-        "tech": "Node.js",
-        "kind": "Service",
-        "lifecycle": "production",
-        "tier": "3"
-      },
-      "responsibilities": [
-        {
-          "description": "Serves product images in the requested size",
-          "componentName": "ImageService",
-          "componentSource": "Catalog/ImageService/ImageService.ts"
-        }
-      ],
-      "language": "javascript"
-    },
-    {
-      "collaborators": [],
-      "metrics": {
-        "types": 20,
-        "annotatedTypes": 1,
-        "annotatedLloc": 41,
-        "loc": 261,
-        "lloc": 193,
-        "cc": 40,
-        "cogc": 55,
-        "methods": 30,
-        "maxCc": 3,
-        "maxCogC": 2
-      },
-      "app": {
-        "name": "ImageStore",
-        "tags": ["media", "storage"],
-        "description": "Store for product images",
-        "system": "Catalog",
-        "repository": "shop/imagestore",
-        "owner": "Catalog team",
-        "tech": "S3",
-        "kind": "Database",
-        "lifecycle": "production",
-        "tier": "3"
-      },
-      "responsibilities": [
-        {
-          "description": "Stores original images",
-          "componentName": "ImageStore",
-          "componentSource": "Catalog/ImageStore/ImageStore.cs"
-        }
-      ]
-    },
-    {
-      "collaborators": [
-        {
-          "direction": "Downstream",
-          "tech": "MongoDB",
-          "protocol": "MongoDB",
-          "dataDescription": "Upsert products",
-          "description": "Store for products",
-          "name": "CatalogDb",
-          "system": "Catalog",
-          "relationship": "Internal",
-          "componentName": "CatalogDbClient",
-          "componentSource": "Catalog/ProductImporter/ProductImporter.ts",
-          "repository": "shop/catalogdb",
-          "owner": "Catalog team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": "Node.js",
-          "protocol": "SFTP",
-          "dataDescription": "Read feed",
-          "description": "Receives the nightly supplier file",
-          "name": "SupplierFeed",
-          "system": "Catalog",
-          "relationship": "Internal",
-          "componentName": "SupplierFeedClient",
-          "componentSource": "Catalog/ProductImporter/ProductImporter.ts",
-          "repository": "shop/supplierfeed",
-          "owner": "Catalog team"
-        }
-      ],
-      "components": [
-        {
-          "constructors": [
-            [
-              {
-                "name": "catalogDb",
-                "type": "CatalogDbClient"
-              },
-              {
-                "name": "supplierFeed",
-                "type": "SupplierFeedClient"
-              }
-            ]
-          ],
-          "dependencies": [
-            {
-              "name": "CatalogDbClient",
-              "source": "Catalog/ProductImporter/ProductImporter.ts",
-              "via": []
-            },
-            {
-              "name": "SupplierFeedClient",
-              "source": "Catalog/ProductImporter/ProductImporter.ts",
-              "via": []
-            }
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "import",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "feedId",
-                  "type": "string"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 105,
-            "lloc": 69,
-            "cc": 8,
-            "cogc": 6,
-            "methods": 4,
-            "maxCc": 5,
-            "maxCogC": 6
-          },
-          "name": "ProductImporter",
-          "source": "Catalog/ProductImporter/ProductImporter.ts"
-        },
-        {
-          "constructors": [
-            [
-              {
-                "name": "db",
-                "type": "Db"
-              }
-            ]
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "upsertProducts",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "request",
-                  "type": "CatalogDbRequest"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 114,
-            "lloc": 81,
-            "cc": 35,
-            "cogc": 14,
-            "methods": 8,
-            "maxCc": 7,
-            "maxCogC": 8
-          },
-          "name": "CatalogDbClient",
-          "source": "Catalog/ProductImporter/ProductImporter.ts"
-        },
-        {
-          "constructors": [
-            [
-              {
-                "name": "sftp",
-                "type": "SftpClient"
-              }
-            ]
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "readFeed",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "request",
-                  "type": "SupplierFeedRequest"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 136,
-            "lloc": 119,
-            "cc": 23,
-            "cogc": 16,
-            "methods": 10,
-            "maxCc": 4,
-            "maxCogC": 5
-          },
-          "name": "SupplierFeedClient",
-          "source": "Catalog/ProductImporter/ProductImporter.ts"
-        }
-      ],
-      "metrics": {
-        "types": 26,
-        "annotatedTypes": 3,
-        "annotatedLloc": 269,
-        "loc": 671,
-        "lloc": 545,
-        "cc": 173,
-        "cogc": 158,
-        "methods": 98,
-        "maxCc": 7,
-        "maxCogC": 8
-      },
-      "app": {
-        "name": "ProductImporter",
-        "tags": ["legacy", "batch", "suppliers"],
-        "description": "Loads products from supplier feeds",
-        "system": "Catalog",
-        "repository": "shop/productimporter",
-        "owner": "Catalog team",
-        "tech": "Node.js",
-        "kind": "Worker",
-        "lifecycle": "deprecated",
-        "tier": "3"
-      },
-      "responsibilities": [
-        {
-          "description": "Imports supplier product data",
-          "componentName": "ProductImporter",
-          "componentSource": "Catalog/ProductImporter/ProductImporter.ts",
-          "tags": ["legacy"]
-        }
-      ],
-      "language": "javascript"
+      "language": "dotnet"
     },
     {
       "collaborators": [],
       "components": [
         {
-          "constructors": [
-            []
-          ],
+          "constructors": [],
           "members": [
             {
               "kind": "Method",
-              "name": "receive",
-              "type": "Promise<void>",
+              "name": "Receive",
+              "type": "Task",
               "parameters": [
                 {
                   "name": "file",
-                  "type": "Uint8Array"
+                  "type": "byte[]"
                 }
               ]
             }
           ],
           "metrics": {
-            "loc": 126,
-            "lloc": 102,
-            "cc": 12,
-            "cogc": 10,
-            "methods": 6,
-            "maxCc": 7,
-            "maxCogC": 5
+            "cc": 3,
+            "cogc": 2,
+            "lloc": 15,
+            "loc": 18,
+            "maxCc": 3,
+            "maxCogC": 2,
+            "methods": 1
           },
           "name": "SupplierFeed",
-          "source": "Catalog/SupplierFeed/SupplierFeed.ts"
+          "source": "evals/sample-data/Catalog/SupplierFeed/SupplierFeed.cs"
         }
       ],
       "metrics": {
-        "types": 14,
+        "annotatedLloc": 15,
         "annotatedTypes": 1,
-        "annotatedLloc": 102,
-        "loc": 322,
-        "lloc": 258,
-        "cc": 142,
-        "cogc": 23,
-        "methods": 123,
-        "maxCc": 7,
-        "maxCogC": 5
+        "cc": 57,
+        "cogc": 26,
+        "lloc": 237,
+        "loc": 273,
+        "maxCc": 5,
+        "maxCogC": 4,
+        "methods": 32,
+        "types": 33
       },
       "app": {
         "name": "SupplierFeed",
-        "tags": ["legacy", "suppliers", "external-integration"],
         "description": "Receives the nightly supplier file",
         "system": "Catalog",
-        "repository": "shop/supplierfeed",
+        "repository": "https://github.com/shop/supplierfeed",
         "owner": "Catalog team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Service",
         "lifecycle": "deprecated",
-        "tier": "3"
+        "tier": "3",
+        "tags": [
+          "external-integration",
+          "legacy",
+          "suppliers"
+        ]
       },
       "responsibilities": [
         {
           "description": "Receives supplier files",
           "componentName": "SupplierFeed",
-          "componentSource": "Catalog/SupplierFeed/SupplierFeed.ts",
-          "tags": ["legacy"]
+          "componentSource": "evals/sample-data/Catalog/SupplierFeed/SupplierFeed.cs",
+          "tags": [
+            "legacy"
+          ]
         }
       ],
-      "language": "javascript"
-    },
-    {
-      "collaborators": [
-        {
-          "direction": "Downstream",
-          "tech": "MongoDB",
-          "protocol": "MongoDB",
-          "dataDescription": "Persist reviews",
-          "description": "Store for reviews",
-          "name": "ReviewsDb",
-          "system": "Catalog",
-          "relationship": "Internal",
-          "componentName": "ReviewsDbClient",
-          "componentSource": "Catalog/ReviewsApi/ReviewsApi.ts",
-          "repository": "shop/reviewsdb",
-          "owner": "Catalog team"
-        }
-      ],
-      "components": [
-        {
-          "constructors": [
-            [
-              {
-                "name": "reviewsDb",
-                "type": "ReviewsDbClient"
-              }
-            ]
-          ],
-          "dependencies": [
-            {
-              "name": "ReviewsDbClient",
-              "source": "Catalog/ReviewsApi/ReviewsApi.ts",
-              "via": []
-            }
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "addReview",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "review",
-                  "type": "Review"
-                }
-              ]
-            },
-            {
-              "kind": "Method",
-              "name": "listReviews",
-              "type": "Promise<Review[]>",
-              "parameters": [
-                {
-                  "name": "sku",
-                  "type": "string"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 157,
-            "lloc": 132,
-            "cc": 18,
-            "cogc": 23,
-            "methods": 7,
-            "maxCc": 3,
-            "maxCogC": 3
-          },
-          "name": "ReviewsApi",
-          "source": "Catalog/ReviewsApi/ReviewsApi.ts"
-        },
-        {
-          "constructors": [
-            [
-              {
-                "name": "db",
-                "type": "Db"
-              }
-            ]
-          ],
-          "members": [
-            {
-              "kind": "Method",
-              "name": "persistReviews",
-              "type": "Promise<void>",
-              "parameters": [
-                {
-                  "name": "request",
-                  "type": "ReviewsDbRequest"
-                }
-              ]
-            }
-          ],
-          "metrics": {
-            "loc": 167,
-            "lloc": 146,
-            "cc": 14,
-            "cogc": 11,
-            "methods": 9,
-            "maxCc": 2,
-            "maxCogC": 3
-          },
-          "name": "ReviewsDbClient",
-          "source": "Catalog/ReviewsApi/ReviewsApi.ts"
-        }
-      ],
-      "metrics": {
-        "types": 20,
-        "annotatedTypes": 2,
-        "annotatedLloc": 278,
-        "loc": 454,
-        "lloc": 368,
-        "cc": 194,
-        "cogc": 64,
-        "methods": 58,
-        "maxCc": 3,
-        "maxCogC": 3
-      },
-      "app": {
-        "name": "ReviewsApi",
-        "tags": ["reviews", "customer-facing", "pii"],
-        "description": "Customer product reviews",
-        "system": "Catalog",
-        "repository": "shop/reviewsapi",
-        "owner": "Catalog team",
-        "tech": "Node.js",
-        "kind": "Api",
-        "lifecycle": "experimental",
-        "tier": "3"
-      },
-      "responsibilities": [
-        {
-          "description": "Accepts and lists reviews",
-          "componentName": "ReviewsApi",
-          "componentSource": "Catalog/ReviewsApi/ReviewsApi.ts"
-        }
-      ],
-      "language": "javascript"
-    },
-    {
-      "collaborators": [],
-      "metrics": {
-        "types": 13,
-        "annotatedTypes": 1,
-        "annotatedLloc": 53,
-        "loc": 358,
-        "lloc": 209,
-        "cc": 117,
-        "cogc": 104,
-        "methods": 26,
-        "maxCc": 7,
-        "maxCogC": 5
-      },
-      "app": {
-        "name": "ReviewsDb",
-        "tags": ["reviews", "pii", "storage"],
-        "description": "Store for reviews",
-        "system": "Catalog",
-        "repository": "shop/reviewsdb",
-        "owner": "Catalog team",
-        "tech": "MongoDB",
-        "kind": "Database",
-        "lifecycle": "experimental",
-        "tier": "3"
-      },
-      "responsibilities": [
-        {
-          "description": "Stores reviews",
-          "componentName": "ReviewsDb",
-          "componentSource": "Catalog/ReviewsDb/ReviewsDb.cs"
-        }
-      ]
+      "language": "dotnet"
     }
   ],
   "detail": "members",
@@ -1382,5 +1706,5 @@
       "owner": "Catalog team"
     }
   ],
-  "version": "0.15"
+  "version": "0.16"
 }

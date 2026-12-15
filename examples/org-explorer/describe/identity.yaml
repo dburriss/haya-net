@@ -11,73 +11,42 @@ apps:
         system: Identity
         relationship: Internal
         componentName: UserDbClient
-        componentSource: Identity/AuthApi/AuthApi.cs
-        repository: shop/userdb
+        componentSource: evals/sample-data/Identity/AuthApi/AuthApi.cs
+        repository: https://github.com/shop/userdb
         owner: Identity team
     metrics:
-      types: 14
+      annotatedLloc: 118
       annotatedTypes: 2
-      annotatedLloc: 112
-      loc: 261
-      lloc: 208
-      cc: 49
-      cogc: 70
-      methods: 14
-      maxCc: 8
-      maxCogC: 10
+      cc: 193
+      cogc: 82
+      lloc: 854
+      loc: 961
+      maxCc: 7
+      maxCogC: 6
+      methods: 103
+      types: 83
     app:
       name: AuthApi
-      tags:
-        - security
-        - pii
-        - customer-facing
       description: Signs customers in
       system: Identity
-      repository: shop/authapi
+      repository: https://github.com/shop/authapi
       owner: Identity team
       tech: Keycloak
       kind: Api
       lifecycle: production
       tier: '1'
+      tags:
+        - customer-facing
+        - pii
+        - security
     responsibilities:
       -
         description: Authenticates customers
         componentName: AuthApi
-        componentSource: Identity/AuthApi/AuthApi.cs
+        componentSource: evals/sample-data/Identity/AuthApi/AuthApi.cs
         tags:
           - security
-  -
-    collaborators: []
-    metrics:
-      types: 19
-      annotatedTypes: 1
-      annotatedLloc: 37
-      loc: 375
-      lloc: 217
-      cc: 42
-      cogc: 28
-      methods: 9
-      maxCc: 8
-      maxCogC: 6
-    app:
-      name: UserDb
-      tags:
-        - pii
-        - gdpr
-        - storage
-      description: Store for customer accounts
-      system: Identity
-      repository: shop/userdb
-      owner: Identity team
-      tech: PostgreSQL
-      kind: Database
-      lifecycle: production
-      tier: '1'
-    responsibilities:
-      -
-        description: Stores accounts
-        componentName: UserDb
-        componentSource: Identity/UserDb/UserDb.cs
+    language: dotnet
   -
     collaborators:
       -
@@ -90,39 +59,72 @@ apps:
         system: Identity
         relationship: Internal
         componentName: UserDbClient
-        componentSource: Identity/ProfileApi/ProfileApi.cs
-        repository: shop/userdb
+        componentSource: evals/sample-data/Identity/ProfileApi/ProfileApi.cs
+        repository: https://github.com/shop/userdb
         owner: Identity team
     metrics:
-      types: 17
+      annotatedLloc: 61
       annotatedTypes: 2
-      annotatedLloc: 76
-      loc: 371
-      lloc: 271
-      cc: 25
-      cogc: 17
-      methods: 21
-      maxCc: 2
-      maxCogC: 2
+      cc: 100
+      cogc: 39
+      lloc: 435
+      loc: 497
+      maxCc: 5
+      maxCogC: 5
+      methods: 54
+      types: 49
     app:
       name: ProfileApi
-      tags:
-        - pii
-        - gdpr
-        - customer-facing
       description: Customer profiles and preferences
       system: Identity
-      repository: shop/profileapi
+      repository: https://github.com/shop/profileapi
       owner: Identity team
       tech: .NET 10
       kind: Api
       lifecycle: production
       tier: '2'
+      tags:
+        - customer-facing
+        - gdpr
+        - pii
     responsibilities:
       -
         description: Serves and updates profiles
         componentName: ProfileApi
-        componentSource: Identity/ProfileApi/ProfileApi.cs
+        componentSource: evals/sample-data/Identity/ProfileApi/ProfileApi.cs
+    language: dotnet
+  -
+    collaborators: []
+    metrics:
+      annotatedLloc: 37
+      annotatedTypes: 1
+      cc: 11
+      cogc: 5
+      lloc: 180
+      loc: 190
+      maxCc: 3
+      maxCogC: 3
+      methods: 7
+      types: 12
+    app:
+      name: UserDb
+      description: Store for customer accounts
+      system: Identity
+      repository: https://github.com/shop/userdb
+      owner: Identity team
+      tech: PostgreSQL
+      kind: Database
+      lifecycle: production
+      tier: '1'
+      tags:
+        - gdpr
+        - pii
+        - storage
+    responsibilities:
+      -
+        description: Stores accounts
+        componentName: UserDb
+        componentSource: evals/sample-data/Identity/UserDb/UserDb.cs
     language: dotnet
 detail: apps
 systems:
@@ -130,4 +132,4 @@ systems:
     name: Identity
     description: Signs customers and staff in and holds their accounts
     owner: Identity team
-version: '0.15'
+version: '0.16'

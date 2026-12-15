@@ -9,7 +9,8 @@ using Haya;
     Technology = "PostgreSQL",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "orders", "pii", "storage" })]
 
 namespace Shop.Ordering.OrdersDb;
 

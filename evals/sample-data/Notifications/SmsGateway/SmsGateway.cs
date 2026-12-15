@@ -10,7 +10,8 @@ using Twilio.Rest.Api;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "sms", "external-integration", "pii" })]
 
 namespace Shop.Notifications.SmsGateway;
 

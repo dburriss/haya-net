@@ -11,11 +11,12 @@ using Renci.SshNet;
     Technology = ".NET 10",
     Kind = AppKind.Worker,
     Lifecycle = "deprecated",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "legacy", "batch", "suppliers" })]
 
 namespace Shop.Catalog.ProductImporter;
 
-[Responsibility(Description = "Imports supplier product data")]
+[Responsibility(Description = "Imports supplier product data", Tags = new[] { "legacy" })]
 public class ProductImporter(CatalogDbClient catalogDb, SupplierFeedClient supplierFeed)
 {
     public async Task<ImportReport> Import(string feedId)

@@ -1,6 +1,10 @@
 using Google.Cloud.BigQuery.V2;
 using Haya;
 
+[assembly: Haya.System("Analytics",
+    Description = "Turns the events of every other system into dashboards and reports for the business",
+    Owner = "Data team")]
+
 [assembly: App(
     Name = "ReportingUi",
     Description = "Dashboards for the business",
@@ -10,7 +14,8 @@ using Haya;
     Technology = "Metabase",
     Kind = AppKind.WebApp,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "analytics", "internal-tool" })]
 
 namespace Shop.Analytics.ReportingUi;
 
@@ -72,4 +77,28 @@ public class DataWarehouseClient(BigQueryClient bigQuery)
             return null;
         }
     }
+}
+
+[User("Analyst",
+    Technology = "",
+    Protocol = "HTTPS",
+    DataDescription = "Reads reports",
+    Description = "Reads the sales and stock reports",
+    Relationship = Relationship.Internal)]
+public class ReportsPage
+{
+    public string Title(string dashboardId) =>
+        Dashboards.Find(dashboardId)?.Title ?? "Unknown report";
+}
+
+[User("Reporting Agent",
+    Kind = AppKind.Agent,
+    Technology = "LLM",
+    Protocol = "HTTPS",
+    DataDescription = "Pulls weekly figures",
+    Description = "LLM agent that summarises the weekly numbers",
+    Relationship = Relationship.Internal)]
+public class SummaryJob
+{
+    public static readonly TimeSpan Period = TimeSpan.FromDays(7);
 }

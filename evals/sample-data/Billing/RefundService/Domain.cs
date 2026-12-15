@@ -17,4 +17,6 @@ public record RefundReceipt(RefundStatus Status, string ChargeId, string? Refund
 public static class ChargeIds
 {
     public static string ForOrder(string orderId) => $"stripe:ch_{orderId}";
+
+    public static PaymentRef RefFor(string orderId) => PaymentRef.ForOrder(PaymentRef.DefaultNetwork, orderId);
 }

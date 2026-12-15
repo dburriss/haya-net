@@ -6,7 +6,10 @@ types, validation, mappers, repositories and services. A coding agent can answer
 and Haya can describe and index it.
 
 The data is not run. It only has to build, and its architecture has to match the describe files in
-`examples/org-explorer/describe/`.
+`examples/org-explorer/describe/`. Those files are generated from this code (`examples/org-explorer/generate-describe.sh`
+describes each system's solution with `--metrics`), so this folder is also the source of the org-explorer example: a change
+to the attributes (`Tags`, `Responsibilities`, `User`, `[assembly: System]`) or to the code shows up there after rerunning the script.
+Keep both in step: run `check.ts --members`, `bun evals/code-check.ts --validate` and the `--validate` scripts of the evals afterwards.
 
 ## Layout
 
@@ -20,15 +23,17 @@ evals/sample-data/
     <System>.sln          every app of the system, for `dotnet build`
     FACTS.md              planted facts: the questions the code answers, with file and line
     <App>/
-      <App>.sln           this app alone. Haya treats one solution as one app
+      <App>.sln           this app alone (what the evals' `haya index` reads)
       <App>.csproj
       <App>.cs            [assembly: App], the annotated classes
       *.cs                domain, validation, contracts and the unannotated services
 ```
 
 There are nine systems (Analytics, Billing, Catalog, Identity, Notifications, Ordering, Shipping, Storefront, Warehouse)
-and 50 apps in total. Each app is its own solution because Haya describes one solution as one app, and each system's
-`.sln` only exists so the whole system builds in one go.
+and 50 apps in total. Each app has its own solution for the evals' index; each system's `.sln` builds the whole system and is what
+`generate-describe.sh` describes (the tool reads one app per project that declares `[assembly: App]`).
+`Ordering/Common` and `Billing/Contracts` are shared projects: they declare no app, are referenced by the apps that use them, and are only in the system's solution.
+The tool then lists the shared types an app reaches and reports the code no app reaches (`LegacyPricingRules`, `DraftInvoiceTemplate`) as unplaced.
 
 ## Build
 

@@ -10,7 +10,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "customer-facing", "mobile" })]
 
 namespace Shop.Storefront.MobileBff;
 
@@ -161,4 +162,19 @@ public class Customer
     public string DisplayName { get; init; } = "";
 
     public string Greeting => $"Welcome back, {DisplayName}";
+}
+
+[User("Shopper App",
+    Kind = AppKind.MobileApp,
+    Technology = "iOS / Android",
+    Protocol = "HTTPS",
+    DataDescription = "Browses and checks out",
+    Description = "iOS and Android app for shoppers",
+    Relationship = Relationship.External)]
+public class ShopperAppController
+{
+    public string Platform { get; init; } = "";
+    public string AppVersion { get; init; } = "";
+
+    public bool IsSupported => Platform is "iOS" or "Android" && Version.TryParse(AppVersion, out var v) && v.Major >= 3;
 }

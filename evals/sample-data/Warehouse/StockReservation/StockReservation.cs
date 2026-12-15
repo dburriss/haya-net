@@ -10,7 +10,8 @@ using Npgsql;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "inventory", "event-driven" })]
 
 namespace Shop.Warehouse.StockReservation;
 

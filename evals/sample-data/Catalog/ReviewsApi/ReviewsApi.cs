@@ -10,7 +10,8 @@ using MongoDB.Driver;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "experimental",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "reviews", "customer-facing", "pii" })]
 
 namespace Shop.Catalog.ReviewsApi;
 

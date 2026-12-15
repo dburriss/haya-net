@@ -18,7 +18,7 @@ The `mcp` arm against `cli` (Haiku, 70 tasks, no clear benefit) is in
 
 | Path | What |
 | --- | --- |
-| `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its planted facts (`FACTS.md` per system, including the "Hard-tier facts" sections). Not edited by the harness. See its README for the rules on adding to it. |
+| `sample-data/` | The C# organisation the agent works on (50 apps, 9 systems) and its planted facts (`FACTS.md` per system, including the "Hard-tier facts" sections). Not edited by the harness. See its README for the rules on adding to it. `examples/org-explorer/describe/*` is generated from it (`examples/org-explorer/generate-describe.sh`); the answers of `arch-check.ts` and `blast-check.ts` and `run.ts --validate` were identical before and after the describe files were first generated from the code, but the code the agents read gained annotations (tags, collaborator `Responsibilities`, `[System]`, users) and two shared projects, so results from before that change are not directly comparable. |
 | `tasks.yaml` | The **easy** tier, 41 tasks: 15 `localization` (from `FACTS.md`, 11 with vocabulary mismatch) and 26 `system` (ownership, impact, routing, `via` chains, 6 `blast` and 4 `blast-events` tasks, derived from `examples/org-explorer/describe/*`). Unchanged since the first runs so old results stay comparable. |
 | `tasks-arch-medium.yaml`, `tasks-arch-hard.yaml` | Architecture questions (M01-M08, H01-H32). Ground truth is the describe files; checked by `arch-check.ts`. |
 | `tasks-code-medium.yaml`, `tasks-code-hard.yaml` | Code and cross-layer questions (MC01-MC08, HC01-HC22), with `kind: code`. Ground truth is the sample code; checked by `code-check.ts`. |

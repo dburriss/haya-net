@@ -29,6 +29,8 @@ public class LedgerServiceRequest
     public string DebitAccount { get; init; } = "";
     public string CreditAccount { get; init; } = "";
     public long AmountCents { get; init; }
+
+    public LedgerEntry ToEntry() => LedgerEntry.Simple(Reference, OrderId, DebitAccount, CreditAccount, AmountCents);
 }
 
 public class LedgerServiceReply

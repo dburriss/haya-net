@@ -1,6 +1,10 @@
 using Haya;
 using Npgsql;
 
+[assembly: Haya.System("Warehouse",
+    Description = "Holds stock and picks and packs orders for shipping",
+    Owner = "Warehouse team")]
+
 [assembly: App(
     Name = "StockLevels",
     Description = "Reports what is in stock",
@@ -10,7 +14,8 @@ using Npgsql;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "inventory" })]
 
 namespace Shop.Warehouse.StockLevels;
 

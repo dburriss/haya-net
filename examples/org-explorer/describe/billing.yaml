@@ -3,188 +3,711 @@ apps:
     collaborators:
       -
         direction: Downstream
-        tech: .NET 10
-        protocol: HTTPS
-        dataDescription: Authorise
-        description: Talks to card networks and providers
-        name: PaymentGateway
+        tech: Node.js
+        protocol: gRPC
+        dataDescription: Score
+        description: Machine learning model behind the fraud score
+        name: FraudModel
         system: Billing
         relationship: Internal
-        componentName: PaymentGatewayClient
-        componentSource: Billing/PaymentsApi/PaymentsApi.cs
-        repository: shop/paymentgateway
+        componentName: FraudModelClient
+        componentSource: evals/sample-data/Billing/FraudCheck/FraudCheck.cs
+        repository: https://github.com/shop/fraudmodel
         owner: Billing team
-      -
-        direction: Downstream
-        tech: ''
-        protocol: HTTPS
-        dataDescription: Card network
-        description: Card network
-        name: ''
-        system: Visa
-        relationship: External
-        componentName: VisaClient
-        componentSource: Billing/PaymentsApi/PaymentsApi.cs
-        repository: ''
-        owner: ''
     components:
       -
         constructors:
           -
             -
-              name: paymentGateway
-              type: PaymentGatewayClient
-            -
-              name: visa
-              type: VisaClient
+              name: fraudModel
+              type: FraudModelClient
         dependencies:
           -
-            name: PaymentGatewayClient
-            source: Billing/PaymentsApi/PaymentsApi.cs
-            via: []
-          -
-            name: VisaClient
-            source: Billing/PaymentsApi/PaymentsApi.cs
+            name: FraudModelClient
+            source: evals/sample-data/Billing/FraudCheck/FraudCheck.cs
             via: []
         members:
           -
             kind: Method
-            name: TakePayment
-            type: Task<PaymentResult>
+            name: Handle
+            type: Task<FraudCheckReply>
             parameters:
               -
-                name: orderId
-                type: string
+                name: request
+                type: FraudCheckRequest
+          -
+            kind: Method
+            name: Score
+            type: Task<double>
+            parameters:
               -
-                name: amountInCents
-                type: long
+                name: order
+                type: ScoredOrder
         metrics:
-          loc: 115
-          lloc: 96
-          cc: 11
-          cogc: 10
-          methods: 8
+          cc: 4
+          cogc: 1
+          lloc: 19
+          loc: 23
           maxCc: 3
-          maxCogC: 3
-        name: PaymentsApi
-        source: Billing/PaymentsApi/PaymentsApi.cs
+          maxCogC: 1
+          methods: 2
+        name: FraudCheck
+        source: evals/sample-data/Billing/FraudCheck/FraudCheck.cs
       -
         constructors:
           -
             -
-              name: http
-              type: HttpClient
+              name: channel
+              type: GrpcChannel
         members:
           -
             kind: Method
-            name: Authorise
-            type: Task
+            name: Score
+            type: Task<FraudModelReply>
             parameters:
               -
                 name: request
-                type: PaymentGatewayRequest
+                type: FraudModelRequest
         metrics:
-          loc: 161
-          lloc: 135
-          cc: 17
-          cogc: 7
-          methods: 9
-          maxCc: 6
-          maxCogC: 5
-        name: PaymentGatewayClient
-        source: Billing/PaymentsApi/PaymentsApi.cs
-      -
-        constructors:
-          -
-            -
-              name: http
-              type: HttpClient
-        members:
-          -
-            kind: Method
-            name: CardNetwork
-            type: Task
-            parameters:
-              -
-                name: request
-                type: VisaRequest
-        metrics:
-          loc: 97
-          lloc: 72
-          cc: 7
-          cogc: 6
-          methods: 3
-          maxCc: 3
-          maxCogC: 4
-        name: VisaClient
-        source: Billing/PaymentsApi/PaymentsApi.cs
+          cc: 1
+          cogc: 0
+          lloc: 17
+          loc: 18
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: FraudModelClient
+        source: evals/sample-data/Billing/FraudCheck/FraudCheck.cs
     metrics:
-      types: 20
-      annotatedTypes: 3
-      annotatedLloc: 303
-      loc: 566
-      lloc: 446
-      cc: 61
-      cogc: 58
-      methods: 168
+      annotatedLloc: 36
+      annotatedTypes: 2
+      cc: 71
+      cogc: 25
+      lloc: 308
+      loc: 354
       maxCc: 6
-      maxCogC: 5
+      maxCogC: 4
+      methods: 43
+      types: 43
     shared:
       own:
-        types: 19
-        annotatedTypes: 3
-        annotatedLloc: 303
-        loc: 525
-        lloc: 415
-        cc: 56
-        cogc: 55
-        methods: 164
+        annotatedLloc: 36
+        annotatedTypes: 2
+        cc: 71
+        cogc: 25
+        lloc: 308
+        loc: 354
         maxCc: 6
-        maxCogC: 5
-      types:
-        - name: PaymentRef
-          source: Billing/Contracts/PaymentRef.cs
-          metrics:
-            loc: 41
-            lloc: 31
-            cc: 5
-            cogc: 3
-            methods: 4
-            maxCc: 2
-            maxCogC: 1
+        maxCogC: 4
+        methods: 43
+        types: 43
+      types: []
       unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
+        -
           metrics:
-            loc: 120
-            lloc: 95
             cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
     app:
-      name: PaymentsApi
-      tags:
-        - payments
-        - pci
-        - customer-facing
-      description: Entry point for taking payments
+      name: FraudCheck
+      description: Scores orders for fraud risk
       system: Billing
-      repository: shop/paymentsapi
+      repository: https://github.com/shop/fraudcheck
       owner: Billing team
       tech: .NET 10
       kind: Api
       lifecycle: production
-      tier: '1'
+      tier: '2'
+      tags:
+        - fraud
+        - payments
     responsibilities:
       -
-        description: Accepts payment requests
-        componentName: PaymentsApi
-        componentSource: Billing/PaymentsApi/PaymentsApi.cs
+        description: Returns a fraud score for an order
+        componentName: FraudCheck
+        componentSource: evals/sample-data/Billing/FraudCheck/FraudCheck.cs
+    language: dotnet
+  -
+    collaborators: []
+    components:
+      -
+        constructors: []
+        members:
+          -
+            kind: Method
+            name: Predict
+            type: double
+            parameters:
+              -
+                name: features
+                type: Dictionary<string, double>
+          -
+            kind: Method
+            name: Predict
+            type: Task<PredictReply>
+            parameters:
+              -
+                name: request
+                type: PredictRequest
+        metrics:
+          cc: 4
+          cogc: 3
+          lloc: 14
+          loc: 17
+          maxCc: 3
+          maxCogC: 3
+          methods: 2
+        name: FraudModel
+        source: evals/sample-data/Billing/FraudModel/FraudModel.cs
+    metrics:
+      annotatedLloc: 14
+      annotatedTypes: 1
+      cc: 68
+      cogc: 31
+      lloc: 331
+      loc: 378
+      maxCc: 6
+      maxCogC: 6
+      methods: 38
+      types: 43
+    shared:
+      own:
+        annotatedLloc: 14
+        annotatedTypes: 1
+        cc: 68
+        cogc: 31
+        lloc: 331
+        loc: 378
+        maxCc: 6
+        maxCogC: 6
+        methods: 38
+        types: 43
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 21
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
+    app:
+      name: FraudModel
+      description: Machine learning model behind the fraud score
+      system: Billing
+      repository: https://github.com/shop/fraudmodel
+      owner: Billing team
+      tech: .NET 10
+      kind: Service
+      lifecycle: experimental
+      tier: '2'
+      tags:
+        - fraud
+        - ml
+    responsibilities:
+      -
+        description: Predicts fraud risk
+        componentName: FraudModel
+        componentSource: evals/sample-data/Billing/FraudModel/FraudModel.cs
         tags:
-          - card-data
-          - pci
+          - ml
+    language: dotnet
+  -
+    collaborators:
+      -
+        direction: Upstream
+        interaction: Consumes
+        tech: Kafka
+        protocol: Kafka
+        dataDescription: Consume orders
+        description: Stream of order lifecycle events
+        name: OrderEvents
+        system: Ordering
+        relationship: Internal
+        componentName: OrderEventsClient
+        componentSource: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+        repository: https://github.com/shop/orderevents
+        owner: Ordering team
+      -
+        direction: Downstream
+        tech: .NET 10
+        protocol: gRPC
+        dataDescription: Read entries
+        description: Double-entry ledger
+        name: LedgerService
+        system: Billing
+        relationship: Internal
+        componentName: LedgerServiceClient
+        componentSource: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+        repository: https://github.com/shop/ledgerservice
+        owner: Billing team
+      -
+        direction: Downstream
+        tech: Node.js
+        protocol: HTTPS
+        dataDescription: Send invoice
+        description: Sends email to customers
+        name: EmailGateway
+        system: Notifications
+        relationship: Internal
+        componentName: EmailGatewayClient
+        componentSource: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+        repository: https://github.com/shop/emailgateway
+        owner: Notifications team
+    components:
+      -
+        constructors:
+          -
+            -
+              name: orderEvents
+              type: OrderEventsClient
+            -
+              name: ledgerService
+              type: LedgerServiceClient
+            -
+              name: mailer
+              type: InvoiceMailer
+        dependencies:
+          -
+            name: EmailGatewayClient
+            source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+            via:
+              - InvoiceMailer
+          -
+            name: LedgerServiceClient
+            source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+            via: []
+          -
+            name: OrderEventsClient
+            source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+            via: []
+        members:
+          -
+            kind: Method
+            name: OnOrderPlaced
+            type: Task<bool>
+            parameters:
+              -
+                name: orderPlaced
+                type: OrderPlaced
+          -
+            kind: Method
+            name: RunOnce
+            type: Task<bool>
+            parameters: []
+        metrics:
+          cc: 6
+          cogc: 4
+          lloc: 27
+          loc: 32
+          maxCc: 4
+          maxCogC: 3
+          methods: 2
+        name: InvoiceWorker
+        source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+      -
+        constructors:
+          -
+            -
+              name: consumer
+              type: IConsumer<string, string>
+        members:
+          -
+            kind: Method
+            name: Commit
+            type: void
+            parameters:
+              -
+                name: result
+                type: ConsumeResult<string, string>
+          -
+            kind: Method
+            name: ConsumeOrders
+            type: Task<ConsumeResult<string, string>?>
+            parameters:
+              -
+                name: request
+                type: OrderEventsRequest
+        metrics:
+          cc: 3
+          cogc: 1
+          lloc: 25
+          loc: 27
+          maxCc: 2
+          maxCogC: 1
+          methods: 2
+        name: OrderEventsClient
+        source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+      -
+        constructors:
+          -
+            -
+              name: channel
+              type: GrpcChannel
+        members:
+          -
+            kind: Method
+            name: ReadEntries
+            type: Task<LedgerServiceReply>
+            parameters:
+              -
+                name: request
+                type: LedgerServiceRequest
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 16
+          loc: 16
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: LedgerServiceClient
+        source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+      -
+        constructors:
+          -
+            -
+              name: http
+              type: HttpClient
+        members:
+          -
+            kind: Method
+            name: SendInvoice
+            type: Task
+            parameters:
+              -
+                name: request
+                type: EmailGatewayRequest
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 21
+          loc: 22
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: EmailGatewayClient
+        source: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+    metrics:
+      annotatedLloc: 89
+      annotatedTypes: 4
+      cc: 83
+      cogc: 29
+      lloc: 434
+      loc: 491
+      maxCc: 11
+      maxCogC: 7
+      methods: 51
+      types: 52
+    shared:
+      own:
+        annotatedLloc: 89
+        annotatedTypes: 4
+        cc: 83
+        cogc: 29
+        lloc: 434
+        loc: 491
+        maxCc: 11
+        maxCogC: 7
+        methods: 51
+        types: 52
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 21
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
+    app:
+      name: InvoiceWorker
+      description: Produces and sends invoices
+      system: Billing
+      repository: https://github.com/shop/invoiceworker
+      owner: Billing team
+      tech: .NET 10
+      kind: Worker
+      lifecycle: production
+      tier: '3'
+      tags:
+        - batch
+        - finance
+    responsibilities:
+      -
+        description: Creates an invoice for each order
+        componentName: InvoiceWorker
+        componentSource: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+      -
+        description: Emails invoices
+        componentName: InvoiceWorker
+        componentSource: evals/sample-data/Billing/InvoiceWorker/InvoiceWorker.cs
+    language: dotnet
+  -
+    collaborators: []
+    components:
+      -
+        constructors: []
+        members:
+          -
+            kind: Property
+            name: CurrentVersion
+            type: int
+          -
+            kind: Property
+            name: Migrations
+            type: IReadOnlyList<Migration>
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 30
+          loc: 31
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: LedgerDb
+        source: evals/sample-data/Billing/LedgerDb/LedgerDb.cs
+    metrics:
+      annotatedLloc: 30
+      annotatedTypes: 1
+      cc: 20
+      cogc: 6
+      lloc: 161
+      loc: 181
+      maxCc: 5
+      maxCogC: 5
+      methods: 15
+      types: 15
+    shared:
+      own:
+        annotatedLloc: 30
+        annotatedTypes: 1
+        cc: 20
+        cogc: 6
+        lloc: 161
+        loc: 181
+        maxCc: 5
+        maxCogC: 5
+        methods: 15
+        types: 15
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 21
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
+    app:
+      name: LedgerDb
+      description: Store for the ledger
+      system: Billing
+      repository: https://github.com/shop/ledgerdb
+      owner: Billing team
+      tech: PostgreSQL
+      kind: Database
+      lifecycle: production
+      tier: '1'
+      tags:
+        - audit
+        - finance
+        - storage
+    responsibilities:
+      -
+        description: Stores ledger entries
+        componentName: LedgerDb
+        componentSource: evals/sample-data/Billing/LedgerDb/LedgerDb.cs
+    language: dotnet
+  -
+    collaborators:
+      -
+        direction: Downstream
+        tech: PostgreSQL
+        protocol: PostgreSQL
+        dataDescription: Persist entries
+        description: Store for the ledger
+        name: LedgerDb
+        system: Billing
+        relationship: Internal
+        componentName: LedgerDbClient
+        componentSource: evals/sample-data/Billing/LedgerService/LedgerService.cs
+        repository: https://github.com/shop/ledgerdb
+        owner: Billing team
+    components:
+      -
+        constructors:
+          -
+            -
+              name: ledgerDb
+              type: LedgerDbClient
+        dependencies:
+          -
+            name: LedgerDbClient
+            source: evals/sample-data/Billing/LedgerService/LedgerService.cs
+            via: []
+        members:
+          -
+            kind: Method
+            name: EntriesFor
+            type: Task<IReadOnlyList<LedgerEntry>>
+            parameters:
+              -
+                name: orderId
+                type: string
+          -
+            kind: Method
+            name: PostEntry
+            type: Task<LedgerServiceReply>
+            parameters:
+              -
+                name: entry
+                type: LedgerEntry
+          -
+            kind: Method
+            name: PostEntry
+            type: Task<LedgerServiceReply>
+            parameters:
+              -
+                name: request
+                type: LedgerServiceRequest
+        metrics:
+          cc: 4
+          cogc: 1
+          lloc: 22
+          loc: 27
+          maxCc: 2
+          maxCogC: 1
+          methods: 3
+        name: LedgerService
+        source: evals/sample-data/Billing/LedgerService/LedgerService.cs
+      -
+        constructors:
+          -
+            -
+              name: dataSource
+              type: NpgsqlDataSource
+        members:
+          -
+            kind: Method
+            name: PersistEntries
+            type: Task<bool>
+            parameters:
+              -
+                name: request
+                type: LedgerDbRequest
+          -
+            kind: Method
+            name: ReadEntries
+            type: Task<IReadOnlyList<LedgerRow>>
+            parameters:
+              -
+                name: request
+                type: LedgerDbRequest
+        metrics:
+          cc: 7
+          cogc: 6
+          lloc: 50
+          loc: 55
+          maxCc: 4
+          maxCogC: 3
+          methods: 2
+        name: LedgerDbClient
+        source: evals/sample-data/Billing/LedgerService/LedgerService.cs
+    metrics:
+      annotatedLloc: 72
+      annotatedTypes: 2
+      cc: 108
+      cogc: 50
+      lloc: 447
+      loc: 504
+      maxCc: 8
+      maxCogC: 7
+      methods: 56
+      types: 48
+    shared:
+      own:
+        annotatedLloc: 72
+        annotatedTypes: 2
+        cc: 100
+        cogc: 46
+        lloc: 434
+        loc: 487
+        maxCc: 8
+        maxCogC: 7
+        methods: 50
+        types: 46
+      types:
+        -
+          metrics:
+            cc: 8
+            cogc: 4
+            lloc: 12
+            loc: 16
+            maxCc: 2
+            maxCogC: 2
+            methods: 6
+          name: LedgerEntry
+          source: evals/sample-data/Billing/Contracts/LedgerEntry.cs
+        -
+          metrics:
+            cc: 0
+            cogc: 0
+            lloc: 1
+            loc: 1
+            maxCc: 0
+            maxCogC: 0
+            methods: 0
+          name: LedgerLine
+          source: evals/sample-data/Billing/Contracts/LedgerEntry.cs
+      unplaced:
+        -
+          metrics:
+            cc: 21
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
+    app:
+      name: LedgerService
+      description: Double-entry ledger
+      system: Billing
+      repository: https://github.com/shop/ledgerservice
+      owner: Billing team
+      tech: .NET 10
+      kind: Service
+      lifecycle: production
+      tier: '1'
+      tags:
+        - audit
+        - finance
+    responsibilities:
+      -
+        description: Posts ledger entries
+        componentName: LedgerService
+        componentSource: evals/sample-data/Billing/LedgerService/LedgerService.cs
     language: dotnet
   -
     collaborators:
@@ -198,7 +721,7 @@ apps:
         system: Stripe
         relationship: External
         componentName: StripeClient
-        componentSource: Billing/PaymentGateway/PaymentGateway.cs
+        componentSource: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
         repository: ''
         owner: ''
       -
@@ -211,7 +734,7 @@ apps:
         system: Visa
         relationship: External
         componentName: VisaClient
-        componentSource: Billing/PaymentGateway/PaymentGateway.cs
+        componentSource: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
         repository: ''
         owner: ''
       -
@@ -224,8 +747,8 @@ apps:
         system: Billing
         relationship: Internal
         componentName: LedgerServiceClient
-        componentSource: Billing/PaymentGateway/PaymentGateway.cs
-        repository: shop/ledgerservice
+        componentSource: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
+        repository: https://github.com/shop/ledgerservice
         owner: Billing team
     components:
       -
@@ -240,16 +763,16 @@ apps:
         dependencies:
           -
             name: LedgerServiceClient
-            source: Billing/PaymentGateway/PaymentGateway.cs
+            source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
             via: []
           -
             name: StripeClient
-            source: Billing/PaymentGateway/PaymentGateway.cs
+            source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
             via:
               - CardRouter
           -
             name: VisaClient
-            source: Billing/PaymentGateway/PaymentGateway.cs
+            source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
             via:
               - CardRouter
         members:
@@ -281,15 +804,15 @@ apps:
                 name: chargeId
                 type: string
         metrics:
-          loc: 161
-          lloc: 136
-          cc: 33
-          cogc: 16
-          methods: 11
-          maxCc: 9
-          maxCogC: 9
+          cc: 4
+          cogc: 1
+          lloc: 22
+          loc: 26
+          maxCc: 2
+          maxCogC: 1
+          methods: 3
         name: PaymentGateway
-        source: Billing/PaymentGateway/PaymentGateway.cs
+        source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
       -
         constructors:
           -
@@ -300,21 +823,21 @@ apps:
           -
             kind: Method
             name: ChargeCard
-            type: Task
+            type: Task<StripeReply>
             parameters:
               -
                 name: request
                 type: StripeRequest
         metrics:
-          loc: 181
-          lloc: 170
-          cc: 28
-          cogc: 28
-          methods: 11
-          maxCc: 7
-          maxCogC: 9
+          cc: 3
+          cogc: 1
+          lloc: 16
+          loc: 16
+          maxCc: 3
+          maxCogC: 1
+          methods: 1
         name: StripeClient
-        source: Billing/PaymentGateway/PaymentGateway.cs
+        source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
       -
         constructors:
           -
@@ -325,21 +848,21 @@ apps:
           -
             kind: Method
             name: CardNetwork
-            type: Task
+            type: Task<VisaReply>
             parameters:
               -
                 name: request
                 type: VisaRequest
         metrics:
-          loc: 64
-          lloc: 53
-          cc: 14
-          cogc: 7
-          methods: 3
-          maxCc: 11
-          maxCogC: 7
+          cc: 2
+          cogc: 0
+          lloc: 16
+          loc: 16
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
         name: VisaClient
-        source: Billing/PaymentGateway/PaymentGateway.cs
+        source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
       -
         constructors:
           -
@@ -350,291 +873,316 @@ apps:
           -
             kind: Method
             name: PostEntry
-            type: Task
+            type: Task<LedgerServiceReply>
             parameters:
               -
                 name: request
                 type: LedgerServiceRequest
         metrics:
-          loc: 232
-          lloc: 193
-          cc: 49
-          cogc: 24
-          methods: 14
-          maxCc: 9
-          maxCogC: 9
+          cc: 1
+          cogc: 0
+          lloc: 16
+          loc: 16
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
         name: LedgerServiceClient
-        source: Billing/PaymentGateway/PaymentGateway.cs
+        source: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
     metrics:
-      types: 16
+      annotatedLloc: 70
       annotatedTypes: 4
-      annotatedLloc: 552
-      loc: 851
-      lloc: 715
-      cc: 231
-      cogc: 129
-      methods: 149
-      maxCc: 11
-      maxCogC: 9
+      cc: 97
+      cogc: 37
+      lloc: 517
+      loc: 588
+      maxCc: 5
+      maxCogC: 5
+      methods: 60
+      types: 55
     shared:
       own:
-        types: 15
+        annotatedLloc: 70
         annotatedTypes: 4
-        annotatedLloc: 552
-        loc: 810
-        lloc: 684
-        cc: 226
-        cogc: 126
-        methods: 145
-        maxCc: 11
-        maxCogC: 9
+        cc: 92
+        cogc: 36
+        lloc: 503
+        loc: 570
+        maxCc: 5
+        maxCogC: 5
+        methods: 56
+        types: 54
       types:
-        - name: PaymentRef
-          source: Billing/Contracts/PaymentRef.cs
+        -
           metrics:
-            loc: 41
-            lloc: 31
             cc: 5
-            cogc: 3
-            methods: 4
+            cogc: 1
+            lloc: 14
+            loc: 18
             maxCc: 2
             maxCogC: 1
+            methods: 4
+          name: PaymentRef
+          source: evals/sample-data/Billing/Contracts/PaymentRef.cs
       unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
+        -
           metrics:
-            loc: 120
-            lloc: 95
             cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
     app:
       name: PaymentGateway
-      tags:
-        - payments
-        - pci
-        - external-integration
       description: Talks to card networks and providers
       system: Billing
-      repository: shop/paymentgateway
+      repository: https://github.com/shop/paymentgateway
       owner: Billing team
       tech: .NET 10
       kind: Service
       lifecycle: production
       tier: '1'
+      tags:
+        - external-integration
+        - payments
+        - pci
     responsibilities:
       -
         description: Authorises and captures card payments
         componentName: PaymentGateway
-        componentSource: Billing/PaymentGateway/PaymentGateway.cs
+        componentSource: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
       -
         description: Refunds charges
         componentName: PaymentGateway
-        componentSource: Billing/PaymentGateway/PaymentGateway.cs
+        componentSource: evals/sample-data/Billing/PaymentGateway/PaymentGateway.cs
     language: dotnet
   -
     collaborators:
       -
         direction: Downstream
-        tech: PostgreSQL
-        protocol: PostgreSQL
-        dataDescription: Persist entries
-        description: Store for the ledger
-        name: LedgerDb
+        tech: .NET 10
+        protocol: HTTPS
+        dataDescription: Authorise
+        description: Talks to card networks and providers
+        name: PaymentGateway
         system: Billing
         relationship: Internal
-        componentName: LedgerDbClient
-        componentSource: Billing/LedgerService/LedgerService.cs
-        repository: shop/ledgerdb
+        componentName: PaymentGatewayClient
+        componentSource: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
+        repository: https://github.com/shop/paymentgateway
         owner: Billing team
+        responsibilities:
+          - Authorises and captures card payments
+      -
+        direction: Downstream
+        tech: ''
+        protocol: HTTPS
+        dataDescription: Card network
+        description: Card network
+        name: ''
+        system: Visa
+        relationship: External
+        componentName: VisaClient
+        componentSource: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
+        repository: ''
+        owner: ''
     components:
       -
         constructors:
           -
             -
-              name: ledgerDb
-              type: LedgerDbClient
+              name: paymentGateway
+              type: PaymentGatewayClient
+            -
+              name: visa
+              type: VisaClient
         dependencies:
           -
-            name: LedgerDbClient
-            source: Billing/LedgerService/LedgerService.cs
+            name: PaymentGatewayClient
+            source: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
+            via: []
+          -
+            name: VisaClient
+            source: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
             via: []
         members:
           -
             kind: Method
-            name: EntriesFor
-            type: Task<IReadOnlyList<LedgerEntry>>
+            name: Handle
+            type: Task<PaymentResult>
+            parameters:
+              -
+                name: request
+                type: PaymentRequest
+          -
+            kind: Method
+            name: TakePayment
+            type: Task<PaymentResult>
             parameters:
               -
                 name: orderId
                 type: string
-          -
-            kind: Method
-            name: PostEntry
-            type: Task
-            parameters:
               -
-                name: entry
-                type: LedgerEntry
+                name: amountInCents
+                type: long
+              -
+                name: token
+                type: string
+              -
+                name: idempotencyKey
+                type: string
         metrics:
-          loc: 158
-          lloc: 122
-          cc: 35
-          cogc: 14
-          methods: 14
-          maxCc: 4
-          maxCogC: 5
-        name: LedgerService
-        source: Billing/LedgerService/LedgerService.cs
+          cc: 10
+          cogc: 7
+          lloc: 38
+          loc: 46
+          maxCc: 8
+          maxCogC: 7
+          methods: 3
+        name: PaymentsApi
+        source: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
       -
         constructors:
           -
             -
-              name: dataSource
-              type: NpgsqlDataSource
+              name: http
+              type: HttpClient
         members:
           -
             kind: Method
-            name: PersistEntries
-            type: Task
+            name: Authorise
+            type: Task<PaymentGatewayReply>
             parameters:
               -
                 name: request
-                type: LedgerDbRequest
+                type: PaymentGatewayRequest
         metrics:
-          loc: 87
-          lloc: 76
-          cc: 47
-          cogc: 24
-          methods: 12
-          maxCc: 13
-          maxCogC: 8
-        name: LedgerDbClient
-        source: Billing/LedgerService/LedgerService.cs
+          cc: 2
+          cogc: 0
+          lloc: 21
+          loc: 21
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
+        name: PaymentGatewayClient
+        source: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
+      -
+        constructors:
+          -
+            -
+              name: http
+              type: HttpClient
+        members:
+          -
+            kind: Method
+            name: CardNetwork
+            type: Task<VisaReply>
+            parameters:
+              -
+                name: request
+                type: VisaRequest
+        metrics:
+          cc: 2
+          cogc: 0
+          lloc: 16
+          loc: 16
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
+        name: VisaClient
+        source: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
     metrics:
-      types: 26
-      annotatedTypes: 2
-      annotatedLloc: 198
-      loc: 569
-      lloc: 465
-      cc: 192
-      cogc: 238
-      methods: 86
-      maxCc: 13
+      annotatedLloc: 75
+      annotatedTypes: 3
+      cc: 100
+      cogc: 44
+      lloc: 514
+      loc: 578
+      maxCc: 8
       maxCogC: 8
+      methods: 53
+      types: 55
     shared:
       own:
-        types: 25
-        annotatedTypes: 2
-        annotatedLloc: 198
-        loc: 492
-        lloc: 405
-        cc: 181
-        cogc: 229
-        methods: 79
-        maxCc: 13
+        annotatedLloc: 75
+        annotatedTypes: 3
+        cc: 95
+        cogc: 43
+        lloc: 500
+        loc: 560
+        maxCc: 8
         maxCogC: 8
+        methods: 49
+        types: 54
       types:
-        - name: LedgerEntry
-          source: Billing/Contracts/LedgerEntry.cs
+        -
           metrics:
-            loc: 77
-            lloc: 60
-            cc: 11
-            cogc: 9
-            methods: 7
-            maxCc: 4
-            maxCogC: 3
+            cc: 5
+            cogc: 1
+            lloc: 14
+            loc: 18
+            maxCc: 2
+            maxCogC: 1
+            methods: 4
+          name: PaymentRef
+          source: evals/sample-data/Billing/Contracts/PaymentRef.cs
       unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
+        -
           metrics:
-            loc: 120
-            lloc: 95
             cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
     app:
-      name: LedgerService
-      tags:
-        - finance
-        - audit
-      description: Double-entry ledger
+      name: PaymentsApi
+      description: Entry point for taking payments
       system: Billing
-      repository: shop/ledgerservice
+      repository: https://github.com/shop/paymentsapi
       owner: Billing team
       tech: .NET 10
-      kind: Service
+      kind: Api
       lifecycle: production
       tier: '1'
+      tags:
+        - customer-facing
+        - payments
+        - pci
     responsibilities:
       -
-        description: Posts ledger entries
-        componentName: LedgerService
-        componentSource: Billing/LedgerService/LedgerService.cs
+        description: Accepts payment requests
+        componentName: PaymentsApi
+        componentSource: evals/sample-data/Billing/PaymentsApi/PaymentsApi.cs
+        tags:
+          - card-data
+          - pci
     language: dotnet
   -
-    collaborators: []
-    metrics:
-      types: 9
-      annotatedTypes: 1
-      annotatedLloc: 78
-      loc: 270
-      lloc: 190
-      cc: 101
-      cogc: 130
-      methods: 31
-      maxCc: 5
-      maxCogC: 5
-    shared:
-      own:
-        types: 9
-        annotatedTypes: 1
-        annotatedLloc: 78
-        loc: 270
-        lloc: 190
-        cc: 101
-        cogc: 130
-        methods: 31
-        maxCc: 5
-        maxCogC: 5
-      types: []
-      unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
-          metrics:
-            loc: 120
-            lloc: 95
-            cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
-    app:
-      name: LedgerDb
-      tags:
-        - finance
-        - audit
-        - storage
-      description: Store for the ledger
-      system: Billing
-      repository: shop/ledgerdb
-      owner: Billing team
-      tech: PostgreSQL
-      kind: Database
-      lifecycle: production
-      tier: '1'
-    responsibilities:
-      -
-        description: Stores ledger entries
-        componentName: LedgerDb
-        componentSource: Billing/LedgerDb/LedgerDb.cs
-  -
     collaborators:
+      -
+        direction: Upstream
+        tech: LLM
+        protocol: HTTPS
+        dataDescription: Issues refunds
+        description: LLM agent that handles refund requests from customers
+        name: Support Agent
+        system: ''
+        relationship: Internal
+        componentName: RefundService
+        componentSource: evals/sample-data/Billing/RefundService/RefundService.cs
+        repository: ''
+        owner: ''
+        kind: Agent
+        user: true
+        responsibilities:
+          - Refunds a charge and reverses its ledger entries
       -
         direction: Downstream
         tech: .NET 10
@@ -645,8 +1193,8 @@ apps:
         system: Billing
         relationship: Internal
         componentName: PaymentGatewayClient
-        componentSource: Billing/RefundService/RefundService.cs
-        repository: shop/paymentgateway
+        componentSource: evals/sample-data/Billing/RefundService/RefundService.cs
+        repository: https://github.com/shop/paymentgateway
         owner: Billing team
       -
         direction: Downstream
@@ -658,24 +1206,11 @@ apps:
         system: Billing
         relationship: Internal
         componentName: LedgerServiceClient
-        componentSource: Billing/RefundService/RefundService.cs
-        repository: shop/ledgerservice
+        componentSource: evals/sample-data/Billing/RefundService/RefundService.cs
+        repository: https://github.com/shop/ledgerservice
         owner: Billing team
-      -
-        direction: Upstream
-        tech: LLM
-        protocol: HTTPS
-        dataDescription: Issues refunds
-        description: LLM agent that handles refund requests from customers
-        name: Support Agent
-        system: ''
-        relationship: Internal
-        componentName: RefundsController
-        componentSource: Billing/RefundService/RefundService.cs
-        repository: ''
-        owner: ''
-        kind: Agent
-        user: true
+        responsibilities:
+          - Posts ledger entries
     components:
       -
         constructors:
@@ -689,34 +1224,48 @@ apps:
         dependencies:
           -
             name: LedgerServiceClient
-            source: Billing/RefundService/RefundService.cs
+            source: evals/sample-data/Billing/RefundService/RefundService.cs
             via: []
           -
             name: PaymentGatewayClient
-            source: Billing/RefundService/RefundService.cs
+            source: evals/sample-data/Billing/RefundService/RefundService.cs
             via: []
         members:
           -
             kind: Method
             name: Refund
-            type: Task<Refund>
+            type: Task<RefundReceipt>
             parameters:
               -
                 name: chargeId
                 type: string
               -
+                name: orderId
+                type: string
+              -
                 name: reason
                 type: string
+              -
+                name: amountInCents
+                type: long
+          -
+            kind: Method
+            name: Refund
+            type: Task<RefundReceipt>
+            parameters:
+              -
+                name: request
+                type: RefundRequest
         metrics:
-          loc: 76
-          lloc: 44
-          cc: 16
-          cogc: 11
-          methods: 6
-          maxCc: 6
-          maxCogC: 5
+          cc: 6
+          cogc: 3
+          lloc: 35
+          loc: 41
+          maxCc: 5
+          maxCogC: 3
+          methods: 2
         name: RefundService
-        source: Billing/RefundService/RefundService.cs
+        source: evals/sample-data/Billing/RefundService/RefundService.cs
       -
         constructors:
           -
@@ -727,21 +1276,21 @@ apps:
           -
             kind: Method
             name: RefundCharge
-            type: Task
+            type: Task<PaymentGatewayReply>
             parameters:
               -
                 name: request
                 type: PaymentGatewayRequest
         metrics:
-          loc: 203
-          lloc: 170
-          cc: 46
-          cogc: 28
-          methods: 13
-          maxCc: 9
-          maxCogC: 10
+          cc: 2
+          cogc: 0
+          lloc: 20
+          loc: 20
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
         name: PaymentGatewayClient
-        source: Billing/RefundService/RefundService.cs
+        source: evals/sample-data/Billing/RefundService/RefundService.cs
       -
         constructors:
           -
@@ -752,521 +1301,108 @@ apps:
           -
             kind: Method
             name: PostReversal
-            type: Task
+            type: Task<LedgerServiceReply>
             parameters:
               -
                 name: request
                 type: LedgerServiceRequest
         metrics:
-          loc: 155
-          lloc: 123
-          cc: 29
-          cogc: 41
-          methods: 8
-          maxCc: 6
-          maxCogC: 7
+          cc: 1
+          cogc: 0
+          lloc: 17
+          loc: 17
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
         name: LedgerServiceClient
-        source: Billing/RefundService/RefundService.cs
+        source: evals/sample-data/Billing/RefundService/RefundService.cs
     metrics:
-      types: 25
+      annotatedLloc: 72
       annotatedTypes: 3
-      annotatedLloc: 337
-      loc: 712
-      lloc: 548
-      cc: 147
-      cogc: 198
-      methods: 118
-      maxCc: 9
+      cc: 96
+      cogc: 37
+      lloc: 435
+      loc: 503
+      maxCc: 8
       maxCogC: 10
+      methods: 61
+      types: 50
     shared:
       own:
-        types: 23
+        annotatedLloc: 72
         annotatedTypes: 3
-        annotatedLloc: 337
-        loc: 594
-        lloc: 457
-        cc: 131
-        cogc: 186
-        methods: 107
-        maxCc: 9
+        cc: 83
+        cogc: 32
+        lloc: 408
+        loc: 468
+        maxCc: 8
         maxCogC: 10
+        methods: 51
+        types: 47
       types:
-        - name: PaymentRef
-          source: Billing/Contracts/PaymentRef.cs
+        -
           metrics:
-            loc: 41
-            lloc: 31
+            cc: 8
+            cogc: 4
+            lloc: 12
+            loc: 16
+            maxCc: 2
+            maxCogC: 2
+            methods: 6
+          name: LedgerEntry
+          source: evals/sample-data/Billing/Contracts/LedgerEntry.cs
+        -
+          metrics:
+            cc: 0
+            cogc: 0
+            lloc: 1
+            loc: 1
+            maxCc: 0
+            maxCogC: 0
+            methods: 0
+          name: LedgerLine
+          source: evals/sample-data/Billing/Contracts/LedgerEntry.cs
+        -
+          metrics:
             cc: 5
-            cogc: 3
-            methods: 4
+            cogc: 1
+            lloc: 14
+            loc: 18
             maxCc: 2
             maxCogC: 1
-        - name: LedgerEntry
-          source: Billing/Contracts/LedgerEntry.cs
-          metrics:
-            loc: 77
-            lloc: 60
-            cc: 11
-            cogc: 9
-            methods: 7
-            maxCc: 4
-            maxCogC: 3
+            methods: 4
+          name: PaymentRef
+          source: evals/sample-data/Billing/Contracts/PaymentRef.cs
       unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
+        -
           metrics:
-            loc: 120
-            lloc: 95
             cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
+            cogc: 10
+            lloc: 95
+            loc: 119
+            maxCc: 4
+            maxCogC: 4
+            methods: 12
+          name: DraftInvoiceTemplate
+          source: evals/sample-data/Billing/Contracts/DraftInvoiceTemplate.cs
     app:
       name: RefundService
-      tags:
-        - payments
-        - returns
       description: Coordinates refunds
       system: Billing
-      repository: shop/refundservice
+      repository: https://github.com/shop/refundservice
       owner: Billing team
       tech: .NET 10
       kind: Service
       lifecycle: production
       tier: '2'
+      tags:
+        - payments
+        - returns
     responsibilities:
       -
         description: Refunds a charge and reverses its ledger entries
         componentName: RefundService
-        componentSource: Billing/RefundService/RefundService.cs
-    language: dotnet
-  -
-    collaborators:
-      -
-        direction: Downstream
-        tech: Node.js
-        protocol: gRPC
-        dataDescription: Score
-        description: Machine learning model behind the fraud score
-        name: FraudModel
-        system: Billing
-        relationship: Internal
-        componentName: FraudModelClient
-        componentSource: Billing/FraudCheck/FraudCheck.ts
-        repository: shop/fraudmodel
-        owner: Billing team
-    components:
-      -
-        constructors:
-          -
-            -
-              name: fraudModel
-              type: FraudModelClient
-        dependencies:
-          -
-            name: FraudModelClient
-            source: Billing/FraudCheck/FraudCheck.ts
-            via: []
-        members:
-          -
-            kind: Method
-            name: score
-            type: Promise<number>
-            parameters:
-              -
-                name: order
-                type: Order
-        metrics:
-          loc: 78
-          lloc: 55
-          cc: 14
-          cogc: 6
-          methods: 4
-          maxCc: 5
-          maxCogC: 6
-        name: FraudCheck
-        source: Billing/FraudCheck/FraudCheck.ts
-      -
-        constructors:
-          -
-            -
-              name: channel
-              type: Channel
-        members:
-          -
-            kind: Method
-            name: score
-            type: Promise<void>
-            parameters:
-              -
-                name: request
-                type: FraudModelRequest
-        metrics:
-          loc: 79
-          lloc: 49
-          cc: 27
-          cogc: 32
-          methods: 6
-          maxCc: 14
-          maxCogC: 10
-        name: FraudModelClient
-        source: Billing/FraudCheck/FraudCheck.ts
-    metrics:
-      types: 12
-      annotatedTypes: 2
-      annotatedLloc: 104
-      loc: 277
-      lloc: 184
-      cc: 127
-      cogc: 88
-      methods: 63
-      maxCc: 14
-      maxCogC: 10
-    shared:
-      own:
-        types: 12
-        annotatedTypes: 2
-        annotatedLloc: 104
-        loc: 277
-        lloc: 184
-        cc: 127
-        cogc: 88
-        methods: 63
-        maxCc: 14
-        maxCogC: 10
-      types: []
-      unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
-          metrics:
-            loc: 120
-            lloc: 95
-            cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
-    app:
-      name: FraudCheck
-      tags:
-        - fraud
-        - payments
-      description: Scores orders for fraud risk
-      system: Billing
-      repository: shop/fraudcheck
-      owner: Billing team
-      tech: Node.js
-      kind: Api
-      lifecycle: production
-      tier: '2'
-    responsibilities:
-      -
-        description: Returns a fraud score for an order
-        componentName: FraudCheck
-        componentSource: Billing/FraudCheck/FraudCheck.ts
-    language: javascript
-  -
-    collaborators: []
-    components:
-      -
-        constructors:
-          - []
-        members:
-          -
-            kind: Method
-            name: predict
-            type: Promise<number>
-            parameters:
-              -
-                name: features
-                type: Record<string, number>
-        metrics:
-          loc: 105
-          lloc: 99
-          cc: 29
-          cogc: 32
-          methods: 9
-          maxCc: 9
-          maxCogC: 10
-        name: FraudModel
-        source: Billing/FraudModel/FraudModel.ts
-    metrics:
-      types: 20
-      annotatedTypes: 1
-      annotatedLloc: 99
-      loc: 297
-      lloc: 251
-      cc: 212
-      cogc: 165
-      methods: 129
-      maxCc: 9
-      maxCogC: 10
-    shared:
-      own:
-        types: 20
-        annotatedTypes: 1
-        annotatedLloc: 99
-        loc: 297
-        lloc: 251
-        cc: 212
-        cogc: 165
-        methods: 129
-        maxCc: 9
-        maxCogC: 10
-      types: []
-      unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
-          metrics:
-            loc: 120
-            lloc: 95
-            cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
-    app:
-      name: FraudModel
-      tags:
-        - fraud
-        - ml
-      description: Machine learning model behind the fraud score
-      system: Billing
-      repository: shop/fraudmodel
-      owner: Billing team
-      tech: Node.js
-      kind: Service
-      lifecycle: experimental
-      tier: '2'
-    responsibilities:
-      -
-        description: Predicts fraud risk
-        componentName: FraudModel
-        componentSource: Billing/FraudModel/FraudModel.ts
-        tags:
-          - ml
-    language: javascript
-  -
-    collaborators:
-      -
-        direction: Upstream
-        interaction: Consumes
-        tech: Kafka
-        protocol: Kafka
-        dataDescription: Consume orders
-        description: Stream of order lifecycle events
-        name: OrderEvents
-        system: Ordering
-        relationship: Internal
-        componentName: OrderEventsClient
-        componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
-        repository: shop/orderevents
-        owner: Ordering team
-      -
-        direction: Downstream
-        tech: .NET 10
-        protocol: gRPC
-        dataDescription: Read entries
-        description: Double-entry ledger
-        name: LedgerService
-        system: Billing
-        relationship: Internal
-        componentName: LedgerServiceClient
-        componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
-        repository: shop/ledgerservice
-        owner: Billing team
-      -
-        direction: Downstream
-        tech: Node.js
-        protocol: HTTPS
-        dataDescription: Send invoice
-        description: Sends email to customers
-        name: EmailGateway
-        system: Notifications
-        relationship: Internal
-        componentName: EmailGatewayClient
-        componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
-        repository: shop/emailgateway
-        owner: Notifications team
-    components:
-      -
-        constructors:
-          -
-            -
-              name: orderEvents
-              type: OrderEventsClient
-            -
-              name: ledgerService
-              type: LedgerServiceClient
-            -
-              name: mailer
-              type: InvoiceMailer
-        dependencies:
-          -
-            name: EmailGatewayClient
-            source: Billing/InvoiceWorker/InvoiceWorker.cs
-            via:
-              - InvoiceMailer
-          -
-            name: LedgerServiceClient
-            source: Billing/InvoiceWorker/InvoiceWorker.cs
-            via: []
-          -
-            name: OrderEventsClient
-            source: Billing/InvoiceWorker/InvoiceWorker.cs
-            via: []
-        members:
-          -
-            kind: Method
-            name: OnOrderPlaced
-            type: Task
-            parameters:
-              -
-                name: orderPlaced
-                type: OrderPlaced
-        metrics:
-          loc: 213
-          lloc: 186
-          cc: 44
-          cogc: 31
-          methods: 11
-          maxCc: 13
-          maxCogC: 8
-        name: InvoiceWorker
-        source: Billing/InvoiceWorker/InvoiceWorker.cs
-      -
-        constructors:
-          -
-            -
-              name: consumer
-              type: IConsumer<string, string>
-        members:
-          -
-            kind: Method
-            name: ConsumeOrders
-            type: Task
-            parameters:
-              -
-                name: request
-                type: OrderEventsRequest
-        metrics:
-          loc: 68
-          lloc: 37
-          cc: 3
-          cogc: 3
-          methods: 2
-          maxCc: 2
-          maxCogC: 1
-        name: OrderEventsClient
-        source: Billing/InvoiceWorker/InvoiceWorker.cs
-      -
-        constructors:
-          -
-            -
-              name: channel
-              type: GrpcChannel
-        members:
-          -
-            kind: Method
-            name: ReadEntries
-            type: Task
-            parameters:
-              -
-                name: request
-                type: LedgerServiceRequest
-        metrics:
-          loc: 106
-          lloc: 92
-          cc: 9
-          cogc: 7
-          methods: 6
-          maxCc: 3
-          maxCogC: 3
-        name: LedgerServiceClient
-        source: Billing/InvoiceWorker/InvoiceWorker.cs
-      -
-        constructors:
-          -
-            -
-              name: http
-              type: HttpClient
-        members:
-          -
-            kind: Method
-            name: SendInvoice
-            type: Task
-            parameters:
-              -
-                name: request
-                type: EmailGatewayRequest
-        metrics:
-          loc: 214
-          lloc: 180
-          cc: 20
-          cogc: 18
-          methods: 12
-          maxCc: 3
-          maxCogC: 2
-        name: EmailGatewayClient
-        source: Billing/InvoiceWorker/InvoiceWorker.cs
-    metrics:
-      types: 27
-      annotatedTypes: 4
-      annotatedLloc: 495
-      loc: 848
-      lloc: 702
-      cc: 306
-      cogc: 181
-      methods: 253
-      maxCc: 13
-      maxCogC: 8
-    shared:
-      own:
-        types: 27
-        annotatedTypes: 4
-        annotatedLloc: 495
-        loc: 848
-        lloc: 702
-        cc: 306
-        cogc: 181
-        methods: 253
-        maxCc: 13
-        maxCogC: 8
-      types: []
-      unplaced:
-        - name: DraftInvoiceTemplate
-          source: Billing/Contracts/DraftInvoiceTemplate.cs
-          metrics:
-            loc: 120
-            lloc: 95
-            cc: 21
-            cogc: 30
-            methods: 8
-            maxCc: 7
-            maxCogC: 9
-    app:
-      name: InvoiceWorker
-      tags:
-        - finance
-        - batch
-      description: Produces and sends invoices
-      system: Billing
-      repository: shop/invoiceworker
-      owner: Billing team
-      tech: .NET 10
-      kind: Worker
-      lifecycle: production
-      tier: '3'
-    responsibilities:
-      -
-        description: Creates an invoice for each order
-        componentName: InvoiceWorker
-        componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
-      -
-        description: Emails invoices
-        componentName: InvoiceWorker
-        componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
+        componentSource: evals/sample-data/Billing/RefundService/RefundService.cs
     language: dotnet
 detail: members
 systems:
@@ -1274,4 +1410,4 @@ systems:
     name: Billing
     description: Takes card payments, raises invoices and issues refunds
     owner: Billing team
-version: '0.15'
+version: '0.16'

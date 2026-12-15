@@ -11,7 +11,8 @@ using ImageMagick;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "media" })]
 
 namespace Shop.Catalog.ImageService;
 

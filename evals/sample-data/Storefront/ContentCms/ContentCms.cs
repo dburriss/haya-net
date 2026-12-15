@@ -10,7 +10,8 @@ using Npgsql;
     Technology = "Strapi",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "content" })]
 
 namespace Shop.Storefront.ContentCms;
 

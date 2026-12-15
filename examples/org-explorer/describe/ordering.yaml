@@ -11,8 +11,8 @@ apps:
         system: Catalog
         relationship: Internal
         componentName: PricingServiceClient
-        componentSource: Ordering/BasketApi/BasketApi.cs
-        repository: shop/pricingservice
+        componentSource: evals/sample-data/Ordering/BasketApi/BasketApi.cs
+        repository: https://github.com/shop/pricingservice
         owner: Catalog team
       -
         direction: Downstream
@@ -24,8 +24,8 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: BasketCacheClient
-        componentSource: Ordering/BasketApi/BasketApi.cs
-        repository: shop/basketcache
+        componentSource: evals/sample-data/Ordering/BasketApi/BasketApi.cs
+        repository: https://github.com/shop/basketcache
         owner: Ordering team
     components:
       -
@@ -40,11 +40,11 @@ apps:
         dependencies:
           -
             name: BasketCacheClient
-            source: Ordering/BasketApi/BasketApi.cs
+            source: evals/sample-data/Ordering/BasketApi/BasketApi.cs
             via: []
           -
             name: PricingServiceClient
-            source: Ordering/BasketApi/BasketApi.cs
+            source: evals/sample-data/Ordering/BasketApi/BasketApi.cs
             via: []
         members:
           -
@@ -70,15 +70,15 @@ apps:
                 name: basketId
                 type: string
         metrics:
-          loc: 105
-          lloc: 91
-          cc: 21
-          cogc: 8
-          methods: 14
+          cc: 11
+          cogc: 6
+          lloc: 43
+          loc: 49
           maxCc: 5
-          maxCogC: 3
+          maxCogC: 4
+          methods: 3
         name: BasketApi
-        source: Ordering/BasketApi/BasketApi.cs
+        source: evals/sample-data/Ordering/BasketApi/BasketApi.cs
       -
         constructors:
           -
@@ -89,21 +89,21 @@ apps:
           -
             kind: Method
             name: PriceBasket
-            type: Task
+            type: Task<PricingServiceResponse>
             parameters:
               -
                 name: request
                 type: PricingServiceRequest
         metrics:
-          loc: 107
-          lloc: 98
-          cc: 24
-          cogc: 14
-          methods: 7
-          maxCc: 7
-          maxCogC: 8
+          cc: 2
+          cogc: 1
+          lloc: 27
+          loc: 28
+          maxCc: 2
+          maxCogC: 1
+          methods: 1
         name: PricingServiceClient
-        source: Ordering/BasketApi/BasketApi.cs
+        source: evals/sample-data/Ordering/BasketApi/BasketApi.cs
       -
         constructors:
           -
@@ -119,125 +119,170 @@ apps:
               -
                 name: request
                 type: BasketCacheRequest
+          -
+            kind: Method
+            name: Load
+            type: Task<string?>
+            parameters:
+              -
+                name: basketId
+                type: string
         metrics:
-          loc: 126
-          lloc: 93
-          cc: 24
-          cogc: 14
-          methods: 7
-          maxCc: 5
-          maxCogC: 5
+          cc: 4
+          cogc: 0
+          lloc: 19
+          loc: 23
+          maxCc: 2
+          maxCogC: 0
+          methods: 3
         name: BasketCacheClient
-        source: Ordering/BasketApi/BasketApi.cs
+        source: evals/sample-data/Ordering/BasketApi/BasketApi.cs
     metrics:
-      types: 11
+      annotatedLloc: 89
       annotatedTypes: 3
-      annotatedLloc: 282
-      loc: 426
-      lloc: 330
-      cc: 103
-      cogc: 97
-      methods: 36
-      maxCc: 7
-      maxCogC: 8
+      cc: 196
+      cogc: 94
+      lloc: 732
+      loc: 818
+      maxCc: 8
+      maxCogC: 6
+      methods: 97
+      types: 85
     shared:
       own:
-        types: 11
+        annotatedLloc: 89
         annotatedTypes: 3
-        annotatedLloc: 282
-        loc: 426
-        lloc: 330
-        cc: 103
-        cogc: 97
-        methods: 36
-        maxCc: 7
-        maxCogC: 8
+        cc: 196
+        cogc: 94
+        lloc: 732
+        loc: 818
+        maxCc: 8
+        maxCogC: 6
+        methods: 97
+        types: 85
       types: []
       unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
+        -
           metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: BasketApi
-      tags:
-        - customer-facing
-        - checkout
       description: Holds a customer's basket
       system: Ordering
-      repository: shop/basketapi
+      repository: https://github.com/shop/basketapi
       owner: Ordering team
       tech: .NET 10
       kind: Api
       lifecycle: production
       tier: '1'
+      tags:
+        - checkout
+        - customer-facing
     responsibilities:
       -
         description: Adds, changes and prices basket lines
         componentName: BasketApi
-        componentSource: Ordering/BasketApi/BasketApi.cs
+        componentSource: evals/sample-data/Ordering/BasketApi/BasketApi.cs
     language: dotnet
   -
     collaborators: []
+    components:
+      -
+        constructors: []
+        members:
+          -
+            kind: Property
+            name: All
+            type: IReadOnlyList<KeyPattern>
+          -
+            kind: Property
+            name: Policy
+            type: CachePolicy
+          -
+            kind: Field
+            name: Basket
+            type: KeyPattern
+          -
+            kind: Field
+            name: CheckoutLock
+            type: KeyPattern
+          -
+            kind: Field
+            name: Owner
+            type: KeyPattern
+        metrics:
+          cc: 0
+          cogc: 0
+          lloc: 12
+          loc: 14
+          maxCc: 0
+          maxCogC: 0
+          methods: 0
+        name: BasketCache
+        source: evals/sample-data/Ordering/BasketCache/BasketCache.cs
     metrics:
-      types: 5
+      annotatedLloc: 12
       annotatedTypes: 1
-      annotatedLloc: 38
-      loc: 194
-      lloc: 90
-      cc: 40
-      cogc: 32
-      methods: 15
-      maxCc: 8
-      maxCogC: 9
+      cc: 26
+      cogc: 4
+      lloc: 117
+      loc: 133
+      maxCc: 3
+      maxCogC: 1
+      methods: 21
+      types: 20
     shared:
       own:
-        types: 5
+        annotatedLloc: 12
         annotatedTypes: 1
-        annotatedLloc: 38
-        loc: 194
-        lloc: 90
-        cc: 40
-        cogc: 32
-        methods: 15
-        maxCc: 8
-        maxCogC: 9
+        cc: 26
+        cogc: 4
+        lloc: 117
+        loc: 133
+        maxCc: 3
+        maxCogC: 1
+        methods: 21
+        types: 20
       types: []
       unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
+        -
           metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: BasketCache
-      tags:
-        - caching
-        - checkout
       description: Fast storage for active baskets
       system: Ordering
-      repository: shop/basketcache
+      repository: https://github.com/shop/basketcache
       owner: Ordering team
       tech: Redis
       kind: Database
       lifecycle: production
       tier: '2'
+      tags:
+        - caching
+        - checkout
     responsibilities:
       -
         description: Caches active baskets
         componentName: BasketCache
-        componentSource: Ordering/BasketCache/BasketCache.cs
+        componentSource: evals/sample-data/Ordering/BasketCache/BasketCache.cs
+    language: dotnet
   -
     collaborators:
       -
@@ -250,9 +295,11 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: OrderServiceClient
-        componentSource: Ordering/CheckoutApi/CheckoutApi.cs
-        repository: shop/orderservice
+        componentSource: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
+        repository: https://github.com/shop/orderservice
         owner: Ordering team
+        responsibilities:
+          - Creates and updates orders
       -
         direction: Downstream
         tech: .NET 10
@@ -263,9 +310,11 @@ apps:
         system: Billing
         relationship: Internal
         componentName: PaymentsApiClient
-        componentSource: Ordering/CheckoutApi/CheckoutApi.cs
-        repository: shop/paymentsapi
+        componentSource: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
+        repository: https://github.com/shop/paymentsapi
         owner: Billing team
+        responsibilities:
+          - Accepts payment requests
       -
         direction: Downstream
         tech: Node.js
@@ -276,9 +325,11 @@ apps:
         system: Billing
         relationship: Internal
         componentName: FraudCheckClient
-        componentSource: Ordering/CheckoutApi/CheckoutApi.cs
-        repository: shop/fraudcheck
+        componentSource: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
+        repository: https://github.com/shop/fraudcheck
         owner: Billing team
+        responsibilities:
+          - Returns a fraud score for an order
     components:
       -
         constructors:
@@ -292,16 +343,16 @@ apps:
         dependencies:
           -
             name: FraudCheckClient
-            source: Ordering/CheckoutApi/CheckoutApi.cs
+            source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
             via:
               - CheckoutHandler
           -
             name: OrderServiceClient
-            source: Ordering/CheckoutApi/CheckoutApi.cs
+            source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
             via: []
           -
             name: PaymentsApiClient
-            source: Ordering/CheckoutApi/CheckoutApi.cs
+            source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
             via:
               - CheckoutHandler
               - IPaymentPort
@@ -318,15 +369,15 @@ apps:
                 name: paymentToken
                 type: string
         metrics:
-          loc: 87
-          lloc: 49
-          cc: 33
-          cogc: 40
-          methods: 8
-          maxCc: 12
-          maxCogC: 13
+          cc: 4
+          cogc: 3
+          lloc: 18
+          loc: 22
+          maxCc: 4
+          maxCogC: 3
+          methods: 1
         name: CheckoutApi
-        source: Ordering/CheckoutApi/CheckoutApi.cs
+        source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
       -
         constructors:
           -
@@ -337,21 +388,29 @@ apps:
           -
             kind: Method
             name: CreateOrder
-            type: Task
+            type: Task<OrderServiceReply>
             parameters:
               -
                 name: request
                 type: OrderServiceRequest
+          -
+            kind: Method
+            name: Quote
+            type: Task<OrderServiceQuote>
+            parameters:
+              -
+                name: basketId
+                type: string
         metrics:
-          loc: 133
-          lloc: 95
-          cc: 52
-          cogc: 52
-          methods: 14
-          maxCc: 11
-          maxCogC: 7
+          cc: 4
+          cogc: 0
+          lloc: 23
+          loc: 24
+          maxCc: 2
+          maxCogC: 0
+          methods: 2
         name: OrderServiceClient
-        source: Ordering/CheckoutApi/CheckoutApi.cs
+        source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
       -
         constructors:
           -
@@ -361,22 +420,30 @@ apps:
         members:
           -
             kind: Method
+            name: Charge
+            type: Task<PaymentOutcome>
+            parameters:
+              -
+                name: request
+                type: CheckoutRequest
+          -
+            kind: Method
             name: RequestPayment
-            type: Task
+            type: Task<PaymentOutcome>
             parameters:
               -
                 name: request
                 type: PaymentsApiRequest
         metrics:
-          loc: 92
-          lloc: 83
-          cc: 29
-          cogc: 41
-          methods: 7
-          maxCc: 10
-          maxCogC: 11
+          cc: 8
+          cogc: 6
+          lloc: 38
+          loc: 42
+          maxCc: 7
+          maxCogC: 6
+          methods: 2
         name: PaymentsApiClient
-        source: Ordering/CheckoutApi/CheckoutApi.cs
+        source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
       -
         constructors:
           -
@@ -387,91 +454,453 @@ apps:
           -
             kind: Method
             name: ScoreOrder
-            type: Task
+            type: Task<FraudCheckReply>
             parameters:
               -
                 name: request
                 type: FraudCheckRequest
         metrics:
-          loc: 176
-          lloc: 144
-          cc: 12
-          cogc: 7
-          methods: 8
-          maxCc: 4
-          maxCogC: 2
+          cc: 2
+          cogc: 0
+          lloc: 21
+          loc: 21
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
         name: FraudCheckClient
-        source: Ordering/CheckoutApi/CheckoutApi.cs
+        source: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
     metrics:
-      types: 11
+      annotatedLloc: 100
       annotatedTypes: 4
-      annotatedLloc: 371
-      loc: 658
-      lloc: 485
-      cc: 171
-      cogc: 182
-      methods: 53
-      maxCc: 12
-      maxCogC: 13
+      cc: 199
+      cogc: 82
+      lloc: 715
+      loc: 806
+      maxCc: 9
+      maxCogC: 8
+      methods: 105
+      types: 83
     shared:
       own:
-        types: 10
+        annotatedLloc: 100
         annotatedTypes: 4
-        annotatedLloc: 371
-        loc: 594
-        lloc: 437
-        cc: 162
-        cogc: 176
-        methods: 45
-        maxCc: 12
-        maxCogC: 13
+        cc: 184
+        cogc: 79
+        lloc: 670
+        loc: 747
+        maxCc: 9
+        maxCogC: 8
+        methods: 93
+        types: 82
       types:
-        - name: Money
-          source: Ordering/Common/Money.cs
+        -
           metrics:
-            loc: 64
-            lloc: 48
-            cc: 9
-            cogc: 6
-            methods: 8
+            cc: 15
+            cogc: 3
+            lloc: 45
+            loc: 59
             maxCc: 3
             maxCogC: 2
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
             methods: 12
-            maxCc: 11
-            maxCogC: 17
+          name: Money
+          source: evals/sample-data/Ordering/Common/Money.cs
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: CheckoutApi
-      tags:
-        - checkout
-        - payments
-        - customer-facing
       description: Turns a basket into an order
       system: Ordering
-      repository: shop/checkoutapi
+      repository: https://github.com/shop/checkoutapi
       owner: Ordering team
       tech: .NET 10
       kind: Api
       lifecycle: production
       tier: '1'
+      tags:
+        - checkout
+        - customer-facing
+        - payments
     responsibilities:
       -
         description: Validates a checkout
         componentName: CheckoutApi
-        componentSource: Ordering/CheckoutApi/CheckoutApi.cs
+        componentSource: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
         tags:
           - payments
       -
         description: Coordinates payment and the fraud check
         componentName: CheckoutApi
-        componentSource: Ordering/CheckoutApi/CheckoutApi.cs
+        componentSource: evals/sample-data/Ordering/CheckoutApi/CheckoutApi.cs
+    language: dotnet
+  -
+    collaborators: []
+    components:
+      -
+        constructors: []
+        members:
+          -
+            kind: Method
+            name: KeyFor
+            type: string
+            parameters:
+              -
+                name: orderId
+                type: string
+          -
+            kind: Property
+            name: Types
+            type: IReadOnlyList<EventType>
+          -
+            kind: Field
+            name: Partitions
+            type: int
+          -
+            kind: Field
+            name: Retention
+            type: TimeSpan
+          -
+            kind: Field
+            name: Topic
+            type: string
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 14
+          loc: 17
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: OrderEvents
+        source: evals/sample-data/Ordering/OrderEvents/OrderEvents.cs
+    metrics:
+      annotatedLloc: 14
+      annotatedTypes: 1
+      cc: 26
+      cogc: 6
+      lloc: 158
+      loc: 173
+      maxCc: 4
+      maxCogC: 1
+      methods: 17
+      types: 21
+    shared:
+      own:
+        annotatedLloc: 14
+        annotatedTypes: 1
+        cc: 26
+        cogc: 6
+        lloc: 158
+        loc: 173
+        maxCc: 4
+        maxCogC: 1
+        methods: 17
+        types: 21
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
+    app:
+      name: OrderEvents
+      description: Stream of order lifecycle events
+      system: Ordering
+      repository: https://github.com/shop/orderevents
+      owner: Ordering team
+      tech: Kafka
+      kind: Queue
+      lifecycle: production
+      tier: '1'
+      tags:
+        - event-driven
+        - orders
+    responsibilities:
+      -
+        description: Carries order lifecycle events
+        componentName: OrderEvents
+        componentSource: evals/sample-data/Ordering/OrderEvents/OrderEvents.cs
+    language: dotnet
+  -
+    collaborators:
+      -
+        direction: Upstream
+        interaction: Consumes
+        tech: Kafka
+        protocol: Kafka
+        dataDescription: Consume orders
+        description: Stream of order lifecycle events
+        name: OrderEvents
+        system: Ordering
+        relationship: Internal
+        componentName: OrderEventsClient
+        componentSource: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+        repository: https://github.com/shop/orderevents
+        owner: Ordering team
+      -
+        direction: Downstream
+        tech: PostgreSQL
+        protocol: PostgreSQL
+        dataDescription: Project orders
+        description: Store for the order read model
+        name: OrdersViewDb
+        system: Ordering
+        relationship: Internal
+        componentName: OrdersViewDbClient
+        componentSource: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+        repository: https://github.com/shop/ordersviewdb
+        owner: Ordering team
+    components:
+      -
+        constructors:
+          -
+            -
+              name: orderEvents
+              type: OrderEventsClient
+            -
+              name: ordersViewDb
+              type: OrdersViewDbClient
+        dependencies:
+          -
+            name: OrderEventsClient
+            source: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+            via: []
+          -
+            name: OrdersViewDbClient
+            source: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+            via: []
+        members:
+          -
+            kind: Method
+            name: Project
+            type: Task<bool>
+            parameters:
+              -
+                name: orderEvent
+                type: OrderEvent
+          -
+            kind: Method
+            name: RunOnce
+            type: Task<int>
+            parameters: []
+        metrics:
+          cc: 6
+          cogc: 4
+          lloc: 22
+          loc: 28
+          maxCc: 4
+          maxCogC: 3
+          methods: 2
+        name: OrderReadModel
+        source: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+      -
+        constructors:
+          -
+            -
+              name: consumer
+              type: IConsumer<string, string>
+        members:
+          -
+            kind: Method
+            name: Commit
+            type: void
+            parameters:
+              -
+                name: result
+                type: ConsumeResult<string, string>
+          -
+            kind: Method
+            name: ConsumeOrders
+            type: Task<ConsumeResult<string, string>?>
+            parameters:
+              -
+                name: request
+                type: OrderEventsRequest
+        metrics:
+          cc: 3
+          cogc: 1
+          lloc: 25
+          loc: 27
+          maxCc: 2
+          maxCogC: 1
+          methods: 2
+        name: OrderEventsClient
+        source: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+      -
+        constructors:
+          -
+            -
+              name: dataSource
+              type: NpgsqlDataSource
+        members:
+          -
+            kind: Method
+            name: ProjectOrders
+            type: Task
+            parameters:
+              -
+                name: request
+                type: OrdersViewDbRequest
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 33
+          loc: 35
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: OrdersViewDbClient
+        source: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+    metrics:
+      annotatedLloc: 80
+      annotatedTypes: 3
+      cc: 144
+      cogc: 51
+      lloc: 630
+      loc: 714
+      maxCc: 7
+      maxCogC: 5
+      methods: 84
+      types: 61
+    shared:
+      own:
+        annotatedLloc: 80
+        annotatedTypes: 3
+        cc: 144
+        cogc: 51
+        lloc: 630
+        loc: 714
+        maxCc: 7
+        maxCogC: 5
+        methods: 84
+        types: 61
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
+    app:
+      name: OrderReadModel
+      description: Query-friendly view of orders
+      system: Ordering
+      repository: https://github.com/shop/orderreadmodel
+      owner: Ordering team
+      tech: .NET 10
+      kind: Worker
+      lifecycle: production
+      tier: '2'
+      tags:
+        - cqrs
+        - event-driven
+    responsibilities:
+      -
+        description: Projects order events into the read model
+        componentName: OrderReadModel
+        componentSource: evals/sample-data/Ordering/OrderReadModel/OrderReadModel.cs
+    language: dotnet
+  -
+    collaborators: []
+    components:
+      -
+        constructors: []
+        members:
+          -
+            kind: Property
+            name: CurrentVersion
+            type: int
+          -
+            kind: Property
+            name: Migrations
+            type: IReadOnlyList<Migration>
+        metrics:
+          cc: 1
+          cogc: 0
+          lloc: 36
+          loc: 37
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
+        name: OrdersDb
+        source: evals/sample-data/Ordering/OrdersDb/OrdersDb.cs
+    metrics:
+      annotatedLloc: 36
+      annotatedTypes: 1
+      cc: 24
+      cogc: 7
+      lloc: 167
+      loc: 182
+      maxCc: 3
+      maxCogC: 3
+      methods: 18
+      types: 18
+    shared:
+      own:
+        annotatedLloc: 36
+        annotatedTypes: 1
+        cc: 24
+        cogc: 7
+        lloc: 167
+        loc: 182
+        maxCc: 3
+        maxCogC: 3
+        methods: 18
+        types: 18
+      types: []
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
+    app:
+      name: OrdersDb
+      description: Store for orders
+      system: Ordering
+      repository: https://github.com/shop/ordersdb
+      owner: Ordering team
+      tech: PostgreSQL
+      kind: Database
+      lifecycle: production
+      tier: '1'
+      tags:
+        - orders
+        - pii
+        - storage
+    responsibilities:
+      -
+        description: Stores orders
+        componentName: OrdersDb
+        componentSource: evals/sample-data/Ordering/OrdersDb/OrdersDb.cs
     language: dotnet
   -
     collaborators:
@@ -485,8 +914,8 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: OrdersDbClient
-        componentSource: Ordering/OrderService/OrderService.cs
-        repository: shop/ordersdb
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
+        repository: https://github.com/shop/ordersdb
         owner: Ordering team
       -
         direction: Downstream
@@ -499,9 +928,11 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
-        componentSource: Ordering/OrderService/OrderService.cs
-        repository: shop/orderevents
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
+        repository: https://github.com/shop/orderevents
         owner: Ordering team
+        responsibilities:
+          - Carries order lifecycle events
       -
         direction: Downstream
         tech: .NET 10
@@ -512,9 +943,11 @@ apps:
         system: Warehouse
         relationship: Internal
         componentName: StockReservationClient
-        componentSource: Ordering/OrderService/OrderService.cs
-        repository: shop/stockreservation
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
+        repository: https://github.com/shop/stockreservation
         owner: Warehouse team
+        responsibilities:
+          - Reserves and releases stock
       -
         direction: Downstream
         tech: Java
@@ -525,7 +958,7 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: TaxEngineClient
-        componentSource: Ordering/OrderService/OrderService.cs
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
         repository: ''
         owner: ''
     components:
@@ -547,20 +980,20 @@ apps:
         dependencies:
           -
             name: OrderEventsClient
-            source: Ordering/OrderService/OrderService.cs
+            source: evals/sample-data/Ordering/OrderService/OrderService.cs
             via: []
           -
             name: OrdersDbClient
-            source: Ordering/OrderService/OrderService.cs
+            source: evals/sample-data/Ordering/OrderService/OrderService.cs
             via: []
           -
             name: StockReservationClient
-            source: Ordering/OrderService/OrderService.cs
+            source: evals/sample-data/Ordering/OrderService/OrderService.cs
             via:
               - IStockReservations
           -
             name: TaxEngineClient
-            source: Ordering/OrderService/OrderService.cs
+            source: evals/sample-data/Ordering/OrderService/OrderService.cs
             via:
               - PricingCalculator
         members:
@@ -574,6 +1007,17 @@ apps:
                 type: string
           -
             kind: Method
+            name: ChangeDeliveryAddress
+            type: Task
+            parameters:
+              -
+                name: orderId
+                type: string
+              -
+                name: address
+                type: Address
+          -
+            kind: Method
             name: PlaceOrder
             type: Task<Order>
             parameters:
@@ -581,15 +1025,15 @@ apps:
                 name: basket
                 type: Basket
         metrics:
-          loc: 69
-          lloc: 44
-          cc: 4
-          cogc: 2
-          methods: 2
-          maxCc: 3
-          maxCogC: 2
+          cc: 10
+          cogc: 5
+          lloc: 52
+          loc: 62
+          maxCc: 4
+          maxCogC: 3
+          methods: 3
         name: OrderService
-        source: Ordering/OrderService/OrderService.cs
+        source: evals/sample-data/Ordering/OrderService/OrderService.cs
       -
         constructors:
           -
@@ -599,28 +1043,36 @@ apps:
         members:
           -
             kind: Method
+            name: Find
+            type: Task<Order?>
+            parameters:
+              -
+                name: orderId
+                type: string
+          -
+            kind: Method
             name: PersistOrders
-            type: Task
+            type: Task<Order>
             parameters:
               -
                 name: request
                 type: OrdersDbRequest
         metrics:
-          loc: 159
-          lloc: 143
-          cc: 36
-          cogc: 14
-          methods: 8
-          maxCc: 13
-          maxCogC: 9
+          cc: 12
+          cogc: 5
+          lloc: 54
+          loc: 60
+          maxCc: 4
+          maxCogC: 2
+          methods: 5
         name: OrdersDbClient
-        source: Ordering/OrderService/OrderService.cs
+        source: evals/sample-data/Ordering/OrderService/OrderService.cs
       -
         constructors:
           -
             -
-              name: consumer
-              type: IConsumer<string, string>
+              name: producer
+              type: IProducer<string, string>
         members:
           -
             kind: Method
@@ -631,15 +1083,15 @@ apps:
                 name: request
                 type: OrderEventsRequest
         metrics:
-          loc: 105
-          lloc: 72
-          cc: 11
-          cogc: 9
-          methods: 4
-          maxCc: 5
-          maxCogC: 6
+          cc: 1
+          cogc: 0
+          lloc: 19
+          loc: 21
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
         name: OrderEventsClient
-        source: Ordering/OrderService/OrderService.cs
+        source: evals/sample-data/Ordering/OrderService/OrderService.cs
       -
         constructors:
           -
@@ -649,22 +1101,41 @@ apps:
         members:
           -
             kind: Method
-            name: ReserveStock
+            name: Hold
+            type: Task<bool>
+            parameters:
+              -
+                name: orderId
+                type: string
+              -
+                name: lines
+                type: IReadOnlyList<BasketLine>
+          -
+            kind: Method
+            name: Release
             type: Task
+            parameters:
+              -
+                name: orderId
+                type: string
+          -
+            kind: Method
+            name: ReserveStock
+            type: Task<StockReservationReply>
             parameters:
               -
                 name: request
                 type: StockReservationRequest
         metrics:
-          loc: 68
-          lloc: 42
-          cc: 6
-          cogc: 4
+          cc: 3
+          cogc: 0
+          lloc: 30
+          loc: 33
+          maxCc: 1
+          maxCogC: 0
           methods: 3
-          maxCc: 4
-          maxCogC: 2
         name: StockReservationClient
-        source: Ordering/OrderService/OrderService.cs
+        source: evals/sample-data/Ordering/OrderService/OrderService.cs
       -
         constructors:
           -
@@ -675,452 +1146,191 @@ apps:
           -
             kind: Method
             name: CalculateTax
-            type: Task
+            type: Task<TaxEngineReply>
             parameters:
               -
                 name: request
                 type: TaxEngineRequest
         metrics:
-          loc: 108
-          lloc: 94
-          cc: 18
-          cogc: 13
-          methods: 7
-          maxCc: 4
-          maxCogC: 5
+          cc: 2
+          cogc: 0
+          lloc: 18
+          loc: 18
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
         name: TaxEngineClient
-        source: Ordering/OrderService/OrderService.cs
+        source: evals/sample-data/Ordering/OrderService/OrderService.cs
     metrics:
-      types: 27
+      annotatedLloc: 173
       annotatedTypes: 5
-      annotatedLloc: 395
-      loc: 921
-      lloc: 733
-      cc: 113
-      cogc: 186
-      methods: 230
-      maxCc: 13
-      maxCogC: 9
+      cc: 209
+      cogc: 63
+      lloc: 941
+      loc: 1064
+      maxCc: 6
+      maxCogC: 5
+      methods: 122
+      types: 96
     shared:
       own:
-        types: 24
+        annotatedLloc: 173
         annotatedTypes: 5
-        annotatedLloc: 395
-        loc: 777
-        lloc: 623
-        cc: 94
-        cogc: 175
-        methods: 214
-        maxCc: 13
-        maxCogC: 9
+        cc: 180
+        cogc: 56
+        lloc: 873
+        loc: 978
+        maxCc: 6
+        maxCogC: 5
+        methods: 106
+        types: 94
       types:
-        - name: Money
-          source: Ordering/Common/Money.cs
+        -
           metrics:
-            loc: 64
-            lloc: 48
-            cc: 9
-            cogc: 6
-            methods: 8
+            cc: 14
+            cogc: 4
+            lloc: 23
+            loc: 27
+            maxCc: 6
+            maxCogC: 2
+            methods: 4
+          name: Address
+          source: evals/sample-data/Ordering/Common/Address.cs
+        -
+          metrics:
+            cc: 15
+            cogc: 3
+            lloc: 45
+            loc: 59
             maxCc: 3
             maxCogC: 2
-        - name: Address
-          source: Ordering/Common/Address.cs
-          metrics:
-            loc: 52
-            lloc: 40
-            cc: 6
-            cogc: 3
-            methods: 5
-            maxCc: 2
-            maxCogC: 1
-        - name: OrderStatus
-          source: Ordering/Common/OrderStatus.cs
-          metrics:
-            loc: 28
-            lloc: 22
-            cc: 4
-            cogc: 2
-            methods: 3
-            maxCc: 2
-            maxCogC: 1
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
             methods: 12
-            maxCc: 11
-            maxCogC: 17
+          name: Money
+          source: evals/sample-data/Ordering/Common/Money.cs
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: OrderService
-      tags:
-        - orders
-        - event-driven
       description: Owns the lifecycle of an order
       system: Ordering
-      repository: shop/orderservice
+      repository: https://github.com/shop/orderservice
       owner: Ordering team
       tech: .NET 10
       kind: Service
       lifecycle: production
       tier: '1'
+      tags:
+        - event-driven
+        - orders
     responsibilities:
       -
         description: Creates and updates orders
         componentName: OrderService
-        componentSource: Ordering/OrderService/OrderService.cs
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
         tags:
           - saga
       -
         description: Announces order events
         componentName: OrderService
-        componentSource: Ordering/OrderService/OrderService.cs
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
       -
         description: Reserves stock for an order
         componentName: OrderService
-        componentSource: Ordering/OrderService/OrderService.cs
+        componentSource: evals/sample-data/Ordering/OrderService/OrderService.cs
     language: dotnet
   -
     collaborators: []
-    metrics:
-      types: 18
-      annotatedTypes: 1
-      annotatedLloc: 67
-      loc: 290
-      lloc: 220
-      cc: 76
-      cogc: 99
-      methods: 40
-      maxCc: 3
-      maxCogC: 4
-    shared:
-      own:
-        types: 18
-        annotatedTypes: 1
-        annotatedLloc: 67
-        loc: 290
-        lloc: 220
-        cc: 76
-        cogc: 99
-        methods: 40
-        maxCc: 3
-        maxCogC: 4
-      types: []
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
-    app:
-      name: OrdersDb
-      tags:
-        - orders
-        - pii
-        - storage
-      description: Store for orders
-      system: Ordering
-      repository: shop/ordersdb
-      owner: Ordering team
-      tech: PostgreSQL
-      kind: Database
-      lifecycle: production
-      tier: '1'
-    responsibilities:
-      -
-        description: Stores orders
-        componentName: OrdersDb
-        componentSource: Ordering/OrdersDb/OrdersDb.cs
-  -
-    collaborators: []
-    metrics:
-      types: 15
-      annotatedTypes: 1
-      annotatedLloc: 31
-      loc: 292
-      lloc: 157
-      cc: 71
-      cogc: 56
-      methods: 33
-      maxCc: 5
-      maxCogC: 5
-    shared:
-      own:
-        types: 15
-        annotatedTypes: 1
-        annotatedLloc: 31
-        loc: 292
-        lloc: 157
-        cc: 71
-        cogc: 56
-        methods: 33
-        maxCc: 5
-        maxCogC: 5
-      types: []
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
-    app:
-      name: OrderEvents
-      tags:
-        - event-driven
-        - orders
-      description: Stream of order lifecycle events
-      system: Ordering
-      repository: shop/orderevents
-      owner: Ordering team
-      tech: Kafka
-      kind: Queue
-      lifecycle: production
-      tier: '1'
-    responsibilities:
-      -
-        description: Carries order lifecycle events
-        componentName: OrderEvents
-        componentSource: Ordering/OrderEvents/OrderEvents.cs
-  -
-    collaborators:
-      -
-        direction: Upstream
-        interaction: Consumes
-        tech: Kafka
-        protocol: Kafka
-        dataDescription: Consume orders
-        description: Stream of order lifecycle events
-        name: OrderEvents
-        system: Ordering
-        relationship: Internal
-        componentName: OrderEventsClient
-        componentSource: Ordering/OrderReadModel/OrderReadModel.cs
-        repository: shop/orderevents
-        owner: Ordering team
-      -
-        direction: Downstream
-        tech: PostgreSQL
-        protocol: PostgreSQL
-        dataDescription: Project orders
-        description: Store for the order read model
-        name: OrdersViewDb
-        system: Ordering
-        relationship: Internal
-        componentName: OrdersViewDbClient
-        componentSource: Ordering/OrderReadModel/OrderReadModel.cs
-        repository: shop/ordersviewdb
-        owner: Ordering team
     components:
       -
-        constructors:
-          -
-            -
-              name: orderEvents
-              type: OrderEventsClient
-            -
-              name: ordersViewDb
-              type: OrdersViewDbClient
-        dependencies:
-          -
-            name: OrderEventsClient
-            source: Ordering/OrderReadModel/OrderReadModel.cs
-            via: []
-          -
-            name: OrdersViewDbClient
-            source: Ordering/OrderReadModel/OrderReadModel.cs
-            via: []
+        constructors: []
         members:
           -
-            kind: Method
-            name: Project
-            type: Task
-            parameters:
-              -
-                name: orderEvent
-                type: OrderEvent
+            kind: Field
+            name: CreateTable
+            type: string
+          -
+            kind: Field
+            name: Table
+            type: string
+          -
+            kind: Field
+            name: Upsert
+            type: string
         metrics:
-          loc: 171
-          lloc: 150
-          cc: 29
-          cogc: 35
-          methods: 9
-          maxCc: 8
-          maxCogC: 11
-        name: OrderReadModel
-        source: Ordering/OrderReadModel/OrderReadModel.cs
-      -
-        constructors:
-          -
-            -
-              name: consumer
-              type: IConsumer<string, string>
-        members:
-          -
-            kind: Method
-            name: ConsumeOrders
-            type: Task
-            parameters:
-              -
-                name: request
-                type: OrderEventsRequest
-        metrics:
-          loc: 250
-          lloc: 214
-          cc: 16
-          cogc: 19
-          methods: 12
-          maxCc: 2
-          maxCogC: 2
-        name: OrderEventsClient
-        source: Ordering/OrderReadModel/OrderReadModel.cs
-      -
-        constructors:
-          -
-            -
-              name: dataSource
-              type: NpgsqlDataSource
-        members:
-          -
-            kind: Method
-            name: ProjectOrders
-            type: Task
-            parameters:
-              -
-                name: request
-                type: OrdersViewDbRequest
-        metrics:
-          loc: 143
-          lloc: 117
-          cc: 27
-          cogc: 35
-          methods: 9
-          maxCc: 8
-          maxCogC: 10
-        name: OrdersViewDbClient
-        source: Ordering/OrderReadModel/OrderReadModel.cs
+          cc: 0
+          cogc: 0
+          lloc: 24
+          loc: 26
+          maxCc: 0
+          maxCogC: 0
+          methods: 0
+        name: OrdersViewDb
+        source: evals/sample-data/Ordering/OrdersViewDb/OrdersViewDb.cs
     metrics:
-      types: 11
-      annotatedTypes: 3
-      annotatedLloc: 481
-      loc: 692
-      lloc: 569
-      cc: 120
-      cogc: 110
-      methods: 48
-      maxCc: 8
-      maxCogC: 11
-    shared:
-      own:
-        types: 11
-        annotatedTypes: 3
-        annotatedLloc: 481
-        loc: 692
-        lloc: 569
-        cc: 120
-        cogc: 110
-        methods: 48
-        maxCc: 8
-        maxCogC: 11
-      types: []
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
-    app:
-      name: OrderReadModel
-      tags:
-        - event-driven
-        - cqrs
-      description: Query-friendly view of orders
-      system: Ordering
-      repository: shop/orderreadmodel
-      owner: Ordering team
-      tech: .NET 10
-      kind: Worker
-      lifecycle: production
-      tier: '2'
-    responsibilities:
-      -
-        description: Projects order events into the read model
-        componentName: OrderReadModel
-        componentSource: Ordering/OrderReadModel/OrderReadModel.cs
-    language: dotnet
-  -
-    collaborators: []
-    metrics:
-      types: 17
+      annotatedLloc: 24
       annotatedTypes: 1
-      annotatedLloc: 75
-      loc: 340
-      lloc: 219
-      cc: 161
-      cogc: 208
-      methods: 59
-      maxCc: 4
-      maxCogC: 5
+      cc: 17
+      cogc: 4
+      lloc: 144
+      loc: 159
+      maxCc: 3
+      maxCogC: 2
+      methods: 13
+      types: 17
     shared:
       own:
-        types: 17
+        annotatedLloc: 24
         annotatedTypes: 1
-        annotatedLloc: 75
-        loc: 340
-        lloc: 219
-        cc: 161
-        cogc: 208
-        methods: 59
-        maxCc: 4
-        maxCogC: 5
+        cc: 17
+        cogc: 4
+        lloc: 144
+        loc: 159
+        maxCc: 3
+        maxCogC: 2
+        methods: 13
+        types: 17
       types: []
       unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
+        -
           metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
-            methods: 12
-            maxCc: 11
-            maxCogC: 17
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: OrdersViewDb
-      tags:
-        - cqrs
-        - storage
       description: Store for the order read model
       system: Ordering
-      repository: shop/ordersviewdb
+      repository: https://github.com/shop/ordersviewdb
       owner: Ordering team
       tech: PostgreSQL
       kind: Database
       lifecycle: production
       tier: '2'
+      tags:
+        - cqrs
+        - storage
     responsibilities:
       -
         description: Stores the order read model
         componentName: OrdersViewDb
-        componentSource: Ordering/OrdersViewDb/OrdersViewDb.cs
+        componentSource: evals/sample-data/Ordering/OrdersViewDb/OrdersViewDb.cs
+    language: dotnet
   -
     collaborators:
       -
@@ -1133,8 +1343,8 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: OrderServiceClient
-        componentSource: Ordering/ReturnsApi/ReturnsApi.cs
-        repository: shop/orderservice
+        componentSource: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
+        repository: https://github.com/shop/orderservice
         owner: Ordering team
       -
         direction: Downstream
@@ -1146,9 +1356,11 @@ apps:
         system: Billing
         relationship: Internal
         componentName: RefundServiceClient
-        componentSource: Ordering/ReturnsApi/ReturnsApi.cs
-        repository: shop/refundservice
+        componentSource: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
+        repository: https://github.com/shop/refundservice
         owner: Billing team
+        responsibilities:
+          - Refunds a charge and reverses its ledger entries
       -
         direction: Downstream
         tech: SAP
@@ -1159,7 +1371,7 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: LegacyErpClient
-        componentSource: Ordering/ReturnsApi/ReturnsApi.cs
+        componentSource: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
         repository: ''
         owner: ''
     components:
@@ -1178,15 +1390,15 @@ apps:
         dependencies:
           -
             name: LegacyErpClient
-            source: Ordering/ReturnsApi/ReturnsApi.cs
+            source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
             via: []
           -
             name: OrderServiceClient
-            source: Ordering/ReturnsApi/ReturnsApi.cs
+            source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
             via: []
           -
             name: RefundServiceClient
-            source: Ordering/ReturnsApi/ReturnsApi.cs
+            source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
             via: []
         members:
           -
@@ -1201,15 +1413,15 @@ apps:
                 name: reason
                 type: string
         metrics:
-          loc: 165
-          lloc: 131
-          cc: 51
-          cogc: 46
-          methods: 13
-          maxCc: 11
-          maxCogC: 8
+          cc: 6
+          cogc: 5
+          lloc: 27
+          loc: 32
+          maxCc: 6
+          maxCogC: 5
+          methods: 1
         name: ReturnsApi
-        source: Ordering/ReturnsApi/ReturnsApi.cs
+        source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
       -
         constructors:
           -
@@ -1220,21 +1432,21 @@ apps:
           -
             kind: Method
             name: LookUpOrder
-            type: Task
+            type: Task<OrderSnapshot>
             parameters:
               -
                 name: request
                 type: OrderServiceRequest
         metrics:
-          loc: 157
-          lloc: 134
-          cc: 54
-          cogc: 54
-          methods: 12
-          maxCc: 8
-          maxCogC: 6
+          cc: 2
+          cogc: 0
+          lloc: 17
+          loc: 17
+          maxCc: 2
+          maxCogC: 0
+          methods: 1
         name: OrderServiceClient
-        source: Ordering/ReturnsApi/ReturnsApi.cs
+        source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
       -
         constructors:
           -
@@ -1245,21 +1457,21 @@ apps:
           -
             kind: Method
             name: Refund
-            type: Task
+            type: Task<RefundServiceReply>
             parameters:
               -
                 name: request
                 type: RefundServiceRequest
         metrics:
-          loc: 88
-          lloc: 48
-          cc: 4
-          cogc: 3
-          methods: 2
-          maxCc: 3
-          maxCogC: 3
+          cc: 1
+          cogc: 0
+          lloc: 20
+          loc: 20
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
         name: RefundServiceClient
-        source: Ordering/ReturnsApi/ReturnsApi.cs
+        source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
       -
         constructors:
           -
@@ -1276,92 +1488,95 @@ apps:
                 name: request
                 type: LegacyErpRequest
         metrics:
-          loc: 149
-          lloc: 131
-          cc: 10
-          cogc: 7
-          methods: 7
-          maxCc: 4
-          maxCogC: 3
+          cc: 1
+          cogc: 0
+          lloc: 18
+          loc: 18
+          maxCc: 1
+          maxCogC: 0
+          methods: 1
         name: LegacyErpClient
-        source: Ordering/ReturnsApi/ReturnsApi.cs
+        source: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
     metrics:
-      types: 11
+      annotatedLloc: 82
       annotatedTypes: 4
-      annotatedLloc: 444
-      loc: 770
-      lloc: 587
-      cc: 144
-      cogc: 162
-      methods: 88
-      maxCc: 11
-      maxCogC: 8
+      cc: 175
+      cogc: 51
+      lloc: 739
+      loc: 825
+      maxCc: 6
+      maxCogC: 5
+      methods: 98
+      types: 86
     shared:
       own:
-        types: 9
+        annotatedLloc: 82
         annotatedTypes: 4
-        annotatedLloc: 444
-        loc: 654
-        lloc: 499
-        cc: 129
-        cogc: 153
-        methods: 75
-        maxCc: 11
-        maxCogC: 8
+        cc: 146
+        cogc: 44
+        lloc: 671
+        loc: 739
+        maxCc: 6
+        maxCogC: 5
+        methods: 82
+        types: 84
       types:
-        - name: Money
-          source: Ordering/Common/Money.cs
+        -
           metrics:
-            loc: 64
-            lloc: 48
-            cc: 9
-            cogc: 6
-            methods: 8
+            cc: 14
+            cogc: 4
+            lloc: 23
+            loc: 27
+            maxCc: 6
+            maxCogC: 2
+            methods: 4
+          name: Address
+          source: evals/sample-data/Ordering/Common/Address.cs
+        -
+          metrics:
+            cc: 15
+            cogc: 3
+            lloc: 45
+            loc: 59
             maxCc: 3
             maxCogC: 2
-        - name: Address
-          source: Ordering/Common/Address.cs
-          metrics:
-            loc: 52
-            lloc: 40
-            cc: 6
-            cogc: 3
-            methods: 5
-            maxCc: 2
-            maxCogC: 1
-      unplaced:
-        - name: LegacyPricingRules
-          source: Ordering/Common/LegacyPricingRules.cs
-          metrics:
-            loc: 190
-            lloc: 150
-            cc: 38
-            cogc: 61
             methods: 12
-            maxCc: 11
-            maxCogC: 17
+          name: Money
+          source: evals/sample-data/Ordering/Common/Money.cs
+      unplaced:
+        -
+          metrics:
+            cc: 70
+            cogc: 45
+            lloc: 153
+            loc: 177
+            maxCc: 9
+            maxCogC: 8
+            methods: 16
+          name: LegacyPricingRules
+          source: evals/sample-data/Ordering/Common/LegacyPricingRules.cs
     app:
       name: ReturnsApi
-      tags:
-        - returns
-        - customer-facing
       description: Handles customer returns
       system: Ordering
-      repository: shop/returnsapi
+      repository: https://github.com/shop/returnsapi
       owner: Ordering team
       tech: .NET 8
       kind: Api
       lifecycle: experimental
       tier: '3'
+      tags:
+        - customer-facing
+        - returns
     responsibilities:
       -
         description: Accepts return requests
         componentName: ReturnsApi
-        componentSource: Ordering/ReturnsApi/ReturnsApi.cs
+        componentSource: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
       -
         description: Triggers refunds
         componentName: ReturnsApi
-        componentSource: Ordering/ReturnsApi/ReturnsApi.cs
+        componentSource: evals/sample-data/Ordering/ReturnsApi/ReturnsApi.cs
     language: dotnet
 detail: members
 systems:
@@ -1369,4 +1584,4 @@ systems:
     name: Ordering
     description: Takes customer orders from checkout to a paid, shippable order
     owner: Ordering team
-version: '0.15'
+version: '0.16'

@@ -4,15 +4,6 @@ public record BasketLine(string Sku, int Quantity, decimal UnitPrice, string Tax
 
 public record Basket(string Id, string CustomerId, string Currency, IReadOnlyList<BasketLine> Lines, string? PaymentReference);
 
-public enum OrderStatus
-{
-    Placed,
-    Paid,
-    Dispatched,
-    Delivered,
-    Cancelled
-}
-
 public record OrderLine(string Sku, int Quantity, decimal UnitPrice, decimal Tax);
 
 public record Order(

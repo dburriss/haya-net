@@ -9,7 +9,8 @@ using Haya;
     Technology = "Kafka",
     Kind = AppKind.Queue,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "event-driven", "orders" })]
 
 namespace Shop.Ordering.OrderEvents;
 

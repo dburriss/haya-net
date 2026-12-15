@@ -11,7 +11,8 @@ using Haya;
     Technology = ".NET 8",
     Kind = AppKind.Api,
     Lifecycle = "experimental",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "returns", "customer-facing" })]
 
 namespace Shop.Ordering.ReturnsApi;
 
@@ -76,7 +77,8 @@ public class OrderServiceClient(HttpClient http)
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/refundservice",
-    Owner = "Billing team")]
+    Owner = "Billing team",
+    Responsibilities = new[] { "Refunds a charge and reverses its ledger entries" })]
 public class RefundServiceClient(HttpClient http)
 {
     public async Task<RefundServiceReply> Refund(RefundServiceRequest request)

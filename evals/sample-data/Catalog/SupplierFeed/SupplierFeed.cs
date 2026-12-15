@@ -9,11 +9,12 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "deprecated",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "legacy", "suppliers", "external-integration" })]
 
 namespace Shop.Catalog.SupplierFeed;
 
-[Responsibility(Description = "Receives supplier files")]
+[Responsibility(Description = "Receives supplier files", Tags = new[] { "legacy" })]
 public class SupplierFeed
 {
     private readonly FeedGate _gate = new();

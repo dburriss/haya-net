@@ -9,11 +9,12 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "experimental",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "fraud", "ml" })]
 
 namespace Shop.Billing.FraudModel;
 
-[Responsibility(Description = "Predicts fraud risk")]
+[Responsibility(Description = "Predicts fraud risk", Tags = new[] { "ml" })]
 public class FraudModel
 {
     private readonly Weights _weights = Weights.Current;

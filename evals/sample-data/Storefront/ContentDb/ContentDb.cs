@@ -9,7 +9,8 @@ using Haya;
     Technology = "PostgreSQL",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "content", "storage" })]
 
 namespace Shop.Storefront.ContentDb;
 

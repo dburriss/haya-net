@@ -3,6 +3,10 @@ using Grpc.Net.Client;
 using Haya;
 using MongoDB.Driver;
 
+[assembly: Haya.System("Catalog",
+    Description = "Holds the product data and stock levels the shop sells from",
+    Owner = "Catalog team")]
+
 [assembly: App(
     Name = "CatalogApi",
     Description = "Serves product data",
@@ -12,11 +16,20 @@ using MongoDB.Driver;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "catalog", "customer-facing" })]
 
 namespace Shop.Catalog.CatalogApi;
 
 [Responsibility(Description = "Serves products and categories")]
+[User("Shopping Assistant",
+    Kind = AppKind.Agent,
+    Technology = "LLM",
+    Protocol = "HTTPS",
+    DataDescription = "Looks up products",
+    Description = "A partner's LLM assistant that answers shoppers' product questions",
+    Relationship = Relationship.External,
+    Responsibilities = new[] { "Serves products and categories" })]
 public class CatalogApi(CatalogDbClient catalogDb, ProductQuery products)
 {
     public async Task<ProductView?> GetProduct(string id)
@@ -84,7 +97,8 @@ public class CatalogDbClient(IMongoDatabase db)
     System = "Catalog",
     Relationship = Relationship.Internal,
     Repository = "shop/pricingservice",
-    Owner = "Catalog team")]
+    Owner = "Catalog team",
+    Responsibilities = new[] { "Applies pricing rules to prices" })]
 public class PricingServiceClient(GrpcChannel channel)
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(1);
@@ -103,7 +117,8 @@ public class PricingServiceClient(GrpcChannel channel)
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stocklevels",
-    Owner = "Warehouse team")]
+    Owner = "Warehouse team",
+    Responsibilities = new[] { "Reports stock levels" })]
 public class StockLevelsClient(HttpClient http)
 {
     // The warehouse answers slowly under load. A product page is not worth waiting for it.

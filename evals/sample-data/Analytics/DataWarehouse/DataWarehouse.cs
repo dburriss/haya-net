@@ -9,7 +9,8 @@ using Haya;
     Technology = "BigQuery",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "analytics", "storage", "pii" })]
 
 namespace Shop.Analytics.DataWarehouse;
 

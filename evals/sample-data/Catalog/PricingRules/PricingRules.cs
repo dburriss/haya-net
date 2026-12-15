@@ -9,11 +9,12 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "pricing", "rules-engine" })]
 
 namespace Shop.Catalog.PricingRules;
 
-[Responsibility(Description = "Stores and serves pricing rules")]
+[Responsibility(Description = "Stores and serves pricing rules", Tags = new[] { "discounts", "rules-engine" })]
 public class PricingRules
 {
     // Tomorrow's prices are handed out a day early so the pricing service has them cached when they start.

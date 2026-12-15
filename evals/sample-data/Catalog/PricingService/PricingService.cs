@@ -10,7 +10,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "pricing" })]
 
 namespace Shop.Catalog.PricingService;
 

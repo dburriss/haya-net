@@ -9,7 +9,8 @@ using Haya;
     Technology = "MongoDB",
     Kind = AppKind.Database,
     Lifecycle = "experimental",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "reviews", "pii", "storage" })]
 
 namespace Shop.Catalog.ReviewsDb;
 

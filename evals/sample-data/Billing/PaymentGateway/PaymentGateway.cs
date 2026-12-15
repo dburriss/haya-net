@@ -11,7 +11,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "payments", "pci", "external-integration" })]
 
 namespace Shop.Billing.PaymentGateway;
 

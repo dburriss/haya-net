@@ -12,7 +12,12 @@ using Npgsql;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "shipping", "customer-facing" })]
+
+[assembly: Haya.System("Shipping",
+    Description = "Books carriers and tracks parcels from the warehouse to the customer",
+    Owner = "Shipping team")]
 
 namespace Shop.Shipping.ShipmentApi;
 
@@ -143,7 +148,8 @@ public class CarrierGatewayClient(HttpClient http)
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
-    Owner = "Ordering team")]
+    Owner = "Ordering team",
+    Responsibilities = new[] { "Carries order lifecycle events" })]
 public class OrderEventsClient(IConsumer<string, string> consumer)
 {
     private const string Topic = "ordering.order-events.v1";

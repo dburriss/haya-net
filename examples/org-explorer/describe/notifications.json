@@ -12,43 +12,47 @@
           "system": "SendGrid",
           "relationship": "External",
           "componentName": "SendGridClient",
-          "componentSource": "Notifications/EmailGateway/EmailGateway.ts",
+          "componentSource": "evals/sample-data/Notifications/EmailGateway/EmailGateway.cs",
           "repository": "",
           "owner": ""
         }
       ],
       "metrics": {
-        "types": 9,
+        "annotatedLloc": 58,
         "annotatedTypes": 2,
-        "annotatedLloc": 72,
-        "loc": 221,
-        "lloc": 142,
-        "cc": 27,
-        "cogc": 22,
-        "methods": 6,
-        "maxCc": 10,
-        "maxCogC": 6
+        "cc": 94,
+        "cogc": 51,
+        "lloc": 476,
+        "loc": 550,
+        "maxCc": 7,
+        "maxCogC": 9,
+        "methods": 46,
+        "types": 55
       },
       "app": {
         "name": "EmailGateway",
-        "tags": ["email", "external-integration", "pii"],
         "description": "Sends email to customers",
         "system": "Notifications",
-        "repository": "shop/emailgateway",
+        "repository": "https://github.com/shop/emailgateway",
         "owner": "Notifications team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "2"
+        "tier": "2",
+        "tags": [
+          "email",
+          "external-integration",
+          "pii"
+        ]
       },
       "responsibilities": [
         {
           "description": "Sends transactional email",
           "componentName": "EmailGateway",
-          "componentSource": "Notifications/EmailGateway/EmailGateway.ts"
+          "componentSource": "evals/sample-data/Notifications/EmailGateway/EmailGateway.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
     },
     {
       "collaborators": [
@@ -62,43 +66,47 @@
           "system": "Twilio",
           "relationship": "External",
           "componentName": "TwilioClient",
-          "componentSource": "Notifications/SmsGateway/SmsGateway.ts",
+          "componentSource": "evals/sample-data/Notifications/SmsGateway/SmsGateway.cs",
           "repository": "",
           "owner": ""
         }
       ],
       "metrics": {
-        "types": 14,
+        "annotatedLloc": 37,
         "annotatedTypes": 2,
-        "annotatedLloc": 62,
-        "loc": 330,
-        "lloc": 194,
-        "cc": 21,
-        "cogc": 24,
-        "methods": 7,
-        "maxCc": 5,
-        "maxCogC": 4
+        "cc": 105,
+        "cogc": 46,
+        "lloc": 486,
+        "loc": 564,
+        "maxCc": 6,
+        "maxCogC": 6,
+        "methods": 59,
+        "types": 62
       },
       "app": {
         "name": "SmsGateway",
-        "tags": ["sms", "external-integration", "pii"],
         "description": "Sends text messages to customers",
         "system": "Notifications",
-        "repository": "shop/smsgateway",
+        "repository": "https://github.com/shop/smsgateway",
         "owner": "Notifications team",
-        "tech": "Node.js",
+        "tech": ".NET 10",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "3"
+        "tier": "3",
+        "tags": [
+          "external-integration",
+          "pii",
+          "sms"
+        ]
       },
       "responsibilities": [
         {
           "description": "Sends text messages",
           "componentName": "SmsGateway",
-          "componentSource": "Notifications/SmsGateway/SmsGateway.ts"
+          "componentSource": "evals/sample-data/Notifications/SmsGateway/SmsGateway.cs"
         }
       ],
-      "language": "javascript"
+      "language": "dotnet"
     }
   ],
   "detail": "apps",
@@ -109,5 +117,5 @@
       "owner": "Notifications team"
     }
   ],
-  "version": "0.15"
+  "version": "0.16"
 }

@@ -6,7 +6,7 @@
 //
 // Compared: the set of apps (by name), the app fields (except tech), responsibilities (as sets) and collaborators
 // (as sets, every field). Ignored: tech in app, language, components, members and constructors. Sources are normalised:
-// the `evals/sample-data/` prefix is removed and `.ts` is read as `.cs`.
+// the `evals/sample-data/` prefix is removed, `.ts` is read as `.cs`, a repository URL `https://github.com/x/y` is read as `x/y` and tags are compared as sorted sets.
 // With --members, each expected component's dependencies (name, source, via) are also compared, using `describe -d members`.
 //
 // Usage: bun evals/sample-data/check.ts [--tool <Haya.Tool.dll>] [--no-build] [--members] [--system <Name>]
@@ -125,6 +125,11 @@ async function describeApp(app: App, outDir: string, detail?: "members"): Promis
 
 const norm = (s: unknown) => String(s ?? "").replace(/^evals\/sample-data\//, "").replace(/\.ts$/, ".cs");
 
+/// The tool writes a repository as a URL (`https://github.com/shop/x`); the code may say `shop/x`. Both are the same repository.
+/// The tool lowercases and sorts tags; compare them as sets.
+const tagSet = (v: unknown) => (Array.isArray(v) ? v : String(v).split(",")).map((t) => String(t).trim().toLowerCase()).sort().join(",");
+const repo = (s: unknown) => String(s ?? "").replace(/^https:\/\/github\.com\//, "");
+
 /// A stable key for an object: sorted fields, empty values dropped (so a missing field and "" are the same), sources
 /// normalised.
 function keyOf(o: Record<string, unknown>): string {
@@ -132,7 +137,7 @@ function keyOf(o: Record<string, unknown>): string {
   for (const k of Object.keys(o).sort()) {
     const v = o[k];
     if (v === undefined || v === null || v === "") continue;
-    out[k] = k === "componentSource" || k === "source" ? norm(v) : String(v);
+    out[k] = k === "componentSource" || k === "source" ? norm(v) : k === "repository" ? repo(v) : k === "tags" ? tagSet(v) : String(v);
   }
   return JSON.stringify(out);
 }
@@ -160,8 +165,9 @@ function compareApps(expectedApps: any[], actualApps: any[]): string[] {
     const metaKeys = new Set([...Object.keys(e.app ?? {}), ...Object.keys(a.app ?? {})]);
     for (const f of [...metaKeys].sort()) {
       if (IGNORED_META.has(f)) continue;
-      const ev = String(e.app?.[f] ?? "");
-      const av = String(a.app?.[f] ?? "");
+      const same = f === "repository" ? repo : f === "tags" ? tagSet : String;
+      const ev = same(e.app?.[f] ?? "");
+      const av = same(a.app?.[f] ?? "");
       if (ev !== av) diffs.push(`${prefix} app.${f}: expected "${ev}", got "${av}"`);
     }
 

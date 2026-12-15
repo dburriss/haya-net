@@ -32,4 +32,10 @@ public class ReturnPolicy
         reason == ReturnReason.Faulty || !order.Opened
             ? order.TotalCents
             : (long)Math.Floor(order.TotalCents * (1m - OpenedItemFee));
+
+    public Money RefundAmount(OrderSnapshot order, string currency, ReturnReason reason) =>
+        Money.FromCents(RefundCents(order, reason), currency);
+
+    // The carrier only collects parcels in the Netherlands and Belgium.
+    public bool CanCollectFrom(Address address) => address.IsComplete() && address.Country is "NL" or "BE";
 }

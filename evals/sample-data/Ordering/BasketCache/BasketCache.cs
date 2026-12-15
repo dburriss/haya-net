@@ -9,7 +9,8 @@ using Haya;
     Technology = "Redis",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "caching", "checkout" })]
 
 namespace Shop.Ordering.BasketCache;
 

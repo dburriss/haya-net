@@ -9,7 +9,8 @@ using Haya;
     Technology = "S3",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "media", "storage" })]
 
 namespace Shop.Catalog.ImageStore;
 

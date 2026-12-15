@@ -1,5 +1,5 @@
-// Checks that the invented code metrics in describe/ add up (ADR038, ADR039). The values are authored, not measured, so this is what
-// keeps them believable: run `bun examples/org-explorer/check-metrics.ts` after editing them.
+// Checks that the code metrics in describe/ add up (ADR038, ADR039). The values are measured by `describe --metrics` over evals/sample-data
+// (generate-describe.sh), so this guards the generator and the tool: run `bun examples/org-explorer/check-metrics.ts` after regenerating.
 //   - every app has `metrics`; `types >= annotatedTypes`, `lloc >= annotatedLloc`, `loc >= lloc`, `maxCc <= cc`, `maxCogC <= cogc`
 //   - an app with components (describe --detail members): the classes' lines and complexity fit inside the app's annotated figures
 //   - an app with `shared`: `metrics` is its `own` plus the shared types it reaches (sums add, maxima take the worst)
@@ -19,7 +19,7 @@ const expect = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
 for (const file of readdirSync(dir).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
   const doc = (file.endsWith(".json") ? JSON.parse(text) : Bun.YAML.parse(text)) as { apps: App[]; version: string };
-  expect(doc.version === "0.15", `${file}: version is ${doc.version}, expected 0.15`);
+  expect(doc.version === "0.15" || doc.version === "0.16", `${file}: version is ${doc.version}, expected 0.15 or 0.16`);
   for (const a of doc.apps) {
     const name = `${file}: ${a.app?.name}`;
     const m = a.metrics;

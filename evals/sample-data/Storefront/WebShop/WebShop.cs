@@ -11,12 +11,36 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.WebApp,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "customer-facing", "web" })]
+
+[assembly: Haya.System("Storefront",
+    Description = "The customer-facing web shop and shopper app",
+    Owner = "Storefront team")]
 
 namespace Shop.Storefront.WebShop;
 
 [Responsibility(Description = "Shows the catalogue and search results")]
 [Responsibility(Description = "Runs the basket and checkout journey")]
+[Collaborator(
+    Direction = Direction.Downstream,
+    Technology = ".NET 10",
+    Protocol = "HTTPS",
+    DataDescription = "Place order",
+    Description = "Turns a basket into an order",
+    Name = "CheckoutApi",
+    System = "Ordering",
+    Relationship = Relationship.Internal,
+    Repository = "shop/checkoutapi",
+    Owner = "Ordering team",
+    Responsibilities = new[] { "Validates a checkout" })]
+[User("Customer",
+    Technology = "",
+    Protocol = "",
+    DataDescription = "Browses and buys",
+    Description = "Shops for products",
+    Relationship = Relationship.External,
+    Responsibilities = new[] { "Runs the basket and checkout journey" })]
 public class WebShop(CatalogApiClient catalog, SearchApiClient search, BasketApiClient basket, CheckoutApiClient checkout, AuthApiClient auth)
 {
     private readonly SessionPolicy _sessions = new();
@@ -132,17 +156,6 @@ public class BasketApiClient(HttpClient http)
         await http.GetFromJsonAsync<BasketSummary>($"baskets/{basketId}") ?? new BasketSummary();
 }
 
-[Collaborator(
-    Direction = Direction.Downstream,
-    Technology = ".NET 10",
-    Protocol = "HTTPS",
-    DataDescription = "Place order",
-    Description = "Turns a basket into an order",
-    Name = "CheckoutApi",
-    System = "Ordering",
-    Relationship = Relationship.Internal,
-    Repository = "shop/checkoutapi",
-    Owner = "Ordering team")]
 public class CheckoutApiClient(HttpClient http)
 {
     public async Task<CheckoutReply> PlaceOrder(CheckoutRequest request)
@@ -172,12 +185,6 @@ public class AuthApiClient(HttpClient http)
     }
 }
 
-[User("Customer",
-    Technology = "",
-    Protocol = "",
-    DataDescription = "Browses and buys",
-    Description = "Shops for products",
-    Relationship = Relationship.External)]
 public class Customer
 {
     public string Email { get; init; } = "";

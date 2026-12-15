@@ -10,11 +10,16 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "payments", "pci", "customer-facing" })]
+
+[assembly: Haya.System("Billing",
+    Description = "Takes card payments, raises invoices and issues refunds",
+    Owner = "Billing team")]
 
 namespace Shop.Billing.PaymentsApi;
 
-[Responsibility(Description = "Accepts payment requests")]
+[Responsibility(Description = "Accepts payment requests", Tags = new[] { "card-data", "pci" })]
 public class PaymentsApi(PaymentGatewayClient paymentGateway, VisaClient visa)
 {
     private readonly PaymentValidator _validator = new();
@@ -71,7 +76,8 @@ public class PaymentsApi(PaymentGatewayClient paymentGateway, VisaClient visa)
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/paymentgateway",
-    Owner = "Billing team")]
+    Owner = "Billing team",
+    Responsibilities = new[] { "Authorises and captures card payments" })]
 public class PaymentGatewayClient(HttpClient http)
 {
     public async Task<PaymentGatewayReply> Authorise(PaymentGatewayRequest request)

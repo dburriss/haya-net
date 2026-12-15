@@ -11,7 +11,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.WebApp,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "inventory", "internal-tool" })]
 
 namespace Shop.Warehouse.PickingApp;
 

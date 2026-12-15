@@ -13,6 +13,8 @@ public record PaymentResult(bool Authorised, string? Reference, string? FailureC
 {
     public static PaymentResult Approved(string reference) => new(true, reference, null);
     public static PaymentResult Declined(string code) => new(false, null, code);
+
+    public PaymentRef? AsPaymentRef() => Reference is null ? null : PaymentRef.Parse(Reference);
 }
 
 public class PaymentGatewayRequest

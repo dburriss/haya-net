@@ -10,7 +10,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "fraud", "payments" })]
 
 namespace Shop.Billing.FraudCheck;
 

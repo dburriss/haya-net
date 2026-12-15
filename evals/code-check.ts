@@ -432,23 +432,31 @@ function git(args: string[]): string {
   return r.stdout ?? "";
 }
 
+// The graph itself (apps, owners, kinds, edges, `via`) is checked by sample-data/check.ts (--arch). This guard keeps the sample code
+// additive: existing lines may only be extended (a property appended to an attribute, a closing `)]` turned into `,`), new files carry
+// no attribute, and the only new project files are the shared projects of a system (`<System>/Common`, `<System>/Contracts`), which
+// declare no app.
 function archGuard(): string[] {
   const problems: string[] = [];
   const attr = /\[(App|Meta|Responsibility|Collaborator|assembly)\b/;
-  // 1. no attribute line added or removed in the working tree
-  for (const l of git(["diff", "-U0", "--", "evals/sample-data/*.cs"]).split("\n"))
-    if (/^[+-][^+-]/.test(l) && attr.test(l)) problems.push(`attribute line in diff: ${l}`);
-  // 2. new (untracked) files carry no attribute, and no project or solution file was added or changed
   const untracked = git(["ls-files", "--others", "--exclude-standard", "--", "evals/sample-data"]).split("\n").filter(Boolean);
   for (const f of untracked) {
-    if (/\.(sln|slnx|csproj|props|targets)$/.test(f)) problems.push(`new project file: ${f}`);
+    if (/\.(sln|slnx|csproj|props|targets)$/.test(f) && !/^evals\/sample-data\/[^/]+\/(Common|Contracts)\//.test(f)) problems.push(`new project file: ${f}`);
     if (f.endsWith(".cs") && attr.test(readFileSync(join(repoRoot, f), "utf8"))) problems.push(`attribute in new file: ${f}`);
   }
   const changed = git(["diff", "--name-only", "--", "evals/sample-data"]).split("\n").filter(Boolean);
-  for (const f of changed) if (/\.(sln|slnx|csproj|props|targets|cs)$/.test(f)) problems.push(`existing code or project file modified: ${f}`);
-  // 3. existing planted facts are not moved: edits to tracked files are pure additions (plus the closing brace of a JSON file)
-  const removed = git(["diff", "-U0", "--", "evals/sample-data/*.cs"]).split("\n").filter((l) => /^-[^-]/.test(l));
-  for (const l of removed) if (l.slice(1).trim() !== "}") problems.push(`line removed or changed: ${l.trim()}`);
+  for (const f of changed) if (/\.(props|targets)$/.test(f)) problems.push(`shared build file modified: ${f}`);
+  const diff = git(["diff", "-U0", "--", "evals/sample-data/*.cs"]).split("\n");
+  // lines moved into a new file (a type that became a shared type) count as added
+  const added = [
+    ...diff.filter((l) => /^\+[^+]/.test(l)).map((l) => l.slice(1)),
+    ...untracked.filter((f) => f.endsWith(".cs")).flatMap((f) => readFileSync(join(repoRoot, f), "utf8").split("\n")),
+  ];
+  const stem = (l: string) => l.trim().replace(/(\)\]|\)|,)$/, "").trim();
+  for (const l of diff.filter((l) => /^-[^-]/.test(l)).map((l) => l.slice(1))) {
+    if (l.trim() === "}") continue;
+    if (!added.some((x) => x.includes(stem(l)))) problems.push(`line removed or changed: ${l.trim()}`);
+  }
   return problems;
 }
 
@@ -564,7 +572,7 @@ if (argv.includes("--validate")) {
 
   const arch = archGuard();
   for (const p of arch) fail(`architecture: ${p}`);
-  if (!arch.length) console.log("ok    architecture: no attribute, project or solution file touched; existing lines only extended");
+  if (!arch.length) console.log("ok    architecture: existing lines only extended, no new project file but shared projects");
 
   if (argv.includes("--arch")) {
     const r = spawnSync("bun", [join(sampleDir, "check.ts"), "--no-build"], { cwd: repoRoot, encoding: "utf8" });

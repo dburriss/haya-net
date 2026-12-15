@@ -10,11 +10,12 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "checkout", "payments", "customer-facing" })]
 
 namespace Shop.Ordering.CheckoutApi;
 
-[Responsibility(Description = "Validates a checkout")]
+[Responsibility(Description = "Validates a checkout", Tags = new[] { "payments" })]
 [Responsibility(Description = "Coordinates payment and the fraud check")]
 public class CheckoutApi(OrderServiceClient orderService, CheckoutHandler checkout)
 {
@@ -47,7 +48,8 @@ public class CheckoutApi(OrderServiceClient orderService, CheckoutHandler checko
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderservice",
-    Owner = "Ordering team")]
+    Owner = "Ordering team",
+    Responsibilities = new[] { "Creates and updates orders" })]
 public class OrderServiceClient(HttpClient http)
 {
     public async Task<OrderServiceQuote> Quote(string basketId) =>
@@ -71,7 +73,8 @@ public class OrderServiceClient(HttpClient http)
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/paymentsapi",
-    Owner = "Billing team")]
+    Owner = "Billing team",
+    Responsibilities = new[] { "Accepts payment requests" })]
 public class PaymentsApiClient(HttpClient http) : IPaymentPort
 {
     private const int MaxAttempts = 3;
@@ -113,7 +116,8 @@ public class PaymentsApiClient(HttpClient http) : IPaymentPort
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/fraudcheck",
-    Owner = "Billing team")]
+    Owner = "Billing team",
+    Responsibilities = new[] { "Returns a fraud score for an order" })]
 public class FraudCheckClient(HttpClient http)
 {
     public async Task<FraudCheckReply> ScoreOrder(FraudCheckRequest request)

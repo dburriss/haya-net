@@ -11,11 +11,20 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "payments", "returns" })]
 
 namespace Shop.Billing.RefundService;
 
 [Responsibility(Description = "Refunds a charge and reverses its ledger entries")]
+[User("Support Agent",
+    Kind = AppKind.Agent,
+    Technology = "LLM",
+    Protocol = "HTTPS",
+    DataDescription = "Issues refunds",
+    Description = "LLM agent that handles refund requests from customers",
+    Relationship = Relationship.Internal,
+    Responsibilities = new[] { "Refunds a charge and reverses its ledger entries" })]
 public class RefundService(PaymentGatewayClient paymentGateway, LedgerServiceClient ledgerService)
 {
     private readonly RefundPolicy _policy = new();
@@ -80,7 +89,8 @@ public class PaymentGatewayClient(HttpClient http)
     System = "Billing",
     Relationship = Relationship.Internal,
     Repository = "shop/ledgerservice",
-    Owner = "Billing team")]
+    Owner = "Billing team",
+    Responsibilities = new[] { "Posts ledger entries" })]
 public class LedgerServiceClient(GrpcChannel channel)
 {
     public Task<LedgerServiceReply> PostReversal(LedgerServiceRequest request) =>

@@ -10,7 +10,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "shipping", "external-integration" })]
 
 namespace Shop.Shipping.CarrierGateway;
 

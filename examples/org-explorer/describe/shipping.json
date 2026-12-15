@@ -4,119 +4,6 @@
       "collaborators": [
         {
           "direction": "Downstream",
-          "tech": "PostgreSQL",
-          "protocol": "PostgreSQL",
-          "dataDescription": "Persist shipments",
-          "description": "Store for shipments",
-          "name": "ShipmentDb",
-          "system": "Shipping",
-          "relationship": "Internal",
-          "componentName": "ShipmentDbClient",
-          "componentSource": "Shipping/ShipmentApi/ShipmentApi.cs",
-          "repository": "shop/shipmentdb",
-          "owner": "Shipping team"
-        },
-        {
-          "direction": "Downstream",
-          "tech": ".NET 10",
-          "protocol": "HTTPS",
-          "dataDescription": "Book carrier",
-          "description": "Books parcels with carriers",
-          "name": "CarrierGateway",
-          "system": "Shipping",
-          "relationship": "Internal",
-          "componentName": "CarrierGatewayClient",
-          "componentSource": "Shipping/ShipmentApi/ShipmentApi.cs",
-          "repository": "shop/carriergateway",
-          "owner": "Shipping team"
-        },
-        {
-          "direction": "Upstream",
-          "interaction": "Consumes",
-          "tech": "Kafka",
-          "protocol": "Kafka",
-          "dataDescription": "Consume orders",
-          "description": "Stream of order lifecycle events",
-          "name": "OrderEvents",
-          "system": "Ordering",
-          "relationship": "Internal",
-          "componentName": "OrderEventsClient",
-          "componentSource": "Shipping/ShipmentApi/ShipmentApi.cs",
-          "repository": "shop/orderevents",
-          "owner": "Ordering team"
-        }
-      ],
-      "metrics": {
-        "types": 9,
-        "annotatedTypes": 4,
-        "annotatedLloc": 332,
-        "loc": 515,
-        "lloc": 382,
-        "cc": 94,
-        "cogc": 85,
-        "methods": 27,
-        "maxCc": 6,
-        "maxCogC": 5
-      },
-      "app": {
-        "name": "ShipmentApi",
-        "tags": ["shipping", "customer-facing"],
-        "description": "Creates and tracks shipments",
-        "system": "Shipping",
-        "repository": "shop/shipmentapi",
-        "owner": "Shipping team",
-        "tech": ".NET 10",
-        "kind": "Api",
-        "lifecycle": "production",
-        "tier": "1"
-      },
-      "responsibilities": [
-        {
-          "description": "Creates a shipment for each order",
-          "componentName": "ShipmentApi",
-          "componentSource": "Shipping/ShipmentApi/ShipmentApi.cs"
-        }
-      ],
-      "language": "dotnet"
-    },
-    {
-      "collaborators": [],
-      "metrics": {
-        "types": 20,
-        "annotatedTypes": 1,
-        "annotatedLloc": 63,
-        "loc": 366,
-        "lloc": 291,
-        "cc": 65,
-        "cogc": 80,
-        "methods": 20,
-        "maxCc": 8,
-        "maxCogC": 10
-      },
-      "app": {
-        "name": "ShipmentDb",
-        "tags": ["shipping", "storage", "pii"],
-        "description": "Store for shipments",
-        "system": "Shipping",
-        "repository": "shop/shipmentdb",
-        "owner": "Shipping team",
-        "tech": "PostgreSQL",
-        "kind": "Database",
-        "lifecycle": "production",
-        "tier": "1"
-      },
-      "responsibilities": [
-        {
-          "description": "Stores shipments",
-          "componentName": "ShipmentDb",
-          "componentSource": "Shipping/ShipmentDb/ShipmentDb.cs"
-        }
-      ]
-    },
-    {
-      "collaborators": [
-        {
-          "direction": "Downstream",
           "tech": "",
           "protocol": "HTTPS",
           "dataDescription": "Book parcel",
@@ -125,7 +12,7 @@
           "system": "DHL",
           "relationship": "External",
           "componentName": "DHLClient",
-          "componentSource": "Shipping/CarrierGateway/CarrierGateway.cs",
+          "componentSource": "evals/sample-data/Shipping/CarrierGateway/CarrierGateway.cs",
           "repository": "",
           "owner": ""
         },
@@ -139,40 +26,43 @@
           "system": "PostNL",
           "relationship": "External",
           "componentName": "PostNLClient",
-          "componentSource": "Shipping/CarrierGateway/CarrierGateway.cs",
+          "componentSource": "evals/sample-data/Shipping/CarrierGateway/CarrierGateway.cs",
           "repository": "",
           "owner": ""
         }
       ],
       "metrics": {
-        "types": 14,
+        "annotatedLloc": 85,
         "annotatedTypes": 3,
-        "annotatedLloc": 105,
-        "loc": 273,
-        "lloc": 193,
-        "cc": 94,
-        "cogc": 105,
-        "methods": 21,
+        "cc": 104,
+        "cogc": 53,
+        "lloc": 481,
+        "loc": 546,
         "maxCc": 5,
-        "maxCogC": 4
+        "maxCogC": 6,
+        "methods": 43,
+        "types": 54
       },
       "app": {
         "name": "CarrierGateway",
-        "tags": ["shipping", "external-integration"],
         "description": "Books parcels with carriers",
         "system": "Shipping",
-        "repository": "shop/carriergateway",
+        "repository": "https://github.com/shop/carriergateway",
         "owner": "Shipping team",
         "tech": ".NET 10",
         "kind": "Service",
         "lifecycle": "production",
-        "tier": "2"
+        "tier": "2",
+        "tags": [
+          "external-integration",
+          "shipping"
+        ]
       },
       "responsibilities": [
         {
           "description": "Books parcels with DHL and PostNL",
           "componentName": "CarrierGateway",
-          "componentSource": "Shipping/CarrierGateway/CarrierGateway.cs"
+          "componentSource": "evals/sample-data/Shipping/CarrierGateway/CarrierGateway.cs"
         }
       ],
       "language": "dotnet"
@@ -189,8 +79,8 @@
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "ShipmentDbClient",
-          "componentSource": "Shipping/OrderTracking/OrderTracking.cs",
-          "repository": "shop/shipmentdb",
+          "componentSource": "evals/sample-data/Shipping/OrderTracking/OrderTracking.cs",
+          "repository": "https://github.com/shop/shipmentdb",
           "owner": "Shipping team"
         },
         {
@@ -203,40 +93,167 @@
           "system": "Shipping",
           "relationship": "Internal",
           "componentName": "CarrierGatewayClient",
-          "componentSource": "Shipping/OrderTracking/OrderTracking.cs",
-          "repository": "shop/carriergateway",
+          "componentSource": "evals/sample-data/Shipping/OrderTracking/OrderTracking.cs",
+          "repository": "https://github.com/shop/carriergateway",
           "owner": "Shipping team"
         }
       ],
       "metrics": {
-        "types": 10,
+        "annotatedLloc": 91,
         "annotatedTypes": 3,
-        "annotatedLloc": 120,
-        "loc": 251,
-        "lloc": 211,
-        "cc": 25,
-        "cogc": 17,
-        "methods": 7,
-        "maxCc": 8,
-        "maxCogC": 7
+        "cc": 90,
+        "cogc": 43,
+        "lloc": 468,
+        "loc": 534,
+        "maxCc": 7,
+        "maxCogC": 6,
+        "methods": 41,
+        "types": 47
       },
       "app": {
         "name": "OrderTracking",
-        "tags": ["shipping", "customer-facing"],
         "description": "Tells customers where their parcel is",
         "system": "Shipping",
-        "repository": "shop/ordertracking",
+        "repository": "https://github.com/shop/ordertracking",
         "owner": "Shipping team",
         "tech": ".NET 10",
         "kind": "Api",
         "lifecycle": "production",
-        "tier": "2"
+        "tier": "2",
+        "tags": [
+          "customer-facing",
+          "shipping"
+        ]
       },
       "responsibilities": [
         {
           "description": "Answers tracking requests",
           "componentName": "OrderTracking",
-          "componentSource": "Shipping/OrderTracking/OrderTracking.cs"
+          "componentSource": "evals/sample-data/Shipping/OrderTracking/OrderTracking.cs"
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [
+        {
+          "direction": "Downstream",
+          "tech": "PostgreSQL",
+          "protocol": "PostgreSQL",
+          "dataDescription": "Persist shipments",
+          "description": "Store for shipments",
+          "name": "ShipmentDb",
+          "system": "Shipping",
+          "relationship": "Internal",
+          "componentName": "ShipmentDbClient",
+          "componentSource": "evals/sample-data/Shipping/ShipmentApi/ShipmentApi.cs",
+          "repository": "https://github.com/shop/shipmentdb",
+          "owner": "Shipping team"
+        },
+        {
+          "direction": "Downstream",
+          "tech": ".NET 10",
+          "protocol": "HTTPS",
+          "dataDescription": "Book carrier",
+          "description": "Books parcels with carriers",
+          "name": "CarrierGateway",
+          "system": "Shipping",
+          "relationship": "Internal",
+          "componentName": "CarrierGatewayClient",
+          "componentSource": "evals/sample-data/Shipping/ShipmentApi/ShipmentApi.cs",
+          "repository": "https://github.com/shop/carriergateway",
+          "owner": "Shipping team"
+        },
+        {
+          "direction": "Upstream",
+          "interaction": "Consumes",
+          "tech": "Kafka",
+          "protocol": "Kafka",
+          "dataDescription": "Consume orders",
+          "description": "Stream of order lifecycle events",
+          "name": "OrderEvents",
+          "system": "Ordering",
+          "relationship": "Internal",
+          "componentName": "OrderEventsClient",
+          "componentSource": "evals/sample-data/Shipping/ShipmentApi/ShipmentApi.cs",
+          "repository": "https://github.com/shop/orderevents",
+          "owner": "Ordering team",
+          "responsibilities": [
+            "Carries order lifecycle events"
+          ]
+        }
+      ],
+      "metrics": {
+        "annotatedLloc": 130,
+        "annotatedTypes": 4,
+        "cc": 100,
+        "cogc": 41,
+        "lloc": 587,
+        "loc": 672,
+        "maxCc": 6,
+        "maxCogC": 5,
+        "methods": 54,
+        "types": 65
+      },
+      "app": {
+        "name": "ShipmentApi",
+        "description": "Creates and tracks shipments",
+        "system": "Shipping",
+        "repository": "https://github.com/shop/shipmentapi",
+        "owner": "Shipping team",
+        "tech": ".NET 10",
+        "kind": "Api",
+        "lifecycle": "production",
+        "tier": "1",
+        "tags": [
+          "customer-facing",
+          "shipping"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Creates a shipment for each order",
+          "componentName": "ShipmentApi",
+          "componentSource": "evals/sample-data/Shipping/ShipmentApi/ShipmentApi.cs"
+        }
+      ],
+      "language": "dotnet"
+    },
+    {
+      "collaborators": [],
+      "metrics": {
+        "annotatedLloc": 30,
+        "annotatedTypes": 1,
+        "cc": 13,
+        "cogc": 1,
+        "lloc": 103,
+        "loc": 112,
+        "maxCc": 4,
+        "maxCogC": 1,
+        "methods": 9,
+        "types": 9
+      },
+      "app": {
+        "name": "ShipmentDb",
+        "description": "Store for shipments",
+        "system": "Shipping",
+        "repository": "https://github.com/shop/shipmentdb",
+        "owner": "Shipping team",
+        "tech": "PostgreSQL",
+        "kind": "Database",
+        "lifecycle": "production",
+        "tier": "1",
+        "tags": [
+          "pii",
+          "shipping",
+          "storage"
+        ]
+      },
+      "responsibilities": [
+        {
+          "description": "Stores shipments",
+          "componentName": "ShipmentDb",
+          "componentSource": "evals/sample-data/Shipping/ShipmentDb/ShipmentDb.cs"
         }
       ],
       "language": "dotnet"
@@ -250,5 +267,5 @@
       "owner": "Shipping team"
     }
   ],
-  "version": "0.15"
+  "version": "0.16"
 }

@@ -21,6 +21,8 @@ public class PricingCalculator(TaxEngineClient taxEngine)
     public static decimal Total(IEnumerable<OrderLine> lines) =>
         lines.Sum(l => l.UnitPrice * l.Quantity + l.Tax);
 
+    public static Money TotalIn(string currency, IEnumerable<OrderLine> lines) => new Money(Total(lines), currency).Rounded();
+
     // Tax is rounded per line, to whole cents with halves going up, and then summed: never rounded on the order total.
     public static decimal TaxFor(BasketLine line, decimal rate) =>
         Math.Round(line.UnitPrice * line.Quantity * rate, 2, MidpointRounding.AwayFromZero);

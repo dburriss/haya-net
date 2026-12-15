@@ -11,7 +11,12 @@ using StackExchange.Redis;
     Technology = ".NET 10",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "customer-facing", "checkout" })]
+
+[assembly: Haya.System("Ordering",
+    Description = "Takes customer orders from checkout to a paid, shippable order",
+    Owner = "Ordering team")]
 
 namespace Shop.Ordering.BasketApi;
 

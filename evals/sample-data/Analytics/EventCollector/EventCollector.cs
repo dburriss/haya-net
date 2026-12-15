@@ -11,7 +11,8 @@ using Haya;
     Technology = ".NET 10",
     Kind = AppKind.Worker,
     Lifecycle = "production",
-    Tier = "3")]
+    Tier = "3",
+    Tags = new[] { "analytics", "event-driven" })]
 
 namespace Shop.Analytics.EventCollector;
 

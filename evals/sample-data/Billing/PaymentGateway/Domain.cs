@@ -14,6 +14,8 @@ public static class Networks
 
     public static string Tag(string network, string providerId) => $"{network}:{providerId}";
 
+    public static PaymentRef Ref(string tagged) => PaymentRef.Parse(tagged, Stripe);
+
     public static (string Network, string Id) Split(string tagged)
     {
         var at = tagged.IndexOf(':');

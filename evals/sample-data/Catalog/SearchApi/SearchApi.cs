@@ -10,7 +10,8 @@ using Haya;
     Technology = "Elasticsearch",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "search", "customer-facing" })]
 
 namespace Shop.Catalog.SearchApi;
 

@@ -1,5 +1,38 @@
 apps:
   -
+    collaborators: []
+    metrics:
+      annotatedLloc: 11
+      annotatedTypes: 1
+      cc: 13
+      cogc: 2
+      lloc: 138
+      loc: 155
+      maxCc: 4
+      maxCogC: 2
+      methods: 10
+      types: 15
+    app:
+      name: DataWarehouse
+      description: Store for analytics data
+      system: Analytics
+      repository: https://github.com/shop/datawarehouse
+      owner: Analytics team
+      tech: BigQuery
+      kind: Database
+      lifecycle: production
+      tier: '3'
+      tags:
+        - analytics
+        - pii
+        - storage
+    responsibilities:
+      -
+        description: Stores events for reporting
+        componentName: DataWarehouse
+        componentSource: evals/sample-data/Analytics/DataWarehouse/DataWarehouse.cs
+    language: dotnet
+  -
     collaborators:
       -
         direction: Upstream
@@ -12,8 +45,8 @@ apps:
         system: Ordering
         relationship: Internal
         componentName: OrderEventsClient
-        componentSource: Analytics/EventCollector/EventCollector.ts
-        repository: shop/orderevents
+        componentSource: evals/sample-data/Analytics/EventCollector/EventCollector.cs
+        repository: https://github.com/shop/orderevents
         owner: Ordering team
       -
         direction: Upstream
@@ -26,8 +59,8 @@ apps:
         system: Catalog
         relationship: Internal
         componentName: CatalogEventsClient
-        componentSource: Analytics/EventCollector/EventCollector.ts
-        repository: shop/catalogevents
+        componentSource: evals/sample-data/Analytics/EventCollector/EventCollector.cs
+        repository: https://github.com/shop/catalogevents
         owner: Catalog team
       -
         direction: Downstream
@@ -39,71 +72,39 @@ apps:
         system: Analytics
         relationship: Internal
         componentName: DataWarehouseClient
-        componentSource: Analytics/EventCollector/EventCollector.ts
-        repository: shop/datawarehouse
+        componentSource: evals/sample-data/Analytics/EventCollector/EventCollector.cs
+        repository: https://github.com/shop/datawarehouse
         owner: Analytics team
     metrics:
-      types: 8
+      annotatedLloc: 123
       annotatedTypes: 4
-      annotatedLloc: 236
-      loc: 405
-      lloc: 276
-      cc: 8
-      cogc: 8
-      methods: 4
-      maxCc: 3
-      maxCogC: 4
+      cc: 179
+      cogc: 88
+      lloc: 710
+      loc: 834
+      maxCc: 12
+      maxCogC: 12
+      methods: 84
+      types: 60
     app:
       name: EventCollector
-      tags:
-        - analytics
-        - event-driven
       description: Collects business events for analysis
       system: Analytics
-      repository: shop/eventcollector
+      repository: https://github.com/shop/eventcollector
       owner: Analytics team
-      tech: Node.js
+      tech: .NET 10
       kind: Worker
       lifecycle: production
       tier: '3'
+      tags:
+        - analytics
+        - event-driven
     responsibilities:
       -
         description: Writes order and catalogue events to the warehouse
         componentName: EventCollector
-        componentSource: Analytics/EventCollector/EventCollector.ts
-    language: javascript
-  -
-    collaborators: []
-    metrics:
-      types: 12
-      annotatedTypes: 1
-      annotatedLloc: 87
-      loc: 399
-      lloc: 241
-      cc: 21
-      cogc: 18
-      methods: 9
-      maxCc: 3
-      maxCogC: 2
-    app:
-      name: DataWarehouse
-      tags:
-        - analytics
-        - storage
-        - pii
-      description: Store for analytics data
-      system: Analytics
-      repository: shop/datawarehouse
-      owner: Analytics team
-      tech: BigQuery
-      kind: Database
-      lifecycle: production
-      tier: '3'
-    responsibilities:
-      -
-        description: Stores events for reporting
-        componentName: DataWarehouse
-        componentSource: Analytics/DataWarehouse/DataWarehouse.cs
+        componentSource: evals/sample-data/Analytics/EventCollector/EventCollector.cs
+    language: dotnet
   -
     collaborators:
       -
@@ -116,8 +117,8 @@ apps:
         system: Analytics
         relationship: Internal
         componentName: DataWarehouseClient
-        componentSource: Analytics/ReportingUi/ReportingUi.cs
-        repository: shop/datawarehouse
+        componentSource: evals/sample-data/Analytics/ReportingUi/ReportingUi.cs
+        repository: https://github.com/shop/datawarehouse
         owner: Analytics team
       -
         direction: Upstream
@@ -129,7 +130,7 @@ apps:
         system: ''
         relationship: Internal
         componentName: ReportsPage
-        componentSource: Analytics/ReportingUi/ReportingUi.ts
+        componentSource: evals/sample-data/Analytics/ReportingUi/ReportingUi.cs
         repository: ''
         owner: ''
         kind: Person
@@ -144,44 +145,45 @@ apps:
         system: ''
         relationship: Internal
         componentName: SummaryJob
-        componentSource: Analytics/ReportingUi/ReportingUi.ts
+        componentSource: evals/sample-data/Analytics/ReportingUi/ReportingUi.cs
         repository: ''
         owner: ''
         kind: Agent
         user: true
     metrics:
-      types: 17
+      annotatedLloc: 73
       annotatedTypes: 4
-      annotatedLloc: 132
-      loc: 369
-      lloc: 288
-      cc: 85
-      cogc: 119
-      methods: 29
-      maxCc: 8
-      maxCogC: 9
+      cc: 99
+      cogc: 52
+      lloc: 448
+      loc: 514
+      maxCc: 7
+      maxCogC: 8
+      methods: 47
+      types: 52
     app:
       name: ReportingUi
-      tags:
-        - analytics
-        - internal-tool
       description: Dashboards for the business
       system: Analytics
-      repository: shop/reportingui
+      repository: https://github.com/shop/reportingui
       owner: Analytics team
       tech: Metabase
       kind: WebApp
       lifecycle: production
       tier: '3'
+      tags:
+        - analytics
+        - internal-tool
     responsibilities:
       -
         description: Shows dashboards and reports
         componentName: ReportingUi
-        componentSource: Analytics/ReportingUi/ReportingUi.cs
+        componentSource: evals/sample-data/Analytics/ReportingUi/ReportingUi.cs
+    language: dotnet
 detail: apps
 systems:
   -
     name: Analytics
     description: Turns the events of every other system into dashboards and reports for the business
     owner: Data team
-version: '0.15'
+version: '0.16'

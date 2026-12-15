@@ -11,7 +11,8 @@ using Npgsql;
     Technology = ".NET 10",
     Kind = AppKind.Worker,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "event-driven", "cqrs" })]
 
 namespace Shop.Ordering.OrderReadModel;
 

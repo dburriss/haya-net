@@ -9,7 +9,8 @@ using Haya;
     Technology = "MongoDB",
     Kind = AppKind.Database,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "catalog", "storage" })]
 
 namespace Shop.Catalog.CatalogDb;
 

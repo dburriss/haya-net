@@ -3,46 +3,106 @@ apps:
     collaborators:
       -
         direction: Downstream
-        tech: PostgreSQL
-        protocol: PostgreSQL
-        dataDescription: Hold stock
-        description: Store for stock
-        name: StockDb
+        tech: .NET 10
+        protocol: HTTPS
+        dataDescription: Find stock
+        description: Reports what is in stock
+        name: StockLevels
         system: Warehouse
         relationship: Internal
-        componentName: StockDbClient
-        componentSource: Warehouse/StockReservation/StockReservation.cs
-        repository: shop/stockdb
+        componentName: StockLevelsClient
+        componentSource: evals/sample-data/Warehouse/PickingApp/PickingApp.cs
+        repository: https://github.com/shop/stocklevels
         owner: Warehouse team
+      -
+        direction: Downstream
+        tech: .NET 10
+        protocol: HTTPS
+        dataDescription: Confirm picked
+        description: Creates and tracks shipments
+        name: ShipmentApi
+        system: Shipping
+        relationship: Internal
+        componentName: ShipmentApiClient
+        componentSource: evals/sample-data/Warehouse/PickingApp/PickingApp.cs
+        repository: https://github.com/shop/shipmentapi
+        owner: Shipping team
+      -
+        direction: Upstream
+        tech: ''
+        protocol: ''
+        dataDescription: Picks orders
+        description: Picks and packs orders on the warehouse floor
+        name: Picker
+        system: ''
+        relationship: Internal
+        componentName: PickingScreen
+        componentSource: evals/sample-data/Warehouse/PickingApp/PickingApp.cs
+        repository: ''
+        owner: ''
+        kind: Person
+        user: true
     metrics:
-      types: 17
-      annotatedTypes: 2
-      annotatedLloc: 70
-      loc: 304
-      lloc: 190
-      cc: 51
-      cogc: 46
-      methods: 42
-      maxCc: 3
-      maxCogC: 4
+      annotatedLloc: 107
+      annotatedTypes: 4
+      cc: 120
+      cogc: 51
+      lloc: 529
+      loc: 611
+      maxCc: 7
+      maxCogC: 7
+      methods: 67
+      types: 61
     app:
-      name: StockReservation
-      tags:
-        - inventory
-        - event-driven
-      description: Holds stock for orders
+      name: PickingApp
+      description: Used by pickers on the warehouse floor
       system: Warehouse
-      repository: shop/stockreservation
+      repository: https://github.com/shop/pickingapp
       owner: Warehouse team
       tech: .NET 10
-      kind: Service
+      kind: WebApp
       lifecycle: production
-      tier: '1'
+      tier: '2'
+      tags:
+        - internal-tool
+        - inventory
     responsibilities:
       -
-        description: Reserves and releases stock
-        componentName: StockReservation
-        componentSource: Warehouse/StockReservation/StockReservation.cs
+        description: Guides pickers through an order
+        componentName: PickingApp
+        componentSource: evals/sample-data/Warehouse/PickingApp/PickingApp.cs
+    language: dotnet
+  -
+    collaborators: []
+    metrics:
+      annotatedLloc: 30
+      annotatedTypes: 1
+      cc: 16
+      cogc: 5
+      lloc: 114
+      loc: 123
+      maxCc: 4
+      maxCogC: 3
+      methods: 9
+      types: 9
+    app:
+      name: StockDb
+      description: Store for stock
+      system: Warehouse
+      repository: https://github.com/shop/stockdb
+      owner: Warehouse team
+      tech: PostgreSQL
+      kind: Database
+      lifecycle: production
+      tier: '1'
+      tags:
+        - inventory
+        - storage
+    responsibilities:
+      -
+        description: Stores stock levels and reservations
+        componentName: StockDb
+        componentSource: evals/sample-data/Warehouse/StockDb/StockDb.cs
     language: dotnet
   -
     collaborators:
@@ -56,146 +116,87 @@ apps:
         system: Warehouse
         relationship: Internal
         componentName: StockDbClient
-        componentSource: Warehouse/StockLevels/StockLevels.cs
-        repository: shop/stockdb
+        componentSource: evals/sample-data/Warehouse/StockLevels/StockLevels.cs
+        repository: https://github.com/shop/stockdb
         owner: Warehouse team
     metrics:
-      types: 17
+      annotatedLloc: 53
       annotatedTypes: 2
-      annotatedLloc: 108
-      loc: 459
-      lloc: 318
-      cc: 110
-      cogc: 55
-      methods: 25
-      maxCc: 7
-      maxCogC: 5
+      cc: 98
+      cogc: 61
+      lloc: 556
+      loc: 635
+      maxCc: 6
+      maxCogC: 8
+      methods: 45
+      types: 58
     app:
       name: StockLevels
-      tags:
-        - inventory
       description: Reports what is in stock
       system: Warehouse
-      repository: shop/stocklevels
+      repository: https://github.com/shop/stocklevels
       owner: Warehouse team
       tech: .NET 10
       kind: Api
       lifecycle: production
       tier: '1'
+      tags:
+        - inventory
     responsibilities:
       -
         description: Reports stock levels
         componentName: StockLevels
-        componentSource: Warehouse/StockLevels/StockLevels.cs
+        componentSource: evals/sample-data/Warehouse/StockLevels/StockLevels.cs
     language: dotnet
-  -
-    collaborators: []
-    metrics:
-      types: 7
-      annotatedTypes: 1
-      annotatedLloc: 67
-      loc: 286
-      lloc: 139
-      cc: 66
-      cogc: 59
-      methods: 21
-      maxCc: 9
-      maxCogC: 8
-    app:
-      name: StockDb
-      tags:
-        - inventory
-        - storage
-      description: Store for stock
-      system: Warehouse
-      repository: shop/stockdb
-      owner: Warehouse team
-      tech: PostgreSQL
-      kind: Database
-      lifecycle: production
-      tier: '1'
-    responsibilities:
-      -
-        description: Stores stock levels and reservations
-        componentName: StockDb
-        componentSource: Warehouse/StockDb/StockDb.cs
   -
     collaborators:
       -
         direction: Downstream
-        tech: .NET 10
-        protocol: HTTPS
-        dataDescription: Find stock
-        description: Reports what is in stock
-        name: StockLevels
+        tech: PostgreSQL
+        protocol: PostgreSQL
+        dataDescription: Hold stock
+        description: Store for stock
+        name: StockDb
         system: Warehouse
         relationship: Internal
-        componentName: StockLevelsClient
-        componentSource: Warehouse/PickingApp/PickingApp.ts
-        repository: shop/stocklevels
+        componentName: StockDbClient
+        componentSource: evals/sample-data/Warehouse/StockReservation/StockReservation.cs
+        repository: https://github.com/shop/stockdb
         owner: Warehouse team
-      -
-        direction: Downstream
-        tech: .NET 10
-        protocol: HTTPS
-        dataDescription: Confirm picked
-        description: Creates and tracks shipments
-        name: ShipmentApi
-        system: Shipping
-        relationship: Internal
-        componentName: ShipmentApiClient
-        componentSource: Warehouse/PickingApp/PickingApp.ts
-        repository: shop/shipmentapi
-        owner: Shipping team
-      -
-        direction: Upstream
-        tech: ''
-        protocol: ''
-        dataDescription: Picks orders
-        description: Picks and packs orders on the warehouse floor
-        name: Picker
-        system: ''
-        relationship: Internal
-        componentName: PickingScreen
-        componentSource: Warehouse/PickingApp/PickingApp.ts
-        repository: ''
-        owner: ''
-        kind: Person
-        user: true
     metrics:
-      types: 9
-      annotatedTypes: 4
-      annotatedLloc: 308
-      loc: 461
-      lloc: 363
-      cc: 47
-      cogc: 56
-      methods: 24
-      maxCc: 6
-      maxCogC: 6
+      annotatedLloc: 70
+      annotatedTypes: 2
+      cc: 91
+      cogc: 35
+      lloc: 464
+      loc: 539
+      maxCc: 5
+      maxCogC: 4
+      methods: 52
+      types: 47
     app:
-      name: PickingApp
-      tags:
-        - inventory
-        - internal-tool
-      description: Used by pickers on the warehouse floor
+      name: StockReservation
+      description: Holds stock for orders
       system: Warehouse
-      repository: shop/pickingapp
+      repository: https://github.com/shop/stockreservation
       owner: Warehouse team
-      tech: React
-      kind: WebApp
+      tech: .NET 10
+      kind: Service
       lifecycle: production
-      tier: '2'
+      tier: '1'
+      tags:
+        - event-driven
+        - inventory
     responsibilities:
       -
-        description: Guides pickers through an order
-        componentName: PickingApp
-        componentSource: Warehouse/PickingApp/PickingApp.ts
-    language: javascript
+        description: Reserves and releases stock
+        componentName: StockReservation
+        componentSource: evals/sample-data/Warehouse/StockReservation/StockReservation.cs
+    language: dotnet
 detail: apps
 systems:
   -
     name: Warehouse
     description: Holds stock and picks and packs orders for shipping
     owner: Warehouse team
-version: '0.15'
+version: '0.16'

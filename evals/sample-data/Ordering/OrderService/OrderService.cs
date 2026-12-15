@@ -14,11 +14,12 @@ using Npgsql;
     Technology = ".NET 10",
     Kind = AppKind.Service,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "orders", "event-driven" })]
 
 namespace Shop.Ordering.OrderService;
 
-[Responsibility(Description = "Creates and updates orders")]
+[Responsibility(Description = "Creates and updates orders", Tags = new[] { "saga" })]
 [Responsibility(Description = "Announces order events")]
 [Responsibility(Description = "Reserves stock for an order")]
 public class OrderService(
@@ -63,6 +64,21 @@ public class OrderService(
         await ordersDb.PersistOrders(new OrdersDbRequest { OrderId = orderId, NewStatus = next, ExpectedVersion = order.Version });
         await stockReservations.Release(orderId);
         await orderEvents.PublishOrderPlaced(new OrderEventsRequest { Type = "OrderCancelled", OrderId = orderId });
+    }
+
+    public async Task ChangeDeliveryAddress(string orderId, Address address)
+    {
+        if (!address.IsComplete()) throw new ArgumentException("The delivery address is incomplete", nameof(address));
+
+        var order = await ordersDb.Find(orderId) ?? throw new KeyNotFoundException($"No order {orderId}");
+        if (!OrderStateMachine.CanCancel(order.Status)) throw new InvalidOperationException("The order has already left the warehouse");
+
+        await orderEvents.PublishOrderPlaced(new OrderEventsRequest
+        {
+            Type = "OrderAddressChanged",
+            OrderId = orderId,
+            Body = JsonSerializer.Serialize(new { Address = address.OneLine() })
+        });
     }
 }
 
@@ -138,7 +154,8 @@ public class OrdersDbClient(NpgsqlDataSource dataSource)
     System = "Ordering",
     Relationship = Relationship.Internal,
     Repository = "shop/orderevents",
-    Owner = "Ordering team")]
+    Owner = "Ordering team",
+    Responsibilities = new[] { "Carries order lifecycle events" })]
 public class OrderEventsClient(IProducer<string, string> producer)
 {
     private const string Topic = "ordering.order-events.v1";
@@ -158,7 +175,8 @@ public class OrderEventsClient(IProducer<string, string> producer)
     System = "Warehouse",
     Relationship = Relationship.Internal,
     Repository = "shop/stockreservation",
-    Owner = "Warehouse team")]
+    Owner = "Warehouse team",
+    Responsibilities = new[] { "Reserves and releases stock" })]
 public class StockReservationClient(GrpcChannel channel) : IStockReservations
 {
     private const int HoldMinutes = 15;

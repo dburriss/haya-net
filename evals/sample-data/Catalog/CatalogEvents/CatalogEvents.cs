@@ -9,7 +9,8 @@ using Haya;
     Technology = "Kafka",
     Kind = AppKind.Queue,
     Lifecycle = "production",
-    Tier = "2")]
+    Tier = "2",
+    Tags = new[] { "event-driven", "catalog" })]
 
 namespace Shop.Catalog.CatalogEvents;
 

@@ -10,11 +10,16 @@ using Npgsql;
     Technology = "Keycloak",
     Kind = AppKind.Api,
     Lifecycle = "production",
-    Tier = "1")]
+    Tier = "1",
+    Tags = new[] { "security", "pii", "customer-facing" })]
+
+[assembly: Haya.System("Identity",
+    Description = "Signs customers and staff in and holds their accounts",
+    Owner = "Identity team")]
 
 namespace Shop.Identity.AuthApi;
 
-[Responsibility(Description = "Authenticates customers")]
+[Responsibility(Description = "Authenticates customers", Tags = new[] { "security" })]
 public class AuthApi(UserDbClient users)
 {
     private readonly LoginAttemptTracker _attempts = new();

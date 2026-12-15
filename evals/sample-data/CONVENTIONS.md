@@ -71,7 +71,7 @@ annotated classes except where the chain is documented. Do not add composition r
 
 ## Gotchas
 
-1. **One solution is one app.** The Haya tool describes a solution as a single app (it reads the first `[App]` and merges all
+1. **Per-app solutions are for the evals' index.** (Haya now describes one app per project with `[assembly: App]`, so a system solution describes all of its apps, which is how the org-explorer describe files are generated; see README.) Older note: the tool used to describe a solution as a single app (it read the first `[App]` and merged all
    annotated classes into it). So each app has its own `<AppName>/<AppName>.sln`, and `<System>/<System>.sln` exists only
    for `dotnet build`. Never run `describe` on the system solution and expect one app per project. The tool also does not
    accept a `.csproj`.
