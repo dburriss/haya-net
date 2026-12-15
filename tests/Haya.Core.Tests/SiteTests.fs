@@ -417,6 +417,7 @@ let ``The overview links the catalogs when there are apps, and the catalog files
     let overviewHtml (rs: Route list) = html rs "index.html"
     Assert.Contains("href=\"catalog/backstage.yaml\" download", overviewHtml (Site.routes (indexOf apps)))
     Assert.Contains("href=\"catalog/datadog.yaml\" download", overviewHtml (Site.routes (indexOf apps)))
+    Assert.Contains("href=\"catalog/model.c4\" download", overviewHtml (Site.routes (indexOf apps)))
     Assert.DoesNotContain("catalog/", overviewHtml (Site.routes (indexOf [])))
     let bcmd: BackstageCommand = { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" }
     let dcmd: DatadogCommand = { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" }

@@ -45,7 +45,8 @@ module Serve =
           "assets/search.json", "application/json; charset=utf-8"
           "assets/search.js", "text/javascript; charset=utf-8"
           BackstageCatalogPath, "application/yaml; charset=utf-8"
-          DatadogCatalogPath, "application/yaml; charset=utf-8" ]
+          DatadogCatalogPath, "application/yaml; charset=utf-8"
+          LikeC4ModelPath, "text/plain; charset=utf-8" ]
 
     let private cors (options: Options) (headers: (string * string) list) =
         if options.Cors then headers @ [ "Access-Control-Allow-Origin", "*" ] else headers

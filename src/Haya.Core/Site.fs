@@ -45,15 +45,20 @@ module Site =
           yield "assets/search.json", searchJson
           yield "assets/search.js", searchScript ]
 
-    /// The Backstage and Datadog catalogs of the apps (as `haya backstage` and `haya datadog` write them, yaml), which the
-    /// overview links for download. Empty when there are no apps.
+    /// The Backstage and Datadog catalogs of the apps (as `haya backstage` and `haya datadog` write them, yaml) and the LikeC4
+    /// model (as `haya likec4` writes one file), which the overview links for download. Empty when there are no apps.
     let catalogFiles (apps: Analysis.App list) : (string * string) list =
         if apps.IsEmpty then []
         else
+            let likec4 =
+                match LikeC4.generate { InputPaths = []; OutputPath = LikeC4ModelPath; Layout = SingleFile; System = None; CurrentDirectory = "" } apps with
+                | Ok [ _, content ] -> [ LikeC4ModelPath, content ]
+                | _ -> []
             [ BackstageCatalogPath,
               Backstage.generateCatalog { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" } apps
               DatadogCatalogPath,
               Datadog.generateCatalog { InputPaths = []; OutputPath = ""; Format = DataFormat.Yaml; CurrentDirectory = "" } apps ]
+            @ likec4
 
     /// The detail the explorer is built at: always `Detail.Members` (classes, their constructors, members, dependencies and
     /// metrics), unless the cache holds nothing at that depth (it was built from describe files without members and with no

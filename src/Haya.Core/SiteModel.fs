@@ -146,6 +146,7 @@ module SiteModel =
     /// The catalogs the overview offers for download (written by `Site.filesOfPersisted`).
     let BackstageCatalogPath = "catalog/backstage.yaml"
     let DatadogCatalogPath = "catalog/datadog.yaml"
+    let LikeC4ModelPath = "catalog/model.c4"
 
     let pathOf (page: Page) : string =
         match page with

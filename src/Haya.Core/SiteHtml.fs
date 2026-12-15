@@ -138,6 +138,7 @@ module SiteHtml =
                    ("<ul>"
                     + download BackstageCatalogPath "Backstage catalog (backstage.yaml)"
                     + download DatadogCatalogPath "Datadog catalog (datadog.yaml)"
+                    + download LikeC4ModelPath "LikeC4 model (model.c4)"
                     + "</ul>"))
 
     let private ownerList (path: string) (rows: OwnerRow list) =
