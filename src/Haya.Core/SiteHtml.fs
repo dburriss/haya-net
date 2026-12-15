@@ -235,18 +235,16 @@ module SiteHtml =
         + (if a.Totals.IsNone then section "Code Metrics" (classMetrics path a.Classes) else classMetrics path a.Classes)
 
     let private capabilities (path: string) (rows: CapabilityRow list) =
-        let apps (c: CapabilityRow) =
-            c.Apps
-            |> List.map (fun a ->
-                linkOrText path a.Path a.Name + (if a.System = "" then "" else " <span class=\"muted\">" + esc a.System + "</span>"))
-            |> String.concat "<br>"
+        // the System and Application cells list one line per app, in the same order, so the lines align
+        let systems (c: CapabilityRow) = c.Apps |> List.map (fun a -> esc a.System) |> String.concat "<br>"
+        let apps (c: CapabilityRow) = c.Apps |> List.map (fun a -> linkOrText path a.Path a.Name) |> String.concat "<br>"
         h1 "Capabilities"
         + (if rows.IsEmpty then ""
            else
                tableWithIds
                    " data-filter=\"always\""
-                   [ "Capability"; "Applications"; "Components" ]
-                   [ for c in rows -> c.Id, [ esc c.Text; apps c; componentCells c.Components ] ])
+                   [ "Capability"; "System"; "Application" ]
+                   [ for c in rows -> c.Id, [ esc c.Text; systems c; apps c ] ])
 
     /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.
     let private content (page: Page) : string * (string * string) list * string =

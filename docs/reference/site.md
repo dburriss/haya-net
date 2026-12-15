@@ -27,7 +27,7 @@ and under any path. Pages are navigable without JavaScript; the script adds the 
 | Systems | Every system with its description, app count and owners |
 | System | Its apps, owners, and what it uses and is used by (rolled up) |
 | App | Its metadata, a Responsibilities table (responsibility, the components that carry it with their file) and a Collaborators table (collaborator, its components, its tech, its description), uses and used-by, a link into the explorer |
-| Capabilities | Every responsibility of every app, one row per distinct text (trimmed, compared ignoring case, first spelling in app name order shown), rows by text: the applications that provide it (linked, with their system) and the components that carry it. Filterable |
+| Capabilities | Every responsibility of every app, one row per distinct text (trimmed, compared ignoring case, first spelling in app name order shown), rows by text: columns Capability, System and Application, the last two listing one line per app that provides it (the app linked). Filterable |
 | Explorer | The explorer at members detail (each class with its constructors, members, dependencies and code metrics), or at components detail when the cache was built from describe files that hold no members (`site generate` and `site serve` then say so on stderr), under the same nav bar and search as every other page. The explorer's content security policy blocks external scripts, styles and `fetch`, so this page inlines the nav's styles, its search script and the search data instead of loading `assets/*` |
 
 ### Code metrics

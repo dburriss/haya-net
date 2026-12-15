@@ -302,20 +302,15 @@ let ``The capabilities page is a route before the explorer and in the nav`` () =
 [<Fact>]
 let ``A capability is one row per text ignoring case, with its apps linked`` () =
     let h = capHtml.Value
-    Assert.Contains("<th>Capability</th><th>Applications</th><th>Components</th>", h)
+    Assert.Contains("<th>Capability</th><th>System</th><th>Application</th>", h)
     // first spelling in app name order (Billing before Orders), trimmed; one row
     Assert.Equal(1, (h.ToLowerInvariant().Split("charges cards")).Length - 1)
     Assert.Contains("<td>charges CARDS</td>", h)
-    Assert.Contains("<a href=\"../apps/shop/billing/index.html\">Billing</a> <span class=\"muted\">Shop</span><br><a href=\"../apps/shop/orders/index.html\">Orders</a>", h)
-    Assert.Contains("Charger <span class=\"muted\">src/Charger.cs</span><br>PaymentClient", h)
+    Assert.Contains("<td>Shop<br>Shop</td><td><a href=\"../apps/shop/billing/index.html\">Billing</a><br><a href=\"../apps/shop/orders/index.html\">Orders</a></td>", h)
     // rows by text
     Assert.True(h.IndexOf "charges CARDS" < h.IndexOf "Takes &lt;orders&gt;")
     Assert.DoesNotContain("<orders>", h)
     Assert.DoesNotContain("Zed", h.Substring(h.IndexOf "<main>"))
-
-[<Fact>]
-let ``A capability's component without a file has no blank source`` () =
-    Assert.Contains("<td>OrderService</td></tr>", capHtml.Value)
 
 [<Fact>]
 let ``The capabilities json and search item`` () =
