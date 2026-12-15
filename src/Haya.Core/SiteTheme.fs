@@ -40,7 +40,7 @@ module SiteTheme =
   :root { --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --accent: #58a6ff; --card: #161b22; --head: #1c2128; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { margin: 0; overflow-x: hidden; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 """
@@ -72,7 +72,8 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 td:last-child > a.open { display: inline-block; white-space: nowrap; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 table td:has(> a.open) { text-align: right; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
-.flow-wrap { overflow-x: auto; margin: 8px 0; }
+/* a wide flow may use the whole window, not just the page column */
+.flow-wrap { overflow-x: auto; margin: 8px calc(50% - 50vw); padding: 0 24px; }
 svg.flow { max-width: none; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
 svg.flow .flow-node { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
 svg.flow .flow-carrier { stroke: var(--accent); stroke-width: 2; }

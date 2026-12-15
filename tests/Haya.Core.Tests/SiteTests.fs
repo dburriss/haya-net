@@ -39,6 +39,13 @@ let private exampleRoutes =
         let a = fromSolution "../../../../../examples/dotnet/Example.sln" true
         Site.routes (indexOf [ App.ofDescriptors a.Descriptors |> App.withComponents a.Components ]))
 
+// the example as the tool reads it: PaymentsApi and ReceiptWorker, the apps of the two projects (ADR027)
+let private exampleAppRoutes =
+    lazy (
+        let a = fromSolution "../../../../../examples/dotnet/Example.sln" true
+        let apps, _ = Partition.apps a.Projects a.Components
+        Site.routes (indexOf (apps |> List.map (_.App))))
+
 let private monorepoRoutes =
     lazy (
         let a = fromSolution "../../../../../examples/monorepo/dotnet/Monorepo.sln" true
@@ -357,7 +364,7 @@ let ``Without class dependencies a capability page says so and shows no flow`` (
     let json = Site.render explorer Site.Json (page capRoutes.Value "capabilities/charges-cards/index.html")
     Assert.Contains("\"callGraph\": false", json)
 
-let private orderFlow = lazy (page exampleRoutes.Value "capabilities/handles-order-processing/index.html")
+let private orderFlow = lazy (page exampleAppRoutes.Value "capabilities/handles-order-processing/index.html")
 
 let private flowOfOrders () =
     match orderFlow.Value with
@@ -372,13 +379,23 @@ let ``A capability's flow follows the call graph from callers to callees`` () =
     // collaborators of the classes that reach the capability, through unannotated types and other annotated classes
     Assert.Equal<string list>([ "Customer"; "Shopper App"; "Support Agent"; "WebShop" ], named "caller")
     Assert.Equal<string list>([ "CreditCardPaymentUsecase" ], named "carrier")
-    Assert.Equal<string list>([ "CustomerPayment"; "PaymentsController"; "ShippingService"; "VisaPaymentService" ], named "class")
-    Assert.Equal<string list>([ "Shipping"; "VISA" ], named "callee")
+    // the classes of PaymentsApi, and (through the event it publishes) of ReceiptWorker
+    Assert.Equal<string list>(
+        [ "CustomerPayment"; "PaymentCompletedListener"; "PaymentEventPublisher"; "PaymentsController"; "ReceiptSender"; "ShippingService"; "VisaPaymentService" ],
+        named "class")
+    Assert.Equal<string list>([ "Email"; "Payment Events"; "Shipping"; "VISA" ], named "callee")
     // left to right: callers, entry classes, the carrier, the classes it reaches, callees
     let column kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Column) |> List.distinct |> List.sort
     Assert.Equal<int list>([ 0 ], column "caller")
     Assert.Equal<int list>([ 2 ], column "carrier")
-    Assert.Equal<int list>([ 4 ], column "callee")
+    // PaymentsApi's callees, then what the event leads to: the listener, the sender it uses, and the email system it calls
+    Assert.Equal<int list>([ 4; 7 ], column "callee")
+    let node name = f.Nodes |> List.find (fun n -> n.Name = name)
+    Assert.Equal("ReceiptWorker", (node "PaymentCompletedListener").App)
+    Assert.Equal("PaymentsApi", (node "PaymentEventPublisher").App)
+    Assert.True((node "Payment Events").Column < (node "PaymentCompletedListener").Column)
+    Assert.True((node "ReceiptSender").Column < (node "Email").Column)
+    Assert.Contains(f.Edges, fun e -> e.Event && e.From.EndsWith "PaymentEventPublisher" && e.To.StartsWith "out:" && e.Label = "PaymentCompleted")
     // the unannotated types in between label the hop
     Assert.Contains(f.Edges, fun e -> e.Label = "via CardGateway")
     Assert.Contains(f.Edges, fun e -> e.Label = "via IPaymentFlow, CardPaymentFlow")

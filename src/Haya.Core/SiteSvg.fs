@@ -7,12 +7,12 @@ open Haya.Core.SiteModel
 /// through `SiteFrame.esc`. Positions are whole numbers worked out from the nodes only, so both stacks write the same bytes.
 module SiteSvg =
 
-    let private nodeWidth = 200
+    let private nodeWidth = 180
     let private nodeHeight = 46
-    let private columnGap = 160
+    let private columnGap = 130
     let private rowGap = 18
     let private margin = 12
-    let private maxChars = 28
+    let private maxChars = 24
 
     let private clipTo (n: int) (text: string) = if text.Length <= n then text else text.Substring(0, n - 1) + "…"
 

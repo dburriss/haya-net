@@ -38,7 +38,7 @@ public class ReceiptSender
     Technology = "MQTT broker",
     Protocol = "MQTT",
     DataDescription = "PaymentCompleted")]
-public class PaymentCompletedListener
+public class PaymentCompletedListener(ReceiptSender sender)
 {
-    public Task Handle(string orderId) => Task.CompletedTask;
+    public Task Handle(string orderId) => sender.Send(orderId);
 }

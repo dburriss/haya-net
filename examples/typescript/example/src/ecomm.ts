@@ -31,11 +31,13 @@ export class CreditCardPaymentUsecase {
   constructor(
     private readonly gateway: CardGateway,
     private readonly shipping: ShippingService,
+    private readonly events: PaymentEventPublisher,
   ) {}
 
   async pay(orderId: string, cardToken: string, amountInCents: number): Promise<boolean> {
     const paid = await this.gateway.charge(cardToken, amountInCents);
     if (paid) await this.shipping.ship(orderId);
+    if (paid) await this.events.publish(orderId);
     return paid;
   }
 }

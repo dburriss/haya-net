@@ -44,7 +44,9 @@ export class ReceiptSender {
   dataDescription: "PaymentCompleted",
 })
 export class PaymentCompletedListener {
+  constructor(private readonly sender: ReceiptSender) {}
+
   handle(orderId: string): Promise<void> {
-    return Promise.resolve();
+    return this.sender.send(orderId);
   }
 }

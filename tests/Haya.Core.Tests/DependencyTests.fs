@@ -233,9 +233,11 @@ let ``The example's dependencies`` () =
         exampleComponents.Value
         |> List.collect (fun c -> c.Dependencies |> List.map (fun d -> c.Name, d.Name, d.Via))
     let expected =
-        [ "CreditCardPaymentUsecase", "ShippingService", []
+        [ "CreditCardPaymentUsecase", "PaymentEventPublisher", []
+          "CreditCardPaymentUsecase", "ShippingService", []
           "CreditCardPaymentUsecase", "VisaPaymentService", [ "CardGateway" ]
           "CustomerPayment", "CreditCardPaymentUsecase", [ "IPaymentFlow"; "CardPaymentFlow" ]
+          "PaymentCompletedListener", "ReceiptSender", []
           "PaymentsController", "CreditCardPaymentUsecase", []
           "PaymentsController", "VisaPaymentService", [ "PaymentService"; "CardGateway" ] ]
     Assert.Equal<(string * string * string list) list>(expected, deps |> List.sort)

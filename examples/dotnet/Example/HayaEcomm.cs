@@ -25,12 +25,13 @@ namespace Example;
 public class PaymentsApi;
 
 [Responsibility(Description = "Handles order processing", Tags = ["pci", "card-payments"])]
-public class CreditCardPaymentUsecase(CardGateway gateway, ShippingService shipping)
+public class CreditCardPaymentUsecase(CardGateway gateway, ShippingService shipping, PaymentEventPublisher events)
 {
     public async Task<bool> Pay(string orderId, string cardToken, int amountInCents)
     {
         var paid = await gateway.Charge(cardToken, amountInCents);
         if (paid) await shipping.Ship(orderId);
+        if (paid) await events.Publish(orderId);
         return paid;
     }
 }
