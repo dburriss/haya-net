@@ -305,7 +305,7 @@ let ``A capability is one row per text ignoring case, with its apps linked`` () 
     Assert.Contains("<th>Capability</th><th>System</th><th>Application</th>", h)
     // first spelling in app name order (Billing before Orders), trimmed; one row
     Assert.Equal(1, (h.ToLowerInvariant().Split("charges cards")).Length - 1)
-    Assert.Contains("<td>charges CARDS</td>", h)
+    Assert.Contains("<td><a href=\"../capabilities/charges-cards/index.html\">charges CARDS</a></td>", h)
     Assert.Contains("<td>Shop<br>Shop</td><td><a href=\"../apps/shop/billing/index.html\">Billing</a><br><a href=\"../apps/shop/orders/index.html\">Orders</a></td>", h)
     // rows by text
     Assert.True(h.IndexOf "charges CARDS" < h.IndexOf "Takes &lt;orders&gt;")
@@ -326,7 +326,88 @@ let ``The capabilities json and search item`` () =
     let search = Site.files explorer (indexOf [ App.ofDescriptors [ appMeta "Orders"; resp "Takes orders" "S" "" ] |> App.withComponents [] ]) |> List.find (fun (p, _) -> p = "assets/search.json") |> snd
     Assert.Contains("\"kind\": \"capability\"", search)
     Assert.Contains("\"name\": \"Takes orders\"", search)
-    Assert.Contains("\"url\": \"capabilities/index.html#takes-orders\"", search)
+    Assert.Contains("\"url\": \"capabilities/takes-orders/index.html\"", search)
+
+[<Fact>]
+let ``Each capability has a page of its own, listed in the capabilities json`` () =
+    let ps = paths capRoutes.Value
+    Assert.Contains("capabilities/charges-cards/index.html", ps)
+    Assert.Contains("capabilities/takes-orders/index.html", ps)
+    Assert.Equal("explorer/index.html", List.last ps)
+    let h = html capRoutes.Value "capabilities/charges-cards/index.html"
+    Assert.Contains("<h1>charges CARDS</h1>", h)
+    Assert.Contains("aria-current=\"page\">Capabilities", h)
+    Assert.Contains("<a href=\"../../apps/shop/billing/index.html\">Billing</a>", h)
+    let json = Site.render explorer Site.Json (page capRoutes.Value "capabilities/charges-cards/index.html")
+    Assert.Contains("\"kind\": \"capability\"", json)
+    Assert.Contains("\"url\": \"capabilities/charges-cards/index.html\"", Site.render explorer Site.Json (page capRoutes.Value "capabilities/index.html"))
+
+[<Fact>]
+let ``A capability page escapes its text`` () =
+    let h = html capRoutes.Value "capabilities/takes-orders/index.html"
+    Assert.Contains("<h1>Takes &lt;orders&gt;</h1>", h)
+    Assert.DoesNotContain("<orders>", h)
+
+[<Fact>]
+let ``Without class dependencies a capability page says so and shows no flow`` () =
+    let h = html capRoutes.Value "capabilities/charges-cards/index.html"
+    Assert.Contains("--detail members", h)
+    Assert.Contains("No incoming or outgoing calls are declared", h)
+    Assert.DoesNotContain("<svg", h)
+    let json = Site.render explorer Site.Json (page capRoutes.Value "capabilities/charges-cards/index.html")
+    Assert.Contains("\"callGraph\": false", json)
+
+let private orderFlow = lazy (page exampleRoutes.Value "capabilities/handles-order-processing/index.html")
+
+let private flowOfOrders () =
+    match orderFlow.Value with
+    | CapabilityDetail c -> List.exactlyOne c.Flows
+    | p -> failwithf "not a capability page: %A" p
+
+[<Fact>]
+let ``A capability's flow follows the call graph from callers to callees`` () =
+    let f = flowOfOrders ()
+    Assert.True(f.CallGraph)
+    let named kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Name) |> List.sort
+    // collaborators of the classes that reach the capability, through unannotated types and other annotated classes
+    Assert.Equal<string list>([ "Customer"; "Shopper App"; "Support Agent"; "WebShop" ], named "caller")
+    Assert.Equal<string list>([ "CreditCardPaymentUsecase" ], named "carrier")
+    Assert.Equal<string list>([ "CustomerPayment"; "PaymentsController"; "ShippingService"; "VisaPaymentService" ], named "class")
+    Assert.Equal<string list>([ "Shipping"; "VISA" ], named "callee")
+    // left to right: callers, entry classes, the carrier, the classes it reaches, callees
+    let column kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Column) |> List.distinct |> List.sort
+    Assert.Equal<int list>([ 0 ], column "caller")
+    Assert.Equal<int list>([ 2 ], column "carrier")
+    Assert.Equal<int list>([ 4 ], column "callee")
+    // the unannotated types in between label the hop
+    Assert.Contains(f.Edges, fun e -> e.Label = "via CardGateway")
+    Assert.Contains(f.Edges, fun e -> e.Label = "via IPaymentFlow, CardPaymentFlow")
+    Assert.Contains(f.Edges, fun e -> e.Label = "Process payment")
+
+[<Fact>]
+let ``A capability page draws the flow as svg and lists the same calls`` () =
+    let h = Site.render explorer Site.Html orderFlow.Value
+    Assert.Contains("<svg class=\"flow\"", h)
+    Assert.Contains("<title>CreditCardPaymentUsecase", h)
+    Assert.Contains("marker-end=\"url(#flow-arrow)\"", h)
+    Assert.Contains("<li>CreditCardPaymentUsecase &rarr; VisaPaymentService <span class=\"muted\">via CardGateway</span></li>", h)
+    Assert.DoesNotContain("--detail members", h)
+    // the same bytes each time
+    Assert.Equal(h, Site.render explorer Site.Html orderFlow.Value)
+
+[<Fact>]
+let ``A capability that nothing calls and that calls nothing says so`` () =
+    let h = html exampleRoutes.Value "capabilities/records-each-payment-for-the-receipt/index.html"
+    Assert.Contains("No incoming or outgoing calls are declared", h)
+    Assert.DoesNotContain("<svg", h)
+
+[<Fact>]
+let ``The capability json has the flow's nodes and edges`` () =
+    let json = Site.render explorer Site.Json orderFlow.Value
+    Assert.Contains("\"kind\": \"capability\"", json)
+    Assert.Contains("\"callGraph\": true", json)
+    Assert.Contains("\"kind\": \"carrier\"", json)
+    Assert.Contains("\"label\": \"via CardGateway\"", json)
 
 [<Fact>]
 let ``No responsibilities gives an empty but valid capabilities page`` () =

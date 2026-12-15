@@ -244,7 +244,46 @@ module SiteHtml =
                tableWithIds
                    " data-filter=\"always\""
                    [ "Capability"; "System"; "Application" ]
-                   [ for c in rows -> c.Id, [ esc c.Text; systems c; apps c ] ])
+                   [ for c in rows -> c.Id, [ link path c.Path c.Text; systems c; apps c ] ])
+
+    /// The flow of one app: the diagram, and the same calls as a list (for a reader without the picture), or a note when nothing calls
+    /// in or out. Without class dependencies (built without `members`) only the carriers' own collaborators can be shown.
+    let private flowSection (path: string) (f: CapabilityFlow) =
+        let name (id: string) = f.Nodes |> List.tryFind (fun n -> n.Id = id) |> Option.map (_.Name) |> Option.defaultValue id
+        let calls =
+            f.Edges
+            |> List.map (fun e ->
+                let label = if e.Label = "" then "" else " <span class=\"muted\">" + esc e.Label + (if e.Event then ", event" else "") + "</span>"
+                "<li>" + esc (name e.From) + " &rarr; " + esc (name e.To) + label + "</li>")
+            |> String.concat ""
+        let note =
+            if f.CallGraph then ""
+            else "<p class=\"muted\">Built without class dependencies, so only the collaborators of the classes that carry this capability are shown. Describe with <code>--detail members</code> to follow calls through the code.</p>"
+        let called = f.Nodes |> List.exists (fun n -> n.Kind = "caller")
+        let calling = f.Nodes |> List.exists (fun n -> n.Kind = "callee")
+        let summary =
+            match called, calling with
+            | false, false -> "<p class=\"muted\">No incoming or outgoing calls are declared for this capability.</p>"
+            | false, true -> "<p class=\"muted\">No incoming call is declared.</p>"
+            | true, false -> "<p class=\"muted\">No outgoing call is declared.</p>"
+            | true, true -> ""
+        "<h3>" + linkOrText path f.App.Path f.App.Name + (if f.App.System = "" then "" else " <span class=\"muted\">(" + esc f.App.System + ")</span>") + "</h3>"
+        + note
+        + (if not (called || calling) then "" else "<div class=\"flow-wrap\">" + SiteSvg.flow path f + "</div>")
+        + summary
+        + (if calls = "" then "" else "<ul class=\"plain\">" + calls + "</ul>")
+
+    let private capabilityDetail (path: string) (c: CapabilityPage) =
+        let row = c.Row
+        let components =
+            row.Components
+            |> List.map (fun x -> "<li>" + (if x.Url = "" then esc x.Name else "<a href=\"" + esc x.Url + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc x.Name + "</a>") + (if x.Source = "" then "" else " <span class=\"muted\">" + esc x.Source + "</span>") + "</li>")
+            |> String.concat ""
+        h1 row.Text
+        + facts
+            [ "Provided by", row.Apps |> List.map (fun a -> linkOrText path a.Path a.Name + (if a.System = "" then "" else " <span class=\"muted\">(" + esc a.System + ")</span>")) |> String.concat ", " ]
+        + section "Carried by" (if components = "" then "" else "<ul class=\"plain\">" + components + "</ul>")
+        + section "Flow" (c.Flows |> List.map (flowSection path) |> String.concat "\n")
 
     /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.
     let private content (page: Page) : string * (string * string) list * string =
@@ -261,6 +300,7 @@ module SiteHtml =
             [ "Overview", OverviewPath; "Systems", SystemsPath ] @ systemTrail @ [ a.App.Name, "" ],
             appDetail path a
         | Capabilities rows -> "Capabilities", [ "Overview", OverviewPath; "Capabilities", "" ], capabilities path rows
+        | CapabilityDetail c -> c.Row.Text, [ "Overview", OverviewPath; "Capabilities", CapabilitiesPath; c.Row.Text, "" ], capabilityDetail path c
         | Explorer -> "Explorer", [], ""
 
     /// The explorer page of the site: the viewer's own html with the site's nav above it (ADR033), so it navigates like every other

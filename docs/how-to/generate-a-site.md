@@ -23,7 +23,7 @@ Open `site/index.html` in a browser. It needs no server.
 - **Systems**: a list of systems, and per system its apps, owners and what it uses and is used by.
 - **Apps**: a CRC view (a table of responsibilities with the components that carry them, and a table of collaborators with their components, tech and description) with the app's tech, owner, repository, tier,
   lifecycle and tags, and a link into the explorer.
-- **Capabilities**: every responsibility of every app, once per distinct text, with the apps that provide it and the components that carry it; filter the table as you type, and the nav search finds capabilities too.
+- **Capabilities**: every responsibility of every app, once per distinct text, with the apps that provide it and the components that carry it; filter the table as you type, and the nav search finds capabilities too. A capability's page shows a diagram of the callers that reach it and what it calls (it needs a cache with class dependencies, which a build from the solution or from `describe --detail members` has).
 - **Explorer**: the same page as `haya diagram -f html -d components`, under the site's nav bar and search.
 
 Each component links to its source file at `<repository>/blob/HEAD/<path>#L<line>`. The repository is the app's `Repository` (a slug is

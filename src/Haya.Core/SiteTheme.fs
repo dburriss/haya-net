@@ -72,6 +72,18 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 td:last-child > a.open { display: inline-block; white-space: nowrap; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 table td:has(> a.open) { text-align: right; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
+.flow-wrap { overflow-x: auto; margin: 8px 0; }
+svg.flow { max-width: none; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg.flow .flow-node { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+svg.flow .flow-carrier { stroke: var(--accent); stroke-width: 2; }
+svg.flow .flow-caller, svg.flow .flow-callee { fill: var(--head); }
+svg.flow .flow-name { fill: var(--fg); font-weight: 600; }
+svg.flow .flow-detail, svg.flow .flow-label { fill: var(--muted); }
+svg.flow .flow-label { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+svg.flow .flow-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+svg.flow .flow-event { stroke-dasharray: 5 4; }
+svg.flow .flow-head { fill: var(--muted); }
+svg.flow a { cursor: pointer; }
 """
 
     let private jsHead =

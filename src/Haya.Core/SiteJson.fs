@@ -68,7 +68,20 @@ module SiteJson =
     let private capabilityAppJson (a: CapabilityApp) = record [ yield "name", str a.Name; yield! opt "url" a.Path; yield! opt "system" a.System ]
 
     let private capabilityJson (c: CapabilityRow) =
-        record [ yield "id", str c.Id; yield "name", str c.Text; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
+        record [ yield "id", str c.Id; yield "name", str c.Text; yield "url", str c.Path; yield "apps", array capabilityAppJson c.Apps; yield! optItems "components" componentJson c.Components ]
+
+    let private flowNodeJson (n: FlowNode) =
+        record [ yield "id", str n.Id; yield "column", int n.Column; yield "kind", str n.Kind; yield "name", str n.Name; yield! opt "detail" n.Detail; yield! opt "url" n.Path ]
+
+    let private flowEdgeJson (e: FlowEdge) =
+        record [ yield "from", str e.From; yield "to", str e.To; yield! opt "label" e.Label; if e.Event then yield "event", JsonValue.Boolean true ]
+
+    let private flowJson (f: CapabilityFlow) =
+        record
+            [ yield "app", capabilityAppJson f.App
+              yield "callGraph", JsonValue.Boolean f.CallGraph
+              yield "nodes", array flowNodeJson f.Nodes
+              yield "edges", array flowEdgeJson f.Edges ]
 
     let private classMetricsJson (r: ClassMetricsRow) =
         record (
@@ -145,6 +158,8 @@ module SiteJson =
                 @ optTotals a.Totals
                 @ optItems "classes" classMetricsJson a.Classes)
         | Capabilities rows -> record (header "capabilities" p @ [ "capabilities", array capabilityJson rows ])
+        | CapabilityDetail c ->
+            record (header "capability" p @ [ "capability", capabilityJson c.Row; "flows", array flowJson c.Flows ])
         | Explorer -> record (header "explorer" p @ [ "html", str ExplorerPath ])
 
     /// `assets/search.json`: every owner, system, app and capability with what the search box matches on.
@@ -163,6 +178,6 @@ module SiteJson =
             routes
             |> List.collect (fun r ->
                 match r.Page with
-                | Capabilities rows -> rows |> List.map (fun c -> item "capability" c.Text "" [] "" (CapabilitiesPath + "#" + c.Id))
+                | Capabilities rows -> rows |> List.map (fun c -> item "capability" c.Text "" [] "" c.Path)
                 | _ -> [])
         record [ "version", str Version; "items", items @ capabilities |> List.toArray |> JsonValue.Array ]
