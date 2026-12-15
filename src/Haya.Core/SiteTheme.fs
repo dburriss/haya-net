@@ -72,9 +72,14 @@ ul.plain { margin: 4px 0; padding-left: 20px; }
 td:last-child > a.open { display: inline-block; white-space: nowrap; padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 table td:has(> a.open) { text-align: right; }
 .foot { margin-top: 32px; color: var(--muted); font-size: 12px; }
-/* a flow (ADR044): a sequence of calls between systems, opened to apps and classes by a click; a wide one may use the whole window */
-.flow-view { overflow-x: auto; margin: 8px calc(50% - 50vw); padding: 0 24px; }
-svg.flow { max-width: none; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* a flow (ADR044): the calls of a capability as a graph in a box of fixed height, systems opened to apps and classes by a click */
+.flow-view { position: relative; height: 480px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+.flow-view:fullscreen { height: 100vh; border: 0; border-radius: 0; }
+.flow-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 1; }
+.flow-tools button { font: 12px system-ui, sans-serif; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+.flow-tools button:hover { border-color: var(--accent); }
+.flow-hint { position: absolute; left: 10px; bottom: 6px; font-size: 11px; color: var(--muted); }
+svg.flow { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
 svg.flow .flow-node { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
 svg.flow .flow-system { fill: var(--head); }
 svg.flow .flow-user { fill: var(--head); stroke-dasharray: 4 3; }
@@ -83,9 +88,8 @@ svg.flow .flow-carrier { stroke: var(--accent); stroke-width: 2; }
 svg.flow .flow-bound { fill: var(--accent); fill-opacity: 0.06; stroke: var(--line); stroke-width: 1; }
 svg.flow .flow-bound-label { fill: var(--muted); font-weight: 600; cursor: pointer; }
 svg.flow .flow-name { fill: var(--fg); font-weight: 600; }
-svg.flow .flow-detail, svg.flow .flow-label, svg.flow .flow-num { fill: var(--muted); }
-svg.flow .flow-label { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-svg.flow .flow-life { stroke: var(--line); stroke-dasharray: 3 4; }
+svg.flow .flow-detail, svg.flow .flow-label { fill: var(--muted); }
+svg.flow .flow-label { paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
 svg.flow .flow-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 svg.flow .flow-event { stroke-dasharray: 5 4; }
 svg.flow .flow-head { fill: var(--muted); }
@@ -215,7 +219,7 @@ svg.flow .flow-hit:focus { outline: none; }
 """
 
     let private jsFlow =
-        """  // ---- flow: a capability's calls as a sequence between systems, opened to apps and then classes by a click (ADR044)
+        """  // ---- flow: a capability's calls as a graph in a box, systems opened to apps and then classes by a click (ADR044)
   var SVGNS = "http://www.w3.org/2000/svg";
   function sv(tag, attrs, text) {
     var e = document.createElementNS(SVGNS, tag);
@@ -225,17 +229,16 @@ svg.flow .flow-hit:focus { outline: none; }
   }
   function clip(t, n) { return t.length <= n ? t : t.slice(0, n - 1) + "\u2026"; }
   function drawFlow(box, data) {
-    var parts = {}, tops = [], leaf = {}, nodeOf = {}, opened = {};
+    var parts = {}, tops = [], leaf = {}, opened = {}, own = {};
     function part(id, label, kind, parent) {
       if (!parts[id]) {
-        parts[id] = { id: id, label: label, kind: kind, parent: parent, kids: [], url: "", carrier: false };
+        parts[id] = { id: id, label: label, kind: kind, parent: parent, kids: [], url: "", carrier: false, col: 1e9, ownCol: 1e9 };
         (parent ? parent.kids : tops).push(parts[id]);
       }
       return parts[id];
     }
     data.nodes.forEach(function (n) {
       var p, sys = n.system || "";
-      nodeOf[n.id] = n;
       if (n.entity === "user") p = part("u:" + n.name, n.name, "user", null);
       else {
         var top = sys ? part("s:" + sys, sys, "system", null) : null;
@@ -247,93 +250,174 @@ svg.flow .flow-hit:focus { outline: none; }
       }
       if (n.url && !p.url) p.url = n.url;
       leaf[n.id] = p;
-      if (n.kind === "carrier") for (var q = p; q; q = q.parent) q.carrier = true;
+      own[p.id] = true;
+      p.ownCol = Math.min(p.ownCol, n.column);
+      for (var q = p; q; q = q.parent) { q.col = Math.min(q.col, n.column); if (n.kind === "carrier") q.carrier = true; }
     });
-    var own = {};
-    data.nodes.forEach(function (n) { own[leaf[n.id].id] = true; });
     function expanded(p) { return opened[p.id] && p.kids.length > 0; }
     function chain(p) { var c = []; for (; p; p = p.parent) c.unshift(p); return c; }
     // the participant a node is drawn as: the first of its ancestors that is not opened
     function rep(p) { var c = chain(p), i = 0; while (i < c.length - 1 && opened[c[i].id]) i++; return c[i]; }
-    var order = data.edges.map(function (e, i) { return { e: e, i: i }; });
-    order.sort(function (a, b) {
-      var d = nodeOf[a.e.from].column - nodeOf[b.e.from].column || nodeOf[a.e.to].column - nodeOf[b.e.to].column;
-      return d || a.i - b.i;
-    });
-    var W = 160, HEAD = 44, GAP = 80, ROW = 46, STRIP = 22;
-    function render() {
-      var cols = [], bounds = [], at = {};
-      function lay(p, depth) {
-        if (!expanded(p)) { at[p.id] = cols.length; cols.push({ p: p }); return; }
-        var from = cols.length;
-        if (own[p.id]) { at[p.id] = cols.length; cols.push({ p: p, own: true }); }
-        p.kids.forEach(function (k) { lay(k, depth + 1); });
-        bounds.push({ p: p, depth: depth, from: from, to: cols.length - 1 });
-      }
-      tops.forEach(function (p) { lay(p, 0); });
-      var maxDepth = bounds.reduce(function (m, b) { return Math.max(m, b.depth); }, -1);
-      var y0 = bounds.length ? (maxDepth + 1) * STRIP + 6 : 8;
-      var width = Math.max(1, cols.length) * (W + GAP) - GAP + 2 * (10 + 10 * (maxDepth + 1));
-      var x0 = 10 + 10 * (maxDepth + 1);
-      var top = y0 + HEAD, height = top + 28 + order.length * ROW + 20;
-      var colX = function (i) { return x0 + i * (W + GAP); };
-      var svg = sv("svg", { "class": "flow", xmlns: SVGNS, viewBox: "0 0 " + width + " " + height, width: width, height: height, role: "group",
-        "aria-label": "How " + (box.getAttribute("data-app") || "the app") + " is called and what it calls" });
-      var defs = sv("defs", {});
-      var marker = sv("marker", { id: "flow-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
-      marker.appendChild(sv("path", { "class": "flow-head", d: "M0 0 L10 5 L0 10 z" }));
-      defs.appendChild(marker);
-      svg.appendChild(defs);
-      bounds.sort(function (a, b) { return a.depth - b.depth; }).forEach(function (b) {
-        var pad = 10 + 10 * (maxDepth - b.depth), x = colX(b.from) - pad, w = colX(b.to) + W + pad - x, y = b.depth * STRIP;
-        svg.appendChild(sv("rect", { "class": "flow-bound", x: x, y: y, width: w, height: height - y - 4, rx: 8 }));
-        var label = sv("text", { "class": "flow-bound-label", x: x + 8, y: y + 15, tabindex: 0, role: "button", "aria-expanded": "true" }, "\u2212 " + clip(b.p.label, 40));
-        label.appendChild(sv("title", {}, "Collapse " + b.p.label));
-        var collapse = function () { delete opened[b.p.id]; render(); };
-        label.addEventListener("click", collapse);
-        label.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); collapse(); } });
-        svg.appendChild(label);
+    var NW = 200, NH = 48, PAD = 22, HEADH = 30, GX = 190, GY = 28;
+
+    // ---- layout: items in layers by the column of their nodes (callers first), layers left to right, each layer a centred stack
+    function itemsOf(p) {
+      var l = [];
+      if (own[p.id]) l.push({ p: p, own: true, col: p.ownCol });
+      p.kids.forEach(function (k) { l.push({ p: k, col: k.col }); });
+      return l;
+    }
+    function arrange(list) {
+      list.forEach(function (it) {
+        if (it.own || !expanded(it.p)) { it.w = NW; it.h = NH; return; }
+        var inner = arrange(itemsOf(it.p));
+        it.w = inner.w + 2 * PAD; it.h = inner.h + HEADH + PAD;
+        it.inner = inner.list;
       });
-      cols.forEach(function (c, i) {
-        var x = colX(i), p = c.p, mid = x + W / 2;
-        svg.appendChild(sv("line", { "class": "flow-life", x1: mid, y1: y0 + HEAD, x2: mid, y2: height - 12 }));
+      var layers = {};
+      list.forEach(function (it) { (layers[it.col] = layers[it.col] || []).push(it); });
+      var keys = Object.keys(layers).map(Number).sort(function (a, b) { return a - b; }), x = 0, H = 0;
+      var sizes = keys.map(function (k) {
+        var w = 0, h = 0;
+        layers[k].forEach(function (it) { w = Math.max(w, it.w); h += it.h; });
+        h += GY * (layers[k].length - 1);
+        H = Math.max(H, h);
+        return { w: w, h: h };
+      });
+      keys.forEach(function (k, i) {
+        var y = (H - sizes[i].h) / 2;
+        layers[k].forEach(function (it) { it.x = x; it.y = y; y += it.h + GY; });
+        x += sizes[i].w + GX;
+      });
+      return { w: Math.max(0, x - GX), h: H, list: list };
+    }
+    var bounds, boxes, whole;
+    function place(list, ox, oy, depth) {
+      list.forEach(function (it) {
+        var x = ox + it.x, y = oy + it.y;
+        if (it.inner) { bounds.push({ p: it.p, x: x, y: y, w: it.w, h: it.h, depth: depth }); place(it.inner, x + PAD, y + HEADH, depth + 1); }
+        else boxes[it.p.id] = { p: it.p, own: !!it.own, x: x, y: y, w: it.w, h: it.h };
+      });
+    }
+    var order = data.edges;
+
+    // ---- the view: pan, zoom, fit
+    var svg = sv("svg", { "class": "flow", xmlns: SVGNS, role: "group", "aria-label": "How " + (box.getAttribute("data-app") || "the app") + " is called and what it calls" });
+    var defs = sv("defs", {}), marker = sv("marker", { id: "flow-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
+    marker.appendChild(sv("path", { "class": "flow-head", d: "M0 0 L10 5 L0 10 z" }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+    var world = sv("g", {});
+    svg.appendChild(world);
+    var v = { k: 1, x: 0, y: 0 }, moved = false;
+    function apply() { world.setAttribute("transform", "translate(" + v.x + " " + v.y + ") scale(" + v.k + ")"); }
+    function size() { return { w: box.clientWidth || 900, h: box.clientHeight || 480 }; }
+    function fit() {
+      var s = size(), k = Math.min(1.2, (s.w - 40) / Math.max(1, whole.w), (s.h - 40) / Math.max(1, whole.h));
+      v.k = k; v.x = (s.w - whole.w * k) / 2; v.y = (s.h - whole.h * k) / 2; apply();
+    }
+    function zoom(f, cx, cy) {
+      var s = size(), px = cx === undefined ? s.w / 2 : cx, py = cy === undefined ? s.h / 2 : cy, k = Math.max(0.2, Math.min(3, v.k * f));
+      v.x = px - (px - v.x) * (k / v.k); v.y = py - (py - v.y) * (k / v.k); v.k = k; apply();
+    }
+    var drag = null;
+    svg.addEventListener("pointerdown", function (ev) { drag = { x: ev.clientX, y: ev.clientY, vx: v.x, vy: v.y }; moved = false; });
+    window.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (moved) { v.x = drag.vx + dx; v.y = drag.vy + dy; apply(); }
+    });
+    window.addEventListener("pointerup", function () { drag = null; });
+    svg.addEventListener("wheel", function (ev) {
+      if (!(ev.ctrlKey || ev.metaKey)) return; // a plain wheel keeps scrolling the page
+      ev.preventDefault();
+      var r = svg.getBoundingClientRect();
+      zoom(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - r.left, ev.clientY - r.top);
+    }, { passive: false });
+    var tools = el("div", "flow-tools");
+    [["+", "Zoom in", function () { zoom(1.25); }], ["\u2212", "Zoom out", function () { zoom(0.8); }], ["Fit", "Fit the whole flow", fit],
+     ["Full screen", "Full screen", function () { if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen(); }]
+    ].forEach(function (b) {
+      var btn = el("button", "", b[0]); btn.type = "button"; btn.title = b[1];
+      btn.addEventListener("click", b[2]); tools.appendChild(btn);
+    });
+    box.addEventListener("fullscreenchange", fit);
+
+    // ---- drawing
+    function clipTo(r, tx, ty) {
+      var cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = tx - cx, dy = ty - cy;
+      var s = Math.min(dx === 0 ? Infinity : r.w / 2 / Math.abs(dx), dy === 0 ? Infinity : r.h / 2 / Math.abs(dy));
+      return s === Infinity ? [cx, cy] : [cx + dx * s, cy + dy * s];
+    }
+    function toggle(id, on) { if (moved) return; if (on) opened[id] = true; else delete opened[id]; render(true); }
+    function key(ev, f) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); f(); } }
+    function render(refit) {
+      bounds = []; boxes = {};
+      var arranged = arrange(itemsOf0());
+      whole = { w: arranged.w, h: arranged.h };
+      place(arranged.list, 0, 0, 0);
+      while (world.firstChild) world.removeChild(world.firstChild);
+      bounds.forEach(function (b) {
+        world.appendChild(sv("rect", { "class": "flow-bound", x: b.x, y: b.y, width: b.w, height: b.h, rx: 8 }));
+      });
+      // one line per pair of drawn nodes, however many calls it holds
+      var lines = {}, seq = [], labels = [];
+      order.forEach(function (e) {
+        var a = rep(leaf[e.from]).id, b = rep(leaf[e.to]).id;
+        if (a === b) return;
+        var k = a + "\n" + b;
+        if (!lines[k]) { lines[k] = { a: a, b: b, items: [] }; seq.push(k); }
+        lines[k].items.push(e);
+      });
+      seq.forEach(function (k) {
+        var l = lines[k], ra = boxes[l.a], rb = boxes[l.b], back = !!lines[l.b + "\n" + l.a];
+        var mx = (ra.x + ra.w / 2 + rb.x + rb.w / 2) / 2, my = (ra.y + ra.h / 2 + rb.y + rb.h / 2) / 2;
+        var dx = rb.x - ra.x, dy = rb.y - ra.y, len = Math.sqrt(dx * dx + dy * dy) || 1, off = back ? (l.a < l.b ? 24 : -24) : 0;
+        var cx = mx - dy / len * off, cy = my + dx / len * off;
+        var p1 = clipTo(ra, cx, cy), p2 = clipTo(rb, cx, cy);
+        var allEvents = l.items.every(function (e) { return e.event; });
+        var path = sv("path", { "class": "flow-edge" + (allEvents ? " flow-event" : ""), d: "M" + p1[0] + " " + p1[1] + " Q" + cx + " " + cy + " " + p2[0] + " " + p2[1], "marker-end": "url(#flow-arrow)" });
+        path.appendChild(sv("title", {}, l.items.map(function (e) { return e.label || "call"; }).join("\n")));
+        world.appendChild(path);
+        var text = l.items.length === 1 ? l.items[0].label : l.items.length + " calls";
+        if (text) labels.push(sv("text", { "class": "flow-label", x: 0.25 * p1[0] + 0.5 * cx + 0.25 * p2[0], y: 0.25 * p1[1] + 0.5 * cy + 0.25 * p2[1] - 4, "text-anchor": "middle" }, clip(text, 28)));
+      });
+      bounds.forEach(function (b) {
+        var label = sv("text", { "class": "flow-bound-label", x: b.x + 10, y: b.y + 20, tabindex: 0, role: "button", "aria-expanded": "true" }, "\u2212 " + clip(b.p.label, 30));
+        label.appendChild(sv("title", {}, "Collapse " + b.p.label));
+        label.addEventListener("click", function () { toggle(b.p.id, false); });
+        label.addEventListener("keydown", function (ev) { key(ev, function () { toggle(b.p.id, false); }); });
+        world.appendChild(label);
+      });
+      Object.keys(boxes).forEach(function (id) {
+        var r = boxes[id], p = r.p, expandable = p.kids.length > 0 && !r.own;
         var g = sv("g", { "class": "flow-hit" });
-        var expandable = p.kids.length > 0 && !c.own;
         g.appendChild(sv("title", {}, p.label + (expandable ? " (click to open)" : "")));
-        g.appendChild(sv("rect", { "class": "flow-node flow-" + p.kind + (p.carrier ? " flow-carrier" : ""), x: x, y: y0, width: W, height: HEAD, rx: 6 }));
-        g.appendChild(sv("text", { "class": "flow-name", x: x + 10, y: y0 + 19 }, clip(p.label, 20)));
-        g.appendChild(sv("text", { "class": "flow-detail", x: x + 10, y: y0 + 36 }, p.kind + (c.own ? " itself" : "")));
-        if (expandable) g.appendChild(sv("text", { "class": "flow-name", x: x + W - 18, y: y0 + 19 }, "+"));
+        g.appendChild(sv("rect", { "class": "flow-node flow-" + p.kind + (p.carrier ? " flow-carrier" : ""), x: r.x, y: r.y, width: r.w, height: r.h, rx: 6 }));
+        g.appendChild(sv("text", { "class": "flow-name", x: r.x + 10, y: r.y + 21 }, clip(p.label, 26)));
+        g.appendChild(sv("text", { "class": "flow-detail", x: r.x + 10, y: r.y + 39 }, p.kind + (r.own ? " itself" : "")));
         if (expandable) {
-          var open = function () { opened[p.id] = true; render(); };
+          g.appendChild(sv("text", { "class": "flow-name", x: r.x + r.w - 20, y: r.y + 21 }, "+"));
           g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
-          g.addEventListener("click", open);
-          g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
-          svg.appendChild(g);
+          g.addEventListener("click", function () { toggle(p.id, true); });
+          g.addEventListener("keydown", function (ev) { key(ev, function () { toggle(p.id, true); }); });
+          world.appendChild(g);
         } else if (p.url) {
           var a = sv("a", { href: root + p.url });
           a.appendChild(g);
-          svg.appendChild(a);
-        } else svg.appendChild(g);
+          world.appendChild(a);
+        } else world.appendChild(g);
       });
-      order.forEach(function (o, k) {
-        var e = o.e, a = at[rep(leaf[e.from]).id], b = at[rep(leaf[e.to]).id], y = top + 28 + k * ROW;
-        var cls = "flow-edge" + (e.event ? " flow-event" : "");
-        var label = (k + 1) + (e.label ? "  " + clip(e.label, 36) : "");
-        if (a === b) {
-          var cx = colX(a) + W / 2;
-          svg.appendChild(sv("path", { "class": cls, d: "M" + cx + " " + (y - 8) + " h28 v16 h-28", "marker-end": "url(#flow-arrow)" }));
-          svg.appendChild(sv("text", { "class": "flow-label", x: cx + 34, y: y + 4 }, label));
-        } else {
-          var x1 = colX(a) + W / 2, x2 = colX(b) + W / 2, dir = x2 > x1 ? 1 : -1;
-          svg.appendChild(sv("path", { "class": cls, d: "M" + (x1 + 3 * dir) + " " + y + " H" + (x2 - 3 * dir), "marker-end": "url(#flow-arrow)" }));
-          svg.appendChild(sv("text", { "class": "flow-label", x: (x1 + x2) / 2, y: y - 6, "text-anchor": "middle" }, label));
-        }
-      });
-      while (box.firstChild) box.removeChild(box.firstChild);
-      box.appendChild(svg);
+      labels.forEach(function (t) { world.appendChild(t); }); // over the boxes, so none hides a label
+      if (refit) fit(); else apply();
     }
-    render();
+    function itemsOf0() { return tops.map(function (p) { return { p: p, col: p.col }; }); }
+    while (box.firstChild) box.removeChild(box.firstChild);
+    box.appendChild(svg);
+    box.appendChild(tools);
+    box.appendChild(el("div", "flow-hint", "Click a system to open it. Drag to pan; Ctrl or \u2318 and scroll to zoom."));
+    render(true);
   }
   document.querySelectorAll(".flow-view").forEach(function (box) {
     var data = box.nextElementSibling;
