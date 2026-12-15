@@ -2,7 +2,7 @@
 
 The output of `haya describe` and an accepted input to every command. JSON or YAML with the same shape.
 
-## Version 0.15 (current)
+## Version 0.16 (current)
 
 ```json
 {
@@ -51,7 +51,7 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
     }
   ],
   "detail": "members",
-  "version": "0.15"
+  "version": "0.16"
 }
 ```
 
@@ -62,17 +62,19 @@ The output of `haya describe` and an accepted input to every command. JSON or YA
 | `language` | What the analyser that wrote the file analysed: `dotnet` (`Haya.Tool`) or `javascript` (`Haya.Bun`). Left out when unknown, e.g. in a file written by hand. |
 | `responsibilities[]` | `description`, plus the class (`componentName`) and file (`componentSource`, relative to where `haya` ran). |
 | `tags` | 0.10: an optional array of strings on an `app` block and on each `responsibilities[]`, `importants[]` and `collaborators[]` entry: the tags of the attribute, normalised (lowercase, sorted). Left out when empty, read as none when missing. See [ADR029](../adr/ADR029-tags.md). |
-| `importants[]` | From `Important`: `description`, plus the class (`componentName`) and file (`componentSource`). Left out when the application has none, and read as none when missing. See [ADR028](../adr/ADR028-important-attribute.md). |
+| `importants[]` | From `Important`: `description`, plus the class (`componentName`) and file (`componentSource`). Left out when the application has none, and read as none when missing. See [ADR045](../adr/ADR045-collaborator-responsibilities.md), [ADR028](../adr/ADR028-important-attribute.md). |
 | `collaborators[]` | From `Collaborator`, plus `componentName`/`componentSource`. `direction` is `Upstream`/`Downstream`; `interaction` is `Publishes` or `Consumes` and left out for an ordinary call (0.11, see [ADR030](../adr/ADR030-collaborator-interaction.md)); `relationship` is one of `Owned`, `Shared`, `Internal`, `External` (a missing one reads as `Internal`). `kind` is an app kind, left out when unset: `Person`, `Agent` or `MobileApp` for a user. `user` is `true` for a user (declared with `User`) and left out otherwise: a user is named by `name`, is `Upstream` and has no `system`. |
 | `components[]` | Only with `describe --detail members`, left out when empty: each class with a responsibility, important description or collaborator, by `name` and `source` (as `componentName`/`componentSource`). `constructors` holds each public constructor's parameters in order. `members` holds the public members declared on the class: `kind` (`Method`, `Property`, `Field` or `Event`), `name`, `type`, and `parameters` for methods (and C# indexers). Types are as the language writes them (`Task<bool>` in C#, `Promise<boolean>` in TypeScript). See [ADR017](../adr/ADR017-member-detail.md) for what is left out. `dependencies`, left out when empty: the other annotated classes of the same app that this class reaches in code, by `name` then `source`, with `via` the unannotated types in between along the shortest chain (`[]` when direct). Best effort: see [ADR018](../adr/ADR018-component-dependencies.md) for what is followed and what is not. |
 | `metrics` | 0.13, with `describe --metrics`: the size and complexity of the code ([ADR038](../adr/ADR038-code-metrics.md)). On an app, over every analysed type of the app: `types`, `annotatedTypes`, `annotatedLloc` and the sums below. On a `components[]` entry (also needs `--detail members`), for that class. Raw sums and maxima only, so an average is a division of two of them and an app's is never an average of averages: `loc` (physical lines of the declaration), `lloc` (lines that hold code, no blank or comment-only lines), `cc` (cyclomatic complexity, summed over the members), `cogc` (cognitive complexity, summed over the members), `methods` (members with a body), `maxCc` and `maxCogC` (the worst single member). Left out when not measured; read as not measured when missing. The same constructs are counted in C# and TypeScript; test code is not measured. |
 | `shared` | 0.14, with `describe --metrics`, only when the analysed code has projects that belong to no single app and their types were measured ([ADR039](../adr/ADR039-describe-carries-system-metrics.md)): what a system total needs and a sum of the apps' `metrics` would get wrong. `own`: the app's totals without the shared types (the same keys as an app's `metrics`). `types[]`: the measured types of the shared projects that the app owns or reaches, each `name`, `source`, `annotated` (only when `true`) and a `metrics` object as on a class. `unplaced[]`: the same for the measured types of shared projects that no app owns or reaches, written on every app of the analysis. The app's `metrics` is `own` plus `types`. Tools count a shared type once per system, identified by `source` and `name`, and a type listed as unplaced in one file is placed when an app of another file reaches it. Left out otherwise; a file without it is read with the app's `metrics` as all its own code. |
 | `detail` | What the document was asked to hold: `apps` (the default), `components` (the same as `apps` today) or `members` (adds `components[]`). Tells "not asked for" apart from "none". |
 | `systems[]` | 0.15, top level, optional ([ADR041](../adr/ADR041-system-description.md)): what is said about a system as a whole, once per system and only when there is one. `name` is the system, as the apps name it with `system`; `description`, `owner` and `repository` (a full URL) are left out when empty. It comes from the `System` attribute and the `systems` section of the configuration, and tools take the systems of every file, merged by name: the first non-empty value wins, a different one is a warning. A system that is not in the file as an app's `system` or a collaborator's is ignored. Read as none when missing. |
-| `version` | `"0.15"`. |
+| `responsibilities` (on `collaborators[]` and `importants[]`) | 0.16, optional list of strings ([ADR045](../adr/ADR045-collaborator-responsibilities.md)): the responsibilities, by text, that the link uses (downstream) or serves (upstream); on an important, the capabilities it is noteworthy for. Left out when empty; older files read as empty. |
+| `version` | `"0.16"`. |
 
 ## Older versions (still read)
 
+- `0.15`: the same without `responsibilities` on collaborators and importants (read as none).
 - `0.14`: the same without `systems`.
 - `0.13`: the same without `shared`. A system total read from such files is the sum of its apps' totals, so a type shared by several apps counts once per app, and there is no unplaced code.
 - `0.12`: the same without `metrics`.

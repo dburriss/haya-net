@@ -81,6 +81,18 @@ module QueryText =
     /// ` "label"` or "".
     let private labelOf (l: Index.Link) = if l.Label = "" then "" else " " + quoted l.Label
 
+    /// The responsibilities a link names (ADR045): `uses` ones for a call out, `serves` for a call in. "" when it names none.
+    let private responsibilitiesOf (l: Index.Link) =
+        if l.Responsibilities.IsEmpty then ""
+        else (if l.Direction = "upstream" then "serves: " else "responsibilities used: ") + String.concat ", " l.Responsibilities
+
+    /// The responsibilities the collaborator links of an entity name, split by direction (what it uses, what it serves), without
+    /// duplicates, in link order.
+    let private linkResponsibilities (links: Index.Link list) =
+        let named = links |> List.filter (fun l -> l.Kind = Index.Collaborates)
+        let texts (xs: Index.Link list) = xs |> List.collect (_.Responsibilities) |> List.distinct
+        texts (named |> List.filter (fun l -> l.Direction <> "upstream")), texts (named |> List.filter (fun l -> l.Direction = "upstream"))
+
     /// What a collaboration is said to carry: `publishes "label"`, `consumes "label"`, or just `"label"` (ADR030).
     let private whatOf (l: Index.Link) = [ l.Interaction; quoted l.Label ] |> List.filter (fun c -> c <> "") |> String.concat " "
 
@@ -194,7 +206,7 @@ module QueryText =
 
         let private detailCells (l: Index.Link) =
             match l.Kind with
-            | Index.Collaborates -> [ whatOf l; l.Protocol ]
+            | Index.Collaborates -> [ [ whatOf l; (let r = responsibilitiesOf l in if r = "" then "" else "(" + r + ")") ] |> List.filter (fun c -> c <> "") |> String.concat " "; l.Protocol ]
             | Index.Uses -> [ (if l.Via.IsEmpty then "" else "via " + String.concat " → " l.Via) ]
             | k -> [ Index.LinkKind.name k ]
 
@@ -343,7 +355,10 @@ module QueryText =
                                 "Full name", (if e.FullName <> e.Name then e.FullName else "")
                                 "Owner", e.Owner
                                 "Annotated", (if e.Annotated then "yes" else "no")
-                                "Important", (if e.Important then "yes" else "") ]
+                                "Important", (if e.Important then "yes" else "")
+                                "Important for", String.concat ", " e.NoteworthyFor
+                                "Responsibilities used", String.concat ", " (fst (linkResponsibilities (s.Links.Out |> List.map fst)))
+                                "Serves", String.concat ", " (snd (linkResponsibilities (s.Links.Out |> List.map fst))) ]
                           fields (metricsRows e)
                           (if e.Responsibilities.IsEmpty then [] else section "Responsibilities" (e.Responsibilities |> List.map (fun r -> "- " + r)))
                           (if e.Constructors.IsEmpty then [] else section "Constructors" (e.Constructors |> List.map constructorLine))
@@ -506,7 +521,8 @@ module QueryText =
             | Index.Collaborates ->
                 let label = if l.Label = "" then "" else $" \"{l.Label}\""
                 let protocol = if l.Protocol = "" then "" else $" [{l.Protocol}]"
-                (if l.Interaction = "" then "collaborates" else l.Interaction) + label + protocol
+                let named = responsibilitiesOf l
+                (if l.Interaction = "" then "collaborates" else l.Interaction) + label + protocol + (if named = "" then "" else $" ({named})")
             | k -> Index.LinkKind.name k
 
         /// The most lines of a `uses` or `used-by` tree.
@@ -553,6 +569,10 @@ module QueryText =
               yield! field "lifecycle" e.Lifecycle
               if e.Kind = Index.Type then yield "annotated: " + (if e.Annotated then "yes" else "no")
               if e.Important then yield "important: yes"
+              if not e.NoteworthyFor.IsEmpty then yield "important for: " + String.concat ", " e.NoteworthyFor
+              let used, serves = linkResponsibilities (summary.Out |> List.map fst)
+              if not used.IsEmpty then yield "responsibilities used: " + String.concat ", " used
+              if not serves.IsEmpty then yield "serves: " + String.concat ", " serves
               for (k, v) in metricsRows e do yield $"{k.ToLowerInvariant()}: {v}"
               yield $"links out: {counts summary.Out}"
               yield $"links in: {counts summary.In}"
@@ -724,7 +744,8 @@ module QueryText =
               yield! optional "protocol" l.Protocol
               yield! optional "direction" l.Direction
               yield! optional "interaction" l.Interaction
-              if not l.Via.IsEmpty then "via", J.strings l.Via ]
+              if not l.Via.IsEmpty then "via", J.strings l.Via
+              if not l.Responsibilities.IsEmpty then "responsibilities", J.strings l.Responsibilities ]
 
         let private edgeJson (l: Index.Link, e: Index.Entity) = J.record (edgeProps l e)
 
@@ -782,6 +803,7 @@ module QueryText =
                       if e.Line > 0 then "line", J.int e.Line
                       if e.Kind = Index.Type then "annotated", JsonValue.Boolean e.Annotated
                       if e.Important then "important", JsonValue.Boolean true
+                      if not e.NoteworthyFor.IsEmpty then "noteworthyFor", J.strings e.NoteworthyFor
                       // optional (ADR038): raw values only, the averages are derived from them
                       match e.Metrics, e.Totals with
                       | Some m, _ -> "metrics", Encode.codeMetrics m

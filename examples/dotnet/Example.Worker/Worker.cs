@@ -23,7 +23,8 @@ public class ReceiptWorkerApp;
     Description = "Delivers email to customers",
     Protocol = "SMTP",
     DataDescription = "Send receipt",
-    Owner = "Email Vendor")]
+    Owner = "Email Vendor",
+    Responsibilities = ["Sends a receipt for each paid order"])]
 public class ReceiptSender
 {
     public Task Send(string orderId) => Task.CompletedTask;
@@ -37,8 +38,25 @@ public class ReceiptSender
     Interaction = Interaction.Consumes,
     Technology = "MQTT broker",
     Protocol = "MQTT",
-    DataDescription = "PaymentCompleted")]
+    DataDescription = "PaymentCompleted",
+    Responsibilities = ["Turns each completed payment into a receipt to send"])]
 public class PaymentCompletedListener(ReceiptSender sender)
 {
     public Task Handle(string orderId) => sender.Send(orderId);
+}
+
+// Consumes the same Payment Events for a different capability. `Responsibilities` on the collaborator narrows what reaches
+// this class: a flow into ReceiptWorker through Payment Events continues into the receipt entry only, not into this one.
+[Responsibility(Description = "Keeps an audit trail of payments")]
+[Collaborator(Name = "Payment Events",
+    System = "Ordering",
+    Relationship = Relationship.Internal,
+    Interaction = Interaction.Consumes,
+    Technology = "MQTT broker",
+    Protocol = "MQTT",
+    DataDescription = "PaymentCompleted",
+    Responsibilities = ["Keeps an audit trail of payments"])]
+public class PaymentAuditListener
+{
+    public Task Audit(string orderId) => Task.CompletedTask;
 }

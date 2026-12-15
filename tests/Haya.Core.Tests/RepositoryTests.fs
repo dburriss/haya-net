@@ -13,7 +13,7 @@ let private collab (cls: string) repository : Descriptor =
     Collaborator
         { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = ""; Description = ""
           Name = "Other"; System = "S"; Relationship = Relationship.Internal; ComponentName = cls; ComponentSource = $"{cls}.cs"
-          Repository = repository; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+          Repository = repository; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private project descriptors : ProjectContent = { Project = "P"; Descriptors = descriptors; AppClasses = []; Uses = [] }
 

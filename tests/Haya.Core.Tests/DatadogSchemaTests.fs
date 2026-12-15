@@ -79,7 +79,7 @@ let private meta name system kind : AppDescriptor =
 let private collaborator name system direction relationship : CollaboratorDescriptor =
     { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = "uses"; Description = $"{name} description"
       Name = name; System = system; Relationship = relationship; ComponentName = ""; ComponentSource = ""; App = ""
-      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false; Tags = [] }
+      Repository = ""; Owner = "Owner"; Kind = AppKind.Unspecified; User = false; Tags = []; Responsibilities = [] }
 
 let private app (m: AppDescriptor) language collaborators : App =
     { Components = []; Info = Some m; Language = language; Responsibilities = []; Importants = []; Collaborators = collaborators ; Metrics = None; Shared = None; Systems = [] }

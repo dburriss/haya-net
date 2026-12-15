@@ -9,6 +9,8 @@ This document describes the components, responsibilities, and collaborators for 
 |Responsibility|Component|
 |---|---|
 |Handles order processing|[CreditCardPaymentUsecase](src/ecomm.ts)|
+|Refunds an order|[PaymentsController](src/ecomm.ts)|
+|Checks out a cart|[CustomerPayment](src/ecomm.ts)|
 
 ### Collaborators
 
@@ -23,6 +25,12 @@ This document describes the components, responsibilities, and collaborators for 
 |ReceiptWorker|[PaymentEvents](src/ecomm.ts)||
 |Payment Events|[PaymentEventPublisher](src/ecomm.ts)||
 
+### Noteworthy components
+
+|Component|Description|
+|---|---|
+|[PaymentLedger](src/ecomm.ts)|The ledger every order's payment is written to|
+
 ## ReceiptWorker
 
 ### Responsibilities
@@ -32,13 +40,14 @@ This document describes the components, responsibilities, and collaborators for 
 |Records each payment for the receipt|[ReceiptRecorder](src/ecomm.ts)|
 |Sends a receipt for each paid order|[ReceiptSender](src/worker/worker.ts)|
 |Turns each completed payment into a receipt to send|[PaymentCompletedListener](src/worker/worker.ts)|
+|Keeps an audit trail of payments|[PaymentAuditListener](src/worker/worker.ts)|
 
 ### Collaborators
 
 |Collaborator|Component|Description|
 |---|---|---|
 |Email Provider|[ReceiptSender](src/worker/worker.ts)|Delivers email to customers|
-|Payment Events|[PaymentCompletedListener](src/worker/worker.ts)||
+|Payment Events|[PaymentCompletedListener](src/worker/worker.ts), [PaymentAuditListener](src/worker/worker.ts)||
 
 ```mermaid
 C4Context

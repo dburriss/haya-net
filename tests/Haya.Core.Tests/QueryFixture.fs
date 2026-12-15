@@ -15,7 +15,7 @@ open Haya.Roslyn
 let private collaborator (target: string) (system: string) (what: string) (component': string) : CollaboratorDescriptor =
     { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = "HTTPS"; DataDescription = what; Description = what
       Name = target; System = system; Relationship = Relationship.Internal; ComponentName = component'
-      ComponentSource = "Payments.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+      ComponentSource = "Payments.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private app name system owner kind lifecycle tier tech (extra: Descriptor list) (collabs: (string * string * string) list) : App =
     let meta : AppDescriptor =

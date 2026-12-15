@@ -378,7 +378,7 @@ svg.flow .flow-hit:focus { outline: none; }
         var p1 = clipTo(ra, cx, cy), p2 = clipTo(rb, cx, cy);
         var allEvents = l.items.every(function (e) { return e.event; });
         var path = sv("path", { "class": "flow-edge" + (allEvents ? " flow-event" : ""), d: "M" + p1[0] + " " + p1[1] + " Q" + cx + " " + cy + " " + p2[0] + " " + p2[1], "marker-end": "url(#flow-arrow)" });
-        path.appendChild(sv("title", {}, l.items.map(function (e) { return e.label || "call"; }).join("\n")));
+        path.appendChild(sv("title", {}, l.items.map(function (e) { return (e.label || "call") + (e.responsibilities && e.responsibilities.length ? " (for " + e.responsibilities.join(", ") + ")" : ""); }).join("\n")));
         world.appendChild(path);
         var text = l.items.length === 1 ? l.items[0].label : l.items.length + " calls";
         if (text) labels.push(sv("text", { "class": "flow-label", x: 0.25 * p1[0] + 0.5 * cx + 0.25 * p2[0], y: 0.25 * p1[1] + 0.5 * cy + 0.25 * p2[1] - 4, "text-anchor": "middle" }, clip(text, 28)));

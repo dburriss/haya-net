@@ -105,7 +105,7 @@ fields that are known, one per line: `name` (the full name, when it differs), `a
 or `about`, `owner`, `system`, `app`, `repository`, `tech`, `kind` (the app kind), `tier`, `lifecycle`, `annotated` (types:
 `yes` or `no`), `important` (types: `yes`, only when the type carries `[Important]`), and the link counts `links out: ...` and `links in: ...`, for example `references 1, inherits 1`. A system
 or owner adds its roll-ups (`uses (rolled up)`, `used by (rolled up)`), and an owner its systems, apps and counts by lifecycle
-and tier. With `full`, the members, constructors and neighbours are listed as `out:` and `in:` lines with `->` and `<-`.
+and tier. A type whose collaborator links or `Important` name responsibilities prints them as the lines `responsibilities used:` (calls out), `serves:` (calls in) and `important for:`, and with `full` or in `relations` a link carries `(responsibilities used: ...)` or `(serves: ...)` beside its label; the json has `responsibilities` on a link and `noteworthyFor` on the type ([ADR045](../adr/ADR045-collaborator-responsibilities.md)). With `full`, the members, constructors and neighbours are listed as `out:` and `in:` lines with `->` and `<-`.
 
 ```
 t:Example.PaymentService  type  PaymentService

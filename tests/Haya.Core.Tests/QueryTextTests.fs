@@ -197,7 +197,7 @@ let ``Compact relation draws arrows and via`` () =
 
 [<Fact>]
 let ``Compact relation caps long output`` () =
-    let link : Index.Link = { From = "a"; To = "b"; Kind = Index.Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = "" }
+    let link : Index.Link = { From = "a"; To = "b"; Kind = Index.Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = ""; Responsibilities = [] }
     let e = ix.Value.Entities.Head
     let branch : Index.Branch = { Link = link; Way = Index.Out; Entity = e; Children = [] }
     let r : Query.Relation =
@@ -290,7 +290,7 @@ let ``Impact through events says which queue and publisher`` () =
                   Collaborator
                       { Direction = Interaction.direction interaction None Direction.Downstream; Interaction = interaction; Tech = ""; Protocol = ""; DataDescription = what; Description = ""
                         Name = target; System = ""; Relationship = Relationship.Internal; ComponentName = "Svc"
-                        ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] } ]
+                        ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] } ]
     let apps =
         [ app "Bus" AppKind.Queue []
           app "Pub" AppKind.Api [ "Bus", Interaction.Publishes, "OrderPlaced" ]
@@ -301,6 +301,70 @@ let ``Impact through events says which queue and publisher`` () =
     Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Compact.impact i)
     Assert.Contains("consumes Bus \"orders\" from Pub", QueryText.Human.impact human i)
     Assert.Contains("\"queue\"", (QueryText.Json.impact i).Replace("\":\"", "\": \""))
+
+// ---------------------------------------------------------------- responsibilities on a link (ADR045)
+
+module Links =
+    let private collab name direction desc comp (rs: string list) : Descriptor =
+        Collaborator
+            { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = desc; Description = ""
+              Name = name; System = ""; Relationship = Relationship.Internal; ComponentName = comp
+              ComponentSource = "x.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = rs }
+
+    let private index =
+        lazy (
+            let meta name : Descriptor =
+                AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = "Team"; Tech = ""; Kind = AppKind.Api; Lifecycle = ""; Tier = ""; Tags = [] }
+            let orders =
+                App.ofDescriptors
+                    [ meta "Orders"
+                      Responsibility { Description = "Takes orders"; ComponentName = "OrderService"; ComponentSource = "x.cs"; App = ""; Tags = [] }
+                      Important { Description = "Core"; ComponentName = "OrderService"; ComponentSource = "x.cs"; Tags = []; App = ""; Responsibilities = [ "Takes orders" ] }
+                      collab "Payments" Direction.Downstream "Charge" "OrderService" [ "Takes payment" ]
+                      collab "Browser" Direction.Upstream "Order" "OrderService" [ "Takes orders" ] ]
+            let payments =
+                App.ofDescriptors
+                    [ meta "Payments"
+                      Responsibility { Description = "Takes payment"; ComponentName = "Card"; ComponentSource = "y.cs"; App = ""; Tags = [] } ]
+            Index.ofGraph (Graph.ofApps Detail.Members [ orders; payments ]) [])
+
+    let private orderService () =
+        let ix = index.Value
+        Resolve.refOfEntity (ix.Entities |> List.find (fun e -> e.Kind = Index.Type && e.Name = "OrderService"))
+
+    [<Fact>]
+    let ``Compact show names what a class uses, serves and is important for`` () =
+        let ix = index.Value
+        let text = QueryText.Compact.show false (Query.show ix (orderService ())).Value
+        Assert.Contains("important for: Takes orders", text)
+        Assert.Contains("responsibilities used: Takes payment", text)
+        Assert.Contains("serves: Takes orders", text)
+
+    [<Fact>]
+    let ``Compact show full and relations print the responsibilities beside the link`` () =
+        let ix = index.Value
+        let full = QueryText.Compact.show true (Query.show ix (orderService ())).Value
+        Assert.Contains("(responsibilities used: Takes payment)", full)
+        Assert.Contains("(serves: Takes orders)", full)
+        let r = (Query.relation ix Index.Out (orderService ()) { Query.RelationOptions.defaults with Edges = [ Index.Collaborates ] }).Value
+        Assert.Contains("collaborates \"Charge\" (responsibilities used: Takes payment)", QueryText.Compact.relation r)
+
+    [<Fact>]
+    let ``Human show lists the responsibilities of a class`` () =
+        let text = QueryText.Human.show QueryText.Human.defaults (Query.show index.Value (orderService ())).Value
+        Assert.Contains("Important for", text)
+        Assert.Contains("Responsibilities used", text)
+        Assert.Contains("Serves", text)
+        Assert.Contains("(responsibilities used: Takes payment)", text)
+
+    [<Fact>]
+    let ``Json show carries the responsibilities of the links and noteworthyFor`` () =
+        let doc = Flexi.Json.JsonValue.Parse (QueryText.Json.show (Query.show index.Value (orderService ())).Value)
+        let strings name (v: Flexi.Json.JsonValue) = J.items name v |> List.map (function Flexi.Json.JsonValue.String x -> x | _ -> "")
+        Assert.Equal<string list>([ "Takes orders" ], strings "noteworthyFor" doc)
+        let collaborators = J.items "collaborators" doc
+        let named = collaborators |> List.map (fun c -> J.getStr "name" c, strings "responsibilities" c) |> List.sort
+        Assert.Equal<(string * string list) list>([ "Browser", [ "Takes orders" ]; "Payments", [ "Takes payment" ] ], named)
 
 // ---------------------------------------------------------------- code metrics and the unplaced code (ADR038)
 

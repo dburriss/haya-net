@@ -11,7 +11,7 @@ let private nasty = "Orders, Inc. (EU) says 'hi' \\ back\nslash #1"
 let private collaborator system name : CollaboratorDescriptor =
     { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = "HTTPS"; Protocol = "HTTPS"; DataDescription = nasty
       Description = nasty; Name = name; System = system; Relationship = Relationship.External; ComponentName = ""; ComponentSource = ""
-      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private app system name collaborators : App =
     { Info = Some { Name = name; Description = nasty; System = system; Repository = ""; Owner = "Team"; Tech = ""

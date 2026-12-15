@@ -19,6 +19,7 @@
         <Compile Include="MultiAppTests.fs" />
         <Compile Include="RepositoryTests.fs" />
         <Compile Include="ImportantTests.fs" />
+        <Compile Include="ResponsibilityLinkTests.fs" />
         <Compile Include="TagTests.fs" />
         <Compile Include="UserTests.fs" />
         <Compile Include="DiagramPunctuationTests.fs" />

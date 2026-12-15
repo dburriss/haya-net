@@ -259,7 +259,10 @@ module SiteHtml =
         let calls =
             f.Edges
             |> List.map (fun e ->
-                let label = if e.Label = "" then "" else " <span class=\"muted\">" + esc e.Label + (if e.Event then ", event" else "") + "</span>"
+                let text =
+                    [ if e.Label <> "" then yield e.Label + (if e.Event then ", event" else "")
+                      if not e.Responsibilities.IsEmpty then yield "for " + String.concat ", " e.Responsibilities ]
+                let label = if text.IsEmpty then "" else " <span class=\"muted\">" + esc (String.concat "; " text) + "</span>"
                 "<li>" + esc (name e.From) + " &rarr; " + esc (name e.To) + label + "</li>")
             |> String.concat ""
         let note =
@@ -281,6 +284,9 @@ module SiteHtml =
 
     let private capabilityDetail (path: string) (c: CapabilityPage) =
         let row = c.Row
+        let item (x: ComponentRef) =
+            "<li>" + (if x.Url = "" then esc x.Name else "<a href=\"" + esc x.Url + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc x.Name + "</a>") + (if x.Source = "" then "" else " <span class=\"muted\">" + esc x.Source + "</span>") + "</li>"
+        let noteworthy = c.Noteworthy |> List.map item |> String.concat ""
         let components =
             row.Components
             |> List.map (fun x -> "<li>" + (if x.Url = "" then esc x.Name else "<a href=\"" + esc x.Url + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc x.Name + "</a>") + (if x.Source = "" then "" else " <span class=\"muted\">" + esc x.Source + "</span>") + "</li>")
@@ -289,6 +295,7 @@ module SiteHtml =
         + facts
             [ "Provided by", row.Apps |> List.map (fun a -> linkOrText path a.Path a.Name + (if a.System = "" then "" else " <span class=\"muted\">(" + esc a.System + ")</span>")) |> String.concat ", " ]
         + section "Carried by" (if components = "" then "" else "<ul class=\"plain\">" + components + "</ul>")
+        + section "Noteworthy" (if noteworthy = "" then "" else "<p class=\"muted\">Classes marked Important for this capability.</p><ul class=\"plain\">" + noteworthy + "</ul>")
         + section "Flow" (c.Flows |> List.map (flowSection path) |> String.concat "\n")
 
     /// The page's title and breadcrumbs (`(name, route)`, "" for the current page) and body.

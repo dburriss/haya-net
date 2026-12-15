@@ -2,6 +2,9 @@ using Haya;
 
 namespace Example;
 
+// A collaborator is drawn in a capability's flow only when it names the responsibilities it uses or serves (ADR045): the
+// callers and the Visa, Shipping and event links below name "Handles order processing" or the receipt capability, and the
+// Support Agent and Shopper App name the capability they serve ("Refunds an order", "Checks out a cart"), not order processing.
 // The application's entry point: `App` goes on a class (ADR027). It carries no responsibility or collaborator, so it is not
 // drawn as a component. A `User` on it attaches to the application as a whole.
 [User("Customer",
@@ -68,14 +71,17 @@ public class CardPaymentFlow(CreditCardPaymentUsecase usecase) : IPaymentFlow
     Protocol = "HTTPS",
     DataDescription = "Request payment",
     Repository = "org/checkout-api",
-    Owner = "Checkout Team")]
+    Owner = "Checkout Team",
+    Responsibilities = ["Handles order processing"])]
 // An AI agent that calls the API on behalf of the support team.
 [User("Support Agent",
     Kind = AppKind.Agent,
     Relationship = Relationship.Internal,
     Description = "LLM agent that helps the support team",
     Protocol = "MCP",
-    DataDescription = "Refunds an order")]
+    DataDescription = "Refunds an order",
+    Responsibilities = ["Refunds an order"])]
+[Responsibility(Description = "Refunds an order")]
 public class PaymentsController(CreditCardPaymentUsecase usecase, PaymentService payments)
 {
     public Task<bool> Post(string orderId, string cardToken, int amountInCents) => usecase.Pay(orderId, cardToken, amountInCents);
@@ -91,7 +97,8 @@ public class PaymentsController(CreditCardPaymentUsecase usecase, PaymentService
     Description = "Handles payment processing of Visa cards",
     DataDescription = "Process payment",
     Repository = "org/webshop",
-    Owner = "Visa")]
+    Owner = "Visa",
+    Responsibilities = ["Handles order processing"])]
 public class VisaPaymentService
 {
     public string Endpoint { get; } = "https://visa.example/pay";
@@ -108,7 +115,8 @@ public class VisaPaymentService
     Protocol = "MQTT",
     DataDescription = "Ship order",
     Repository = "org/shipping-service",
-    Owner = "Shipping Team")]
+    Owner = "Shipping Team",
+    Responsibilities = ["Handles order processing"])]
 public class ShippingService
 {
     public Task Ship(string orderId) => Task.CompletedTask;
@@ -117,14 +125,17 @@ public class ShippingService
 // The same user, on the class where the interaction happens: its description comes from the declaration on `PaymentsApi`.
 [User("Customer",
     Relationship = Relationship.External,
-    DataDescription = "Pays for an order")]
+    DataDescription = "Pays for an order",
+    Responsibilities = ["Handles order processing"])]
 // A mobile app is a user too: a client of the application with no system of its own.
 [User("Shopper App",
     Kind = AppKind.MobileApp,
     Relationship = Relationship.External,
     Description = "iOS and Android app of the shop",
     Technology = "Swift / Kotlin",
-    DataDescription = "Checks out a cart")]
+    DataDescription = "Checks out a cart",
+    Responsibilities = ["Checks out a cart"])]
+[Responsibility(Description = "Checks out a cart")]
 public class CustomerPayment(IPaymentFlow flow)
 {
     public Task<bool> Pay(string orderId, string cardToken, int amountInCents) => flow.Start(orderId, cardToken, amountInCents);
@@ -137,7 +148,8 @@ public class CustomerPayment(IPaymentFlow flow)
     Direction = Direction.Downstream,
     Technology = ".NET 10 / Worker Service",
     Protocol = "MQTT",
-    DataDescription = "Payment completed")]
+    DataDescription = "Payment completed",
+    Responsibilities = ["Turns each completed payment into a receipt to send"])]
 public class PaymentEvents
 {
     public Task Publish(string orderId) => Task.CompletedTask;
@@ -159,8 +171,16 @@ public class ReceiptRecorder
     Interaction = Interaction.Publishes,
     Technology = "MQTT broker",
     Protocol = "MQTT",
-    DataDescription = "PaymentCompleted")]
+    DataDescription = "PaymentCompleted",
+    Responsibilities = ["Turns each completed payment into a receipt to send"])]
 public class PaymentEventPublisher
 {
     public Task Publish(string orderId) => Task.CompletedTask;
+}
+
+// Noteworthy rather than a responsibility of its own: `Responsibilities` says which capability it matters for.
+[Important(Description = "The ledger every order's payment is written to", Responsibilities = ["Handles order processing"])]
+public class PaymentLedger
+{
+    public Task Write(string orderId) => Task.CompletedTask;
 }

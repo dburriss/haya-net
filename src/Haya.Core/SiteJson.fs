@@ -74,7 +74,12 @@ module SiteJson =
         record [ yield "id", str n.Id; yield "column", int n.Column; yield "kind", str n.Kind; yield "name", str n.Name; yield! opt "detail" n.Detail; yield! opt "app" n.App; yield! opt "system" n.System; yield "entity", str n.Entity; yield! opt "url" n.Path ]
 
     let private flowEdgeJson (e: FlowEdge) =
-        record [ yield "from", str e.From; yield "to", str e.To; yield! opt "label" e.Label; if e.Event then yield "event", JsonValue.Boolean true ]
+        record
+            [ yield "from", str e.From
+              yield "to", str e.To
+              yield! opt "label" e.Label
+              if e.Event then yield "event", JsonValue.Boolean true
+              if not e.Responsibilities.IsEmpty then yield "responsibilities", array str e.Responsibilities ]
 
     /// A flow as json; the capability page embeds it for the script that draws it.
     let flowJson (f: CapabilityFlow) =
@@ -160,7 +165,7 @@ module SiteJson =
                 @ optItems "classes" classMetricsJson a.Classes)
         | Capabilities rows -> record (header "capabilities" p @ [ "capabilities", array capabilityJson rows ])
         | CapabilityDetail c ->
-            record (header "capability" p @ [ "capability", capabilityJson c.Row; "flows", array flowJson c.Flows ])
+            record (header "capability" p @ [ "capability", capabilityJson c.Row; "flows", array flowJson c.Flows; yield! optItems "noteworthy" componentJson c.Noteworthy ])
         | Explorer -> record (header "explorer" p @ [ "html", str ExplorerPath ])
 
     /// `assets/search.json`: every owner, system, app and capability with what the search box matches on.

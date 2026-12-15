@@ -9,6 +9,8 @@ This document describes the components, responsibilities, and collaborators for 
 |Responsibility|Component|
 |---|---|
 |Handles order processing|[CreditCardPaymentUsecase](HayaEcomm.cs)|
+|Refunds an order|[PaymentsController](HayaEcomm.cs)|
+|Checks out a cart|[CustomerPayment](HayaEcomm.cs)|
 
 ### Collaborators
 
@@ -23,6 +25,12 @@ This document describes the components, responsibilities, and collaborators for 
 |ReceiptWorker|[PaymentEvents](HayaEcomm.cs)||
 |Payment Events|[PaymentEventPublisher](HayaEcomm.cs)||
 
+### Noteworthy components
+
+|Component|Description|
+|---|---|
+|[PaymentLedger](HayaEcomm.cs)|The ledger every order's payment is written to|
+
 ## ReceiptWorker
 
 ### Responsibilities
@@ -32,13 +40,14 @@ This document describes the components, responsibilities, and collaborators for 
 |Records each payment for the receipt|[ReceiptRecorder](HayaEcomm.cs)|
 |Sends a receipt for each paid order|[ReceiptSender](../Example.Worker/Worker.cs)|
 |Turns each completed payment into a receipt to send|[PaymentCompletedListener](../Example.Worker/Worker.cs)|
+|Keeps an audit trail of payments|[PaymentAuditListener](../Example.Worker/Worker.cs)|
 
 ### Collaborators
 
 |Collaborator|Component|Description|
 |---|---|---|
 |Email Provider|[ReceiptSender](../Example.Worker/Worker.cs)|Delivers email to customers|
-|Payment Events|[PaymentCompletedListener](../Example.Worker/Worker.cs)||
+|Payment Events|[PaymentCompletedListener](../Example.Worker/Worker.cs), [PaymentAuditListener](../Example.Worker/Worker.cs)||
 
 ```mermaid
 C4Context

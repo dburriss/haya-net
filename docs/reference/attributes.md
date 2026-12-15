@@ -157,6 +157,7 @@ policy, the one place a legacy format is parsed. It can be used once per class.
 | Property | Required (TS) | Default | Description |
 | --- | --- | --- | --- |
 | `Description` | yes | | Why the class is important. C#: `Description = "..."`. |
+| `Responsibilities` | | none | Capabilities (responsibility texts, trimmed and case-insensitive) the class is noteworthy for. Stored and shown on the capability page, in the explorer and in `show`; it creates no edge or flow step. See [Responsibilities on a link](#responsibilities-on-a-link). |
 | `Tags` | | none | Free-form labels. See [Tags](#tags). |
 | `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
@@ -214,6 +215,7 @@ Another application or system this application interacts with.
 | `DataDescription` | | | The data exchanged. |
 | `Repository` | | | VCS repository of the collaborator. |
 | `Owner` | | | Owner of the collaborator. |
+| `Responsibilities` | | none | Responsibilities, by text (trimmed, case-insensitive), that the link uses (`Downstream`) or serves (`Upstream`). See [Responsibilities on a link](#responsibilities-on-a-link). |
 | `Tags` | | none | Free-form labels. See [Tags](#tags). |
 | `App` | | the application of its project | The application this class belongs to: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
@@ -222,6 +224,35 @@ Another application or system this application interacts with.
     Direction = Direction.Downstream, Description = "Handles shipping of orders", DataDescription = "Ship order")]
 public class ShippingService { }
 ```
+
+### Responsibilities on a link
+
+`Responsibilities` (C#: `Responsibilities = ["Takes payment"]`, TypeScript: `responsibilities: ["Takes payment"]`) is optional on `Collaborator`, `User`
+and `Important`. Each entry is the text of a responsibility, matched like a capability: trimmed and case-insensitive. It links a call to the capabilities it
+belongs to on a [capability page](site.md) ([ADR045](../adr/ADR045-collaborator-responsibilities.md)): a collaborator that names no
+responsibility is not drawn in a capability's flow.
+
+```csharp
+[Collaborator(Name = "Payments", System = "Payments", Direction = Direction.Downstream, Responsibilities = ["Takes payment"])]
+public class CheckoutClient { }
+
+[Collaborator(Name = "Checkout", System = "Ordering", Direction = Direction.Upstream, Responsibilities = ["Takes payment"])]
+public class PaymentsEndpoint { }
+```
+
+```ts
+@Collaborator({ name: "Payments", system: "Payments", direction: Direction.Downstream, responsibilities: ["Takes payment"] })
+export class CheckoutClient {}
+```
+
+- **Downstream:** the responsibilities of the called app or system that the call uses. The call is drawn only with a non-empty list, and the flow
+  continues into the classes of that app that carry them. A text the called app does not carry draws the app or system but enters no class.
+- **Upstream** (and `User`, which is always upstream): the responsibilities of this app that the call serves. The caller is drawn, and its class
+  entered, only when the drawn capability is in its list, or is named by the caller's downstream link.
+- **No list:** the collaborator is not drawn in any capability's flow (it still shows in the CRC, diagrams and explorer).
+- **`Important`:** the class is noteworthy for these capabilities. Shown on the capability page, in the explorer and by `show`/`relations`; no edge and no flow step.
+- **Unknown name:** a link naming a responsibility no app has is a warning, `<class> links to the responsibility '<x>', which no app has`.
+- **Not in** the CRC, LikeC4, Backstage or Datadog output. It is in `describe` (format 0.16) and the graph json.
 
 ### `Direction`
 
@@ -307,6 +338,7 @@ export class PaymentsController {}
 | `Protocol` | | | How the user talks to the application, e.g. `HTTPS`, `MCP`. |
 | `Technology` | | | What the user is built with, e.g. `Swift / Kotlin`. |
 | `Repository`, `Owner` | | | As on a collaborator. |
+| `Responsibilities` | | none | Responsibilities of this application the user's interaction serves. See [Responsibilities on a link](#responsibilities-on-a-link). |
 | `App` | | the application of its project | The application the user uses: see [which application a class belongs to](#which-application-a-class-belongs-to). |
 
 - **Where it goes.** On any class. On a screen or a controller it says where the interaction happens, and the class is the
@@ -335,7 +367,7 @@ the matching defaults attribute on it to bake in values:
 | `Responsibility` | `ResponsibilityDefaults` | Same as `Responsibility`. |
 | `Important` | `ImportantDefaults` | Same as `Important`. |
 | `Collaborator` | `CollaboratorDefaults` | Same as `Collaborator`. |
-| `User` | `UserDefaults` | `Name`, `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `Technology`, `Repository`, `Owner`, `App`. |
+| `User` | `UserDefaults` | `Name`, `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `Technology`, `Repository`, `Owner`, `Responsibilities`, `App`. |
 | `App` | `AppDefaults` | Same as `App`. |
 
 ```csharp
@@ -346,6 +378,7 @@ public class CallsPaymentsAttribute : CollaboratorAttribute { }
 public class CheckoutHandler { }
 ```
 
+- `Responsibilities` can be a default too; one written at the usage site replaces the default list rather than adding to it.
 - Only properties you set on the defaults attribute are defaults; a property you leave out behaves as it does on the
   base attribute.
 - A value at the usage site overrides the default. For a chain of custom attributes, a derived attribute's defaults

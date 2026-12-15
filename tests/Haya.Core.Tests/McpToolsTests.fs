@@ -318,7 +318,7 @@ let ``impact with events that differ states the other counts`` () =
         let interaction = if what.StartsWith "Publishes" then Analysis.Interaction.Publishes elif what.StartsWith "Consumes" then Analysis.Interaction.Consumes else Analysis.Interaction.Unspecified
         { Direction = Analysis.Interaction.direction interaction None Analysis.Direction.Downstream; Interaction = interaction; Tech = ""; Protocol = ""; DataDescription = what; Description = what
           Name = target; System = "S"; Relationship = Analysis.Relationship.Internal; ComponentName = ""
-          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = ""; Tags = [] }
+          ComponentSource = ""; Repository = ""; Owner = ""; Kind = Analysis.AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
     let app name kind owner (targets: (string * string) list) : Analysis.App =
         let meta : Analysis.AppDescriptor =
             { Name = name; Description = name; System = "S"; Repository = ""; Owner = owner; Tech = ""; Kind = kind

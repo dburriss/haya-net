@@ -25,6 +25,7 @@ export class ReceiptWorkerApp {}
   protocol: "SMTP",
   dataDescription: "Send receipt",
   owner: "Email Vendor",
+  responsibilities: ["Sends a receipt for each paid order"],
 })
 export class ReceiptSender {
   send(orderId: string): Promise<void> {
@@ -42,11 +43,31 @@ export class ReceiptSender {
   technology: "MQTT broker",
   protocol: "MQTT",
   dataDescription: "PaymentCompleted",
+  responsibilities: ["Turns each completed payment into a receipt to send"],
 })
 export class PaymentCompletedListener {
   constructor(private readonly sender: ReceiptSender) {}
 
   handle(orderId: string): Promise<void> {
     return this.sender.send(orderId);
+  }
+}
+
+// Consumes the same Payment Events for a different capability. `responsibilities` on the collaborator narrows what reaches
+// this class: a flow into ReceiptWorker through Payment Events continues into the receipt entry only, not into this one.
+@Responsibility({ description: "Keeps an audit trail of payments" })
+@Collaborator({
+  name: "Payment Events",
+  system: "Ordering",
+  relationship: Relationship.Internal,
+  interaction: Interaction.Consumes,
+  technology: "MQTT broker",
+  protocol: "MQTT",
+  dataDescription: "PaymentCompleted",
+  responsibilities: ["Keeps an audit trail of payments"],
+})
+export class PaymentAuditListener {
+  audit(orderId: string): Promise<void> {
+    return Promise.resolve();
   }
 }

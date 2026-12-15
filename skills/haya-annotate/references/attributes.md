@@ -9,7 +9,7 @@ Use only the names below; a wrong one is an error naming the file and line.
 | `App` | One per application | `Name`, `System`, `Description`, `Technology`, `Kind`, `Owner`, `Repository`, `Tier`, `Lifecycle`, `Tags` | `Program.cs`, `index.ts`, one per deployable (API, worker, web app, broker) |
 | `System` | What a system is as a whole, once per system you own; repeatable | name (required, first argument; TS `name`), `Description`, `Owner`, `Repository` | The entry point of one of its apps (any class or the assembly); not a component, not tied to an app |
 | `Responsibility` | A use case or capability, repeatable | `Description`, `App`, `Tags` | Handlers, use cases, controllers, services named after a verb or feature |
-| `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Interaction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
+| `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Interaction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `Responsibilities`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
 | `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
 | `Important` | A class worth finding, once per class | `Description` (why it matters), `App` | Pricing rules, retry policy, the one place a legacy format is parsed |
 
@@ -43,6 +43,18 @@ C#: `[User("Customer")]` takes the name positionally; `Collaborator` needs `Name
     DataDescription = "Process payment")]
 [Collaborator(Name = "Payment Events", System = "Payments", Interaction = Interaction.Publishes, DataDescription = "PaymentCompleted")]
 public class PaymentsController { }
+```
+
+## Responsibilities on a link
+
+`Responsibilities = ["Takes payment"]` (TS `responsibilities: [...]`) is optional on `Collaborator`, `User` and `Important`; entries are
+responsibility texts (trim, case-insensitive). A capability page draws only collaborators that name responsibilities: downstream, the called
+app's responsibilities this call uses (any non-empty list draws it); upstream/`User`, this app's responsibilities the call serves (the drawn
+capability must be in the list). Without a list the collaborator is not in any capability flow (it stays in the CRC and diagrams). On
+`Important`: noteworthy for those capabilities, no flow step. A name no app has is a warning.
+
+```csharp
+[Collaborator(Name = "Payments", System = "Payments", Direction = Direction.Downstream, Responsibilities = ["Takes payment"])]
 ```
 
 ## Rules

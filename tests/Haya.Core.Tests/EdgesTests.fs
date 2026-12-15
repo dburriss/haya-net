@@ -14,7 +14,7 @@ let private collab (name: string) (system: string) (interaction: Interaction) (d
     { Direction = direction; Interaction = interaction; Tech = ""; Protocol = ""; DataDescription = "x"; Description = "x"
       Name = name; System = system; Relationship = Relationship.Internal; ComponentName = "C"
       ComponentSource = "C.cs"; Repository = ""; Owner = ""; Kind = (if user then AppKind.Person else AppKind.Unspecified)
-      User = user; App = ""; Tags = [] }
+      User = user; App = ""; Tags = []; Responsibilities = [] }
 
 let private app name owner (collabs: CollaboratorDescriptor list) : App =
     let meta : AppDescriptor =

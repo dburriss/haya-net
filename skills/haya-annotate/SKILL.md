@@ -65,6 +65,8 @@ the project, or `[App(` / `[assembly: App(` / `@App(` in the source mean it is a
    `references/cli.md`. The explore commands (`app ls`, `find`, ...) create `.haya/cache/` in the current
    directory; it is derived data, so add it to `.gitignore`, and run `haya cache build` after changing annotations
    or old answers are served (a stale cache prints "cache is older than <file>"; "0 entities" means an empty one). Both CLIs have the explore commands.
+   Add `Responsibilities` to a `Collaborator`/`User` for each capability its call belongs to: a collaborator with no list is not drawn
+   in a capability page's flow (see `references/attributes.md`); skip it only if you do not need capability flows.
 5. **Read the output critically** and refine: missing apps, misplaced classes and unnamed collaborators show up
    as warnings or gaps. Fix the annotations, regenerate. Finish by telling the user what you could not confirm
    (owners, repos, links you inferred) so they can correct it. Say what an answer rests on: "impact: 0 apps" only

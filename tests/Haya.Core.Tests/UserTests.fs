@@ -15,7 +15,7 @@ open Xunit
 let private user name (description: string) kind relationship (cls: string) (source: string) : CollaboratorDescriptor =
     { Direction = Direction.Upstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = $"{name} does"; Description = description
       Name = name; System = ""; Relationship = relationship; ComponentName = cls; ComponentSource = source
-      Repository = ""; Owner = ""; Kind = kind; User = true; App = ""; Tags = [] }
+      Repository = ""; Owner = ""; Kind = kind; User = true; App = ""; Tags = []; Responsibilities = [] }
 
 let private appOf name (collaborators: CollaboratorDescriptor list) : App =
     { Info = Some { Name = name; Description = $"{name} description"; System = "Shop"; Repository = ""; Owner = "Team"; Tech = ""

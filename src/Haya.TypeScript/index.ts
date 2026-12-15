@@ -107,6 +107,8 @@ export interface CollaboratorOptions {
   kind?: AppKind;
   /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
   tags?: string[];
+  /** Names responsibilities of the called application that this call uses (downstream), or responsibilities of this application that the call serves (upstream). Matched by text, trimmed and case-insensitive; a name no app has gives a warning. */
+  responsibilities?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.
@@ -137,6 +139,8 @@ export interface UserOptions {
   kind?: AppKind;
   /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
   tags?: string[];
+  /** Names responsibilities of the called application that this call uses (downstream), or responsibilities of this application that the call serves (upstream). Matched by text, trimmed and case-insensitive; a name no app has gives a warning. */
+  responsibilities?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.
@@ -198,6 +202,8 @@ export interface ImportantOptions {
   description: string;
   /** Free-form labels, e.g. `["pci", "payments"]`: lowercased and sorted, and searchable in the html explorer. Must be an array literal of strings. */
   tags?: string[];
+  /** Names the responsibilities this noteworthy component matters for. Matched by text, trimmed and case-insensitive; a name no app has gives a warning. */
+  responsibilities?: string[];
   /**
    * The name of the application this belongs to. Only needed in a package that declares several applications: otherwise
    * it belongs to the application of its own package.

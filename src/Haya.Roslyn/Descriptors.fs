@@ -47,13 +47,20 @@ module Descriptors =
     let namedArguments (markerFullName: string) (attr: AttributeData) =
         let defaults = Roslyn.attributeDefaults markerFullName attr |> List.filter (fun (_, c) -> not (isArray c) && c.Kind <> TypedConstantKind.Error) |> List.map (fun (k, v) -> k, constantToString v) |> Map.ofList
         attr.NamedArguments |> Seq.filter (fun x -> not (isArray x.Value) && x.Value.Kind <> TypedConstantKind.Error) |> Seq.fold (fun m x -> Map.add x.Key (constantToString x.Value) m) defaults
+    /// A string-array named argument of an attribute: the usage site's list, else the one baked into a custom attribute
+    /// with its `*Defaults` marker (a list written at the usage site replaces the default one).
+    let private namedStrings (name: string) (markerFullName: string) (attr: AttributeData) : string list =
+        let site = attr.NamedArguments |> Seq.tryFind (fun x -> x.Key = name) |> Option.map (fun x -> x.Value)
+        let baked = Roslyn.attributeDefaults markerFullName attr |> List.tryFindBack (fun (k, _) -> k = name) |> Option.map snd
+        match (match site with Some _ -> site | None -> baked) with
+        | Some c when isArray c -> c.Values |> Seq.map (fun v -> match v.Value with null -> "" | x -> x.ToString()) |> List.ofSeq
+        | _ -> []
     /// The `Tags` of an attribute (ADR029): the usage site's, else the defaults baked into a custom attribute. Normalised.
     let namedTags (markerFullName: string) (attr: AttributeData) : string list =
-        let site = attr.NamedArguments |> Seq.tryFind (fun x -> x.Key = "Tags") |> Option.map (fun x -> x.Value)
-        let baked = Roslyn.attributeDefaults markerFullName attr |> List.tryFindBack (fun (k, _) -> k = "Tags") |> Option.map snd
-        match (match site with Some _ -> site | None -> baked) with
-        | Some c when isArray c -> c.Values |> Seq.map (fun v -> match v.Value with null -> "" | x -> x.ToString()) |> Tags.normalise
-        | _ -> []
+        namedStrings "Tags" markerFullName attr |> Tags.normalise
+    /// The `Responsibilities` of an attribute (ADR045): the names of the responsibilities it is linked to, as written.
+    let namedResponsibilities (markerFullName: string) (attr: AttributeData) : string list =
+        namedStrings "Responsibilities" markerFullName attr
     let (|IsResponsibility|_|) (rootPath: string) (symbol: ISymbol) =
         let attrs = symbol.GetAttributes() |> Roslyn.filterAttributes [typeof<ResponsibilityAttribute>.FullName]
         if attrs |> List.isEmpty |> not then
@@ -81,6 +88,7 @@ module Descriptors =
                     ComponentSource = componentSource rootPath symbol
                     Tags = namedTags typeof<ImportantDefaultsAttribute>.FullName attr
                     App = map |> Map.tryFind "App" |> Option.defaultValue ""
+                    Responsibilities = namedResponsibilities typeof<ImportantDefaultsAttribute>.FullName attr
                 }
             ) |> Some
         else
@@ -149,6 +157,7 @@ module Descriptors =
                     User = isUser || kind = AppKind.Person
                     Tags = namedTags (if isUser then typeof<UserDefaultsAttribute>.FullName else typeof<CollaboratorDefaultsAttribute>.FullName) attr
                     App = (match map |> Map.tryFind "App" |> Option.defaultValue "" with "" -> ownApp | explicit -> explicit)
+                    Responsibilities = namedResponsibilities (if isUser then typeof<UserDefaultsAttribute>.FullName else typeof<CollaboratorDefaultsAttribute>.FullName) attr
                 }
             )
         else []

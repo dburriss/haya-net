@@ -1,5 +1,8 @@
-import { App, AppKind, System, Collaborator, Direction, Interaction, Relationship, Responsibility, User } from "@haya/annotations";
+import { App, AppKind, System, Collaborator, Direction, Important, Interaction, Relationship, Responsibility, User } from "@haya/annotations";
 
+// A collaborator is drawn in a capability's flow only when it names the responsibilities it uses or serves (ADR045): the
+// callers and the Visa, Shipping and event links below name "Handles order processing" or the receipt capability, and the
+// Support Agent and Shopper App name the capability they serve ("Refunds an order", "Checks out a cart"), not order processing.
 // The application's entry point: `@App` goes on a class (ADR027). It carries no responsibility or collaborator, so it is not
 // drawn as a component. A `@User` on it attaches to the application as a whole.
 @User("Customer", {
@@ -86,6 +89,7 @@ export class CardPaymentFlow implements IPaymentFlow {
   dataDescription: "Request payment",
   repository: "org/checkout-api",
   owner: "Checkout Team",
+  responsibilities: ["Handles order processing"],
 })
 // An AI agent that calls the API on behalf of the support team.
 @User("Support Agent", {
@@ -94,7 +98,9 @@ export class CardPaymentFlow implements IPaymentFlow {
   description: "LLM agent that helps the support team",
   protocol: "MCP",
   dataDescription: "Refunds an order",
+  responsibilities: ["Refunds an order"],
 })
+@Responsibility({ description: "Refunds an order" })
 export class PaymentsController {
   constructor(
     private readonly usecase: CreditCardPaymentUsecase,
@@ -120,6 +126,7 @@ export class PaymentsController {
   dataDescription: "Process payment",
   repository: "org/webshop",
   owner: "Visa",
+  responsibilities: ["Handles order processing"],
 })
 export class VisaPaymentService {
   readonly endpoint: string = "https://visa.example/pay";
@@ -140,6 +147,7 @@ export class VisaPaymentService {
   dataDescription: "Ship order",
   repository: "org/shipping-service",
   owner: "Shipping Team",
+  responsibilities: ["Handles order processing"],
 })
 export class ShippingService {
   ship(orderId: string): Promise<void> {
@@ -151,6 +159,7 @@ export class ShippingService {
 @User("Customer", {
   relationship: Relationship.External,
   dataDescription: "Pays for an order",
+  responsibilities: ["Handles order processing"],
 })
 // A mobile app is a user too: a client of the application with no system of its own.
 @User("Shopper App", {
@@ -159,7 +168,9 @@ export class ShippingService {
   description: "iOS and Android app of the shop",
   technology: "Swift / Kotlin",
   dataDescription: "Checks out a cart",
+  responsibilities: ["Checks out a cart"],
 })
+@Responsibility({ description: "Checks out a cart" })
 export class CustomerPayment {
   constructor(private readonly flow: IPaymentFlow) {}
 
@@ -177,6 +188,7 @@ export class CustomerPayment {
   technology: ".NET 10 / Worker Service",
   protocol: "MQTT",
   dataDescription: "Payment completed",
+  responsibilities: ["Turns each completed payment into a receipt to send"],
 })
 export class PaymentEvents {
   publish(orderId: string): Promise<void> {
@@ -203,9 +215,18 @@ export class ReceiptRecorder {
   technology: "MQTT broker",
   protocol: "MQTT",
   dataDescription: "PaymentCompleted",
+  responsibilities: ["Turns each completed payment into a receipt to send"],
 })
 export class PaymentEventPublisher {
   publish(orderId: string): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+// Noteworthy rather than a responsibility of its own: `responsibilities` says which capability it matters for.
+@Important({ description: "The ledger every order's payment is written to", responsibilities: ["Handles order processing"] })
+export class PaymentLedger {
+  write(orderId: string): Promise<void> {
     return Promise.resolve();
   }
 }

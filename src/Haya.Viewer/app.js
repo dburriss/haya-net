@@ -729,7 +729,7 @@ const totalsRows = (t) => {
 const metricsLine = (m) => `${m.loc} lines (${m.lloc} of code), cc ${m.cc}, cognitive ${m.cogc}, ${plural(m.methods, "method", "methods")} (worst: cc ${m.maxCc}, cognitive ${m.maxCogC})`;
 // the last section of a node's panel; a class has one line, an app or system the roll-up rows
 const codePanel = (n) => (n.metrics ? [h("h3", {}, "Code Metrics"), h("dl", {}, (n.kind === "component" ? [["Metrics", metricsLine(n.metrics)]] : totalsRows(n.metrics)).flatMap(([k, v]) => field(k, v)))] : []);
-const note = (e) => [e.label || "(no description)", e.protocol && ` [${e.protocol}]`].filter(Boolean).join("");
+const note = (e) => [e.label || "(no description)", e.protocol && ` [${e.protocol}]`, (e.responsibilities || []).length > 0 && ` (${e.direction === "Upstream" ? "serves" : "uses"}: ${e.responsibilities.join(", ")})`].filter(Boolean).join("");
 /** A relationship seen from `id`: who is at the other end, then what it carries. */
 const relRow = (e, id) => {
   const other = e.from === id || inside(id, e.from) ? e.to : e.from;
@@ -775,7 +775,7 @@ function nodePanel(n) {
     kids.push(section("Inbound", mine.filter((e) => e.to === n.id).map((e) => relRow(e, n.id))));
     kids.push(section("Outbound", mine.filter((e) => e.from === n.id).map((e) => relRow(e, n.id))));
     // the classes that carry the app's attributes, with the file (or referenced assembly) they are in, after the relationships
-    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source), (c.important || []).length > 0 && h("div", { class: "muted" }, "Important: " + c.important.join(" ")), (c.tags || []).length > 0 && h("div", { class: "muted" }, c.tags.map((t) => "#" + t).join(" "))))));
+    kids.push(section("Components", (n.components || []).map((c) => h("li", { class: "component" }, goto(c.id), c.source && h("div", { class: "muted source" }, c.source), (c.important || []).length > 0 && h("div", { class: "muted" }, "Important: " + c.important.join(" ")), (c.noteworthyFor || []).length > 0 && h("div", { class: "muted" }, "Important for: " + c.noteworthyFor.join(", ")), (c.tags || []).length > 0 && h("div", { class: "muted" }, c.tags.map((t) => "#" + t).join(" "))))));
   } else if (n.kind === "component") {
     // a class of an app: where it is, what it does, and the relationships written on it (or that name it from another app)
     kids.push(h("p", {}, h("span", { class: "pill" }, "class"), " in ", goto(n.parent)));

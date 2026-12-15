@@ -123,6 +123,13 @@ module Decode =
         | "javascript" -> Language.JavaScript
         | _ -> Language.Unknown
 
+    /// The optional `responsibilities` array (0.16); missing means none.
+    let private responsibilityTexts (v: JsonValue) =
+        match prop "responsibilities" v with
+        | Some (JsonValue.Array items) ->
+            items |> Array.toList |> List.choose (function JsonValue.String s -> Some s | _ -> None)
+        | _ -> []
+
     let private responsibility (v: JsonValue) =
         Responsibility { Description = str "description" v
                          ComponentName = str "componentName" v
@@ -135,7 +142,8 @@ module Decode =
                     ComponentName = str "componentName" v
                     ComponentSource = str "componentSource" v
                     Tags = tags v
-                    App = "" }
+                    App = ""
+                    Responsibilities = responsibilityTexts v }
 
     /// Before 0.8 (ADR027) the name was `appName`: documents written then are still read, so teams that publish describe
     /// files need not all move at once.
@@ -169,7 +177,8 @@ module Decode =
                        // before `user` (ADR027) a person was a collaborator of kind `Person`: such documents are still read
                        User = flag "user" v || str "kind" v = "Person"
                        Tags = tags v
-                       App = "" }
+                       App = ""
+                       Responsibilities = responsibilityTexts v }
 
     let private appInfo (v: JsonValue) =
         AppDecl { Name = nameOf v

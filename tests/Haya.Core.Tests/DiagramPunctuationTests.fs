@@ -13,7 +13,7 @@ let private nasty = "Orders, Inc. (EU) says \"hi\": a; b #1"
 let private collaborator system name direction : CollaboratorDescriptor =
     { Direction = direction; Interaction = Interaction.Unspecified; Tech = nasty; Protocol = nasty; DataDescription = nasty; Description = nasty
       Name = name; System = system; Relationship = Relationship.External; ComponentName = "Home"; ComponentSource = "Home.cs"
-      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private apps : App list =
     let user = { collaborator "" "Big, Bad \"User\"" Direction.Upstream with User = true; Kind = AppKind.Person }

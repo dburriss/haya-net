@@ -132,7 +132,7 @@ let private sample : App =
     let c interaction : CollaboratorDescriptor =
         { Direction = Interaction.direction interaction None Direction.Downstream; Interaction = interaction; Tech = ""; Protocol = "AMQP"
           DataDescription = "OrderPlaced"; Description = ""; Name = "Bus"; System = "Shop"; Relationship = Relationship.Internal
-          ComponentName = "C"; ComponentSource = "C.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+          ComponentName = "C"; ComponentSource = "C.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
     App.ofDescriptors [ Collaborator (c Interaction.Publishes); Collaborator (c Interaction.Consumes); Collaborator (c Interaction.Unspecified) ]
 
 [<Theory>]
@@ -141,7 +141,7 @@ let private sample : App =
 let ``Describe writes the interaction only when there is one, and reads it back`` (file: string) =
     let format = if file.EndsWith ".yaml" then DataFormat.Yaml else DataFormat.Json
     let text = Describe.serialize { InputPaths = []; OutputPath = ""; Format = format; Detail = Detail.Apps; CurrentDirectory = "" } [ sample ]
-    Assert.Contains("0.15", text)
+    Assert.Contains("0.16", text)
     Assert.Equal(2, text.Split("nteraction").Length - 1)
     Assert.Contains("Publishes", text)
     Assert.Contains("Consumes", text)
@@ -159,9 +159,9 @@ let ``A describe document from before 0.11 decodes with no interaction`` () =
 
 [<Fact>]
 let ``The index version moved with the interaction, so an older cache is rebuilt`` () =
-    Assert.Equal("0.8", Index.Version)
+    Assert.Equal("0.9", Index.Version)
     let json = Index.encode (Index.persist "t" [] "lexical" [ sample ] [])
-    let old = json.Replace("\"version\": \"0.8\"", "\"version\": \"0.3\"")
+    let old = json.Replace("\"version\": \"0.9\"", "\"version\": \"0.3\"")
     match Index.decode old with
     | Error e -> Assert.Contains("another version", e)
     | Ok _ -> failwith "an older index should not be read"

@@ -66,6 +66,8 @@ module Encode =
             "componentSource", str x.ComponentSource
             // optional (0.10): only written when the class has tags
             if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
+            // optional (0.16): only written when the class names responsibilities
+            if not x.Responsibilities.IsEmpty then "responsibilities", x.Responsibilities |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let collaborator (x: CollaboratorDescriptor) =
@@ -89,6 +91,8 @@ module Encode =
             // optional: only a user (ADR027) has it
             if x.User then "user", JsonValue.Boolean true
             if not x.Tags.IsEmpty then "tags", x.Tags |> List.map str |> List.toArray |> JsonValue.Array
+            // optional (0.16): only written when the collaboration names responsibilities
+            if not x.Responsibilities.IsEmpty then "responsibilities", x.Responsibilities |> List.map str |> List.toArray |> JsonValue.Array
         ]
 
     let appInfo (x: AppDescriptor) =
@@ -289,6 +293,8 @@ module Encode =
                             yield! optional "source" c.Source
                             if not c.Responsibilities.IsEmpty then yield "responsibilities", strings c.Responsibilities
                             if not c.Important.IsEmpty then yield "important", strings c.Important
+                            // optional (ADR045): the responsibilities the class's `Important` names
+                            if not c.NoteworthyFor.IsEmpty then yield "noteworthyFor", strings c.NoteworthyFor
                             if not c.Tags.IsEmpty then yield "tags", strings c.Tags
                             match c.Metrics with
                             | Some m -> yield "metrics", codeMetrics m
@@ -313,6 +319,8 @@ module Encode =
                 yield! optional "label" e.Label
                 if not e.FromComponents.IsEmpty then yield "fromComponents", strings e.FromComponents
                 if not e.ToComponents.IsEmpty then yield "toComponents", strings e.ToComponents
+                // optional (ADR045): the responsibilities the collaborators behind the edge name
+                if not e.Responsibilities.IsEmpty then yield "responsibilities", strings e.Responsibilities
             ]
         record [
             yield "edges", g.Edges |> List.map edge |> List.toArray |> JsonValue.Array

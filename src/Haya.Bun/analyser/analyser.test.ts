@@ -197,6 +197,51 @@ export class B {}`,
     expect(tags("app")).toEqual([["own-app"]]);
   });
 
+  test("reads responsibilities (ADR045) on @Collaborator, @User and @Important, as written", () => {
+    const root = project({
+      "src/a.ts": imports.replace("Important,", "Important, User,") +
+        `app({ name: "App", system: "Sys" });
+@Important({ description: "I", responsibilities: ["Takes orders", "Bills"] })
+@Collaborator({ name: "Db", responsibilities: ["Takes orders"] })
+@User("Customer", { responsibilities: ["Bills"] })
+@Collaborator({ name: "Plain" })
+export class A {}`,
+    });
+    const ds = analyse(root, root);
+    const by = (kind: string) => ds.filter((d) => d.kind === kind) as unknown as { name?: string; responsibilities: string[] }[];
+    expect(by("important")[0].responsibilities).toEqual(["Takes orders", "Bills"]);
+    expect(by("collaborator").map((d) => [d.name, d.responsibilities])).toEqual([["Db", ["Takes orders"]], ["Customer", ["Bills"]], ["Plain", []]]);
+  });
+
+  test("responsibilities in a define* default are applied, and a usage site that writes them replaces the list", () => {
+    const root = project({
+      "src/a.ts": `import { defineCollaborator, defineImportant, defineUser } from "@haya/annotations";
+export const CallsDb = defineCollaborator({ name: "Db", responsibilities: ["Stores"] });
+export const Core = defineImportant({ responsibilities: ["Stores"] });
+export const Shopper = defineUser({ name: "Shopper", responsibilities: ["Stores"] });
+@CallsDb()
+@Core({ description: "default" })
+@Shopper()
+export class A {}
+@CallsDb({ responsibilities: ["Bills"] })
+@Core({ description: "own", responsibilities: [] })
+@Shopper({ responsibilities: ["Bills"] })
+export class B {}`,
+    });
+    const ds = analyse(root, root);
+    const rs = (kind: string, c?: string) =>
+      ds.filter((d) => d.kind === kind && (d as { componentName: string }).componentName === c).map((d) => (d as unknown as { responsibilities: string[] }).responsibilities);
+    expect(rs("collaborator", "A")).toEqual([["Stores"], ["Stores"]]);
+    expect(rs("collaborator", "B")).toEqual([["Bills"], ["Bills"]]);
+    expect(rs("important", "A")).toEqual([["Stores"]]);
+    expect(rs("important", "B")).toEqual([[]]);
+  });
+
+  test("responsibilities must be an array literal of static strings", () => {
+    const root = project({ "src/a.ts": imports + `@Collaborator({ name: "Db", responsibilities: "Stores" })\nexport class A {}` });
+    expect(problemsOf(root)[0]).toMatch(/'responsibilities' must be an array literal of strings/);
+  });
+
   test("tags must be an array literal of static strings", () => {
     const root = project({
       "src/a.ts": imports + `const t = "x";\n@Responsibility({ description: "R", tags: [t] })\nexport class A {}\n@Responsibility({ description: "R", tags: "pci" })\nexport class B {}`,
@@ -206,7 +251,7 @@ export class B {}`,
 
   test("reads the description and app of @Important", () => {
     const root = project({ "src/a.ts": imports + `@Important({ description: "Core rule", app: "Web" })\nexport class Rule {}` });
-    expect(analyse(root, root)[0]).toEqual({ kind: "important", description: "Core rule", componentName: "Rule", componentSource: "src/a.ts", tags: [], app: "Web", project: "." });
+    expect(analyse(root, root)[0]).toEqual({ kind: "important", description: "Core rule", componentName: "Rule", componentSource: "src/a.ts", tags: [], app: "Web", responsibilities: [], project: "." });
   });
 
   test("a custom important applies its defaults", () => {
@@ -645,9 +690,11 @@ describe("dependencies", () => {
   test("the example's dependencies match the .NET example", () => {
     const root = resolve(import.meta.dir, "../../../examples/typescript/example");
     expect(depsOf(root).sort()).toEqual([
+      "CreditCardPaymentUsecase -> PaymentEventPublisher []",
       "CreditCardPaymentUsecase -> ShippingService []",
       "CreditCardPaymentUsecase -> VisaPaymentService [CardGateway]",
       "CustomerPayment -> CreditCardPaymentUsecase [IPaymentFlow, CardPaymentFlow]",
+      "PaymentCompletedListener -> ReceiptSender []",
       "PaymentsController -> CreditCardPaymentUsecase []",
       "PaymentsController -> VisaPaymentService [PaymentService, CardGateway]",
     ]);

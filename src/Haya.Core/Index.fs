@@ -15,8 +15,10 @@ module Index =
     /// types and the unplaced code are in the described apps, so the type graphs are only the apps' own, with no `poolKeys` or `shared` one.
     /// 0.7 followed describe 0.15 (ADR041): the described systems (description, owner, repository) are in the index.
     /// 0.8 gave a class's link to a collaborator the direction of the class itself (ADR043), so an older cache is rebuilt.
+    /// 0.9 followed describe 0.16: a collaborator and an `[Important]` name the responsibilities (by text) they are about, so a
+    /// `Collaborates` link and an important class carry them; an older cache is rebuilt.
     [<Literal>]
-    let Version = "0.8"
+    let Version = "0.9"
 
     module internal Text =
         open System
@@ -127,6 +129,8 @@ module Index =
           /// description; "" when none.
           Summary: string
           Responsibilities: string list
+          /// A type with an `[Important]`: the texts of the responsibilities it is important for, as written. Empty when none.
+          NoteworthyFor: string list
           Owner: string
           /// The name of the system the entity is in (a system: its own name).
           System: string
@@ -165,7 +169,10 @@ module Index =
           /// `Collaborates`: "publishes" or "consumes" when the collaboration carries events (ADR030); "" for an ordinary call.
           /// Such a link always runs from the app that declares it to the node it publishes to or consumes from.
           Interaction: string
-          Protocol: string }
+          Protocol: string
+          /// `Collaborates`: the texts of the responsibilities the collaborator behind this link names, as written. On a link
+          /// of a class, those of that class's own collaborator(s); on an app-level link, of the collaborator(s) that made it.
+          Responsibilities: string list }
 
     type Index =
         { Entities: Entity list
@@ -231,12 +238,12 @@ module Index =
     // ------------------------------------------------------------------------------------------ building
 
     let private emptyEntity : Entity =
-        { Id = ""; Kind = Type; Name = ""; FullName = ""; Annotated = false; Important = false; Summary = ""; Responsibilities = []
+        { Id = ""; Kind = Type; Name = ""; FullName = ""; Annotated = false; Important = false; Summary = ""; Responsibilities = []; NoteworthyFor = []
           Owner = ""; System = ""; App = ""; Repository = ""; Source = ""; Line = 0; Tags = []; Members = []; Constructors = []; Metrics = None; Totals = None
           Tech = ""; AppKind = ""; Tier = ""; Lifecycle = "" }
 
     let private emptyLink : Link =
-        { From = ""; To = ""; Kind = Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = "" }
+        { From = ""; To = ""; Kind = Contains; Label = ""; Via = []; Direction = ""; Interaction = ""; Protocol = ""; Responsibilities = [] }
 
     let private appKindName (k: AppKind) = Encode.appKind k
 
@@ -371,6 +378,7 @@ module Index =
                 Important = not important.IsEmpty
                 Summary = summaryOf resps important ""
                 Responsibilities = resps
+                NoteworthyFor = c.Comp |> Option.map (_.NoteworthyFor) |> Option.defaultValue []
                 Owner = c.AppNode |> Option.map (_.Owner) |> Option.defaultValue ""
                 System = c.AppNode |> Option.map systemOf |> Option.defaultValue ""
                 App = (match c.AppNode with Some a -> a.Name | None -> c.AppName)
@@ -463,7 +471,7 @@ module Index =
             [ for e in graph.Edges do
                 match Map.tryFind e.From nodeEntityIds, Map.tryFind e.To nodeEntityIds with
                 | Some f, Some t ->
-                    let link = { emptyLink with Kind = Collaborates; Label = e.Label; Direction = directionName e.Direction; Interaction = Interaction.name e.Interaction; Protocol = e.Protocol }
+                    let link = { emptyLink with Kind = Collaborates; Label = e.Label; Direction = directionName e.Direction; Interaction = Interaction.name e.Interaction; Protocol = e.Protocol; Responsibilities = e.Responsibilities }
                     yield { link with From = f; To = t }
                     // a class connects to the far node it calls (or is called by). Its direction is its own, not the edge's: the edge
                     // has one, but when both apps declare it a class at either end sits on it. A class at the `From` end calls the far
@@ -474,13 +482,15 @@ module Index =
                         | Interaction.Consumes -> "upstream"
                         | Interaction.Publishes -> "downstream"
                         | _ -> if caller then "downstream" else "upstream"
+                    let ofClass (c: string) =
+                        e.ComponentResponsibilities |> List.tryFind (fun (id, _) -> id = c) |> Option.map snd |> Option.defaultValue []
                     for c in e.FromComponents do
                         match Map.tryFind c idOfComponent with
-                        | Some cid -> yield { link with From = cid; To = t; Direction = own true }
+                        | Some cid -> yield { link with From = cid; To = t; Direction = own true; Responsibilities = ofClass c }
                         | None -> ()
                     for c in e.ToComponents do
                         match Map.tryFind c idOfComponent with
-                        | Some cid -> yield { link with From = cid; To = f; Direction = own false }
+                        | Some cid -> yield { link with From = cid; To = f; Direction = own false; Responsibilities = ofClass c }
                         | None -> ()
                 | _ -> () ]
 
@@ -859,6 +869,7 @@ module Index =
               if e.Important then "important", JsonValue.Boolean true
               yield! optional "summary" e.Summary
               if not e.Responsibilities.IsEmpty then "responsibilities", Json.strings e.Responsibilities
+              if not e.NoteworthyFor.IsEmpty then "noteworthyFor", Json.strings e.NoteworthyFor
               yield! optional "owner" e.Owner
               yield! optional "system" e.System
               yield! optional "app" e.App
@@ -883,7 +894,8 @@ module Index =
               if not l.Via.IsEmpty then "via", Json.strings l.Via
               yield! optional "direction" l.Direction
               yield! optional "interaction" l.Interaction
-              yield! optional "protocol" l.Protocol ]
+              yield! optional "protocol" l.Protocol
+              if not l.Responsibilities.IsEmpty then "responsibilities", Json.strings l.Responsibilities ]
 
     // ------------------------------------------------------------------------------------------ persistence
 

@@ -27,8 +27,10 @@ module Describe =
     /// when read from describe files alone (ADR039). Older files are still read: a system total is then the sum of the apps' totals.
     /// 0.15 added the optional top-level `systems` array: what is said about a system as a whole, with `name` and the optional
     /// `description`, `owner` and `repository` (ADR041). Older files are still read: no `systems` means none.
+    /// 0.16 added the optional `responsibilities` of a collaborator and of an `[Important]` class: the texts of the responsibilities
+    /// it is about. Older files are still read: no `responsibilities` means none.
     [<Literal>]
-    let Version = "0.15"
+    let Version = "0.16"
 
     let serialize (cmd: DescribeCommand) (apps: App list) =
         let data = Encode.description Version cmd.Detail apps

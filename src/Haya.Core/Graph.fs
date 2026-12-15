@@ -30,6 +30,8 @@ module Graph =
           Responsibilities: string list
           /// The descriptions of the class's `[Important]` (ADR028): at most one, as a list for the document.
           Important: string list
+          /// The texts of the responsibilities the class's `[Important]` names (it is important for them), as written.
+          NoteworthyFor: string list
           /// The tags of the class (ADR029): those of all its attributes, normalised.
           Tags: string list
           /// `Detail.Members` only: each public constructor's parameters.
@@ -84,7 +86,12 @@ module Graph =
           /// classes of that app that name this one back. Empty when the end is the node as a whole.
           FromComponents: string list
           /// The ids of the classes at the `To` end, as `FromComponents`.
-          ToComponents: string list }
+          ToComponents: string list
+          /// The texts of the responsibilities the collaborator(s) behind this edge name, as written, without duplicates.
+          Responsibilities: string list
+          /// For each class (by id) at either end of the edge, the texts of the responsibilities named by that class's own
+          /// collaborator(s) on this edge, without duplicates. A class with none named is left out.
+          ComponentResponsibilities: (string * string list) list }
 
     /// `Unplaced`: the code of shared projects that no app owns or reaches (ADR038, ADR039), when measured.
     type Graph = { Nodes: Node list; Edges: Edge list; Unplaced: CodeTotals option }
@@ -193,6 +200,11 @@ module Graph =
                           a.Importants
                           |> List.filter (fun i -> i.ComponentName = name && i.ComponentSource = source && i.Description <> "")
                           |> List.map (_.Description)
+                      NoteworthyFor =
+                          a.Importants
+                          |> List.filter (fun i -> i.ComponentName = name && i.ComponentSource = source)
+                          |> List.collect (_.Responsibilities)
+                          |> List.distinct
                       Tags =
                           (a.Responsibilities |> List.filter (fun r -> r.ComponentName = name && r.ComponentSource = source) |> List.collect (_.Tags))
                           @ (a.Collaborators |> List.filter (fun c -> c.ComponentName = name && c.ComponentSource = source) |> List.collect (_.Tags))
@@ -307,26 +319,26 @@ module Graph =
         let namingBack (app: string) (other: string) =
             resolved
             |> List.filter (fun (self, _, target) -> self = app && target = other)
-            |> List.collect (fun (self, c, _) -> classesOf self c)
-            |> List.distinct
-
+            |> List.collect (fun (self, c, _) -> classesOf self c |> List.map (fun id -> id, c.Responsibilities))
         let edges =
             resolved
             |> List.map (fun (self, c, target) ->
                 let mine = classesOf self c
-                let theirs = namingBack target self
+                let theirsWith = namingBack target self
+                let theirs = theirsWith |> List.map fst |> List.distinct
                 // an upstream collaborator calls us, so the edge runs from it to us; but a consumer of events depends on
                 // what it consumes from, so its edge runs from us to the broker like a publisher's (ADR030)
                 let flipped = c.Direction = Direction.Upstream && c.Interaction = Interaction.Unspecified
                 let edge =
                     if flipped then
                         { From = target; To = self; Direction = c.Direction; Interaction = c.Interaction; Protocol = c.Protocol; Label = c.DataDescription
-                          FromComponents = []; ToComponents = [] }
+                          FromComponents = []; ToComponents = []; Responsibilities = []; ComponentResponsibilities = [] }
                     else
                         { From = self; To = target; Direction = c.Direction; Interaction = c.Interaction; Protocol = c.Protocol; Label = c.DataDescription
-                          FromComponents = []; ToComponents = [] }
+                          FromComponents = []; ToComponents = []; Responsibilities = []; ComponentResponsibilities = [] }
                 let fromClasses, toClasses = if flipped then theirs, mine else mine, theirs
-                edge, (fromClasses, toClasses))
+                let perClass = (mine |> List.map (fun id -> id, c.Responsibilities)) @ theirsWith
+                edge, (fromClasses, toClasses, c.Responsibilities, perClass))
             // one edge per app pair, direction, protocol and label, as before; the classes of all its collaborators together
             |> fun all ->
                 all
@@ -335,8 +347,15 @@ module Graph =
                 |> List.map (fun edge -> edge, all |> List.filter (fun (e, _) -> e = edge))
             |> List.map (fun (edge, xs) ->
                 { edge with
-                    FromComponents = xs |> List.collect (fun (_, (f, _)) -> f) |> List.distinct
-                    ToComponents = xs |> List.collect (fun (_, (_, t)) -> t) |> List.distinct })
+                    FromComponents = xs |> List.collect (fun (_, (f, _, _, _)) -> f) |> List.distinct
+                    ToComponents = xs |> List.collect (fun (_, (_, t, _, _)) -> t) |> List.distinct
+                    Responsibilities = xs |> List.collect (fun (_, (_, _, rs, _)) -> rs) |> List.distinct
+                    ComponentResponsibilities =
+                        xs
+                        |> List.collect (fun (_, (_, _, _, pc)) -> pc)
+                        |> List.groupBy fst
+                        |> List.map (fun (id, pairs) -> id, pairs |> List.collect snd |> List.distinct)
+                        |> List.filter (fun (_, rs) -> not rs.IsEmpty) })
 
         let nodes =
             ownSystemNodes @ otherSystemNodes @ userNodes @ appNodes @ declaredNodes

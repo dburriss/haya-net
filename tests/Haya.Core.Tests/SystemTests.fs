@@ -15,7 +15,7 @@ let private systemDecl name description owner repository : Descriptor =
 let private collab system name description : CollaboratorDescriptor =
     { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = ""; Description = description
       Name = name; System = system; Relationship = Relationship.External; ComponentName = "C"; ComponentSource = "C.cs"
-      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+      Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 
@@ -156,7 +156,7 @@ let private roundTrip (apps: App list) =
 let ``The systems are written once, in the version 0.15 document, and read back`` () =
     let apps, _ = partition none [] [ project "P" [ appDecl "Shop" "Web" ""; appDecl "Shop" "Admin" ""; systemDecl "Shop" "Sells things" "Shop Team" "https://git.example.com/org/shop" ] ]
     let text, back = roundTrip apps
-    Assert.Contains("\"version\": \"0.15\"", text)
+    Assert.Contains("\"version\": \"0.16\"", text)
     Assert.Equal(1, (text.Split("\"systems\"").Length) - 1)
     let s = Assert.Single (systemsOf back)
     Assert.Equal({ Name = "Shop"; Description = "Sells things"; Owner = "Shop Team"; Repository = "https://git.example.com/org/shop" }, s)

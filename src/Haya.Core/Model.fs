@@ -55,6 +55,9 @@ type ImportantDescriptor = {
     /// Free-form labels of the class (ADR029), normalised by `Tags.normalise`: lowercase, sorted, no duplicates.
     Tags: string list
     App: string
+    /// The responsibilities, by their text, this class is important for (matching is trimmed and case-insensitive). Empty when none
+    /// are named. Written to describe files only when non-empty (0.16).
+    Responsibilities: string list
 }
 
 type CollaboratorDescriptor = {
@@ -83,6 +86,9 @@ type CollaboratorDescriptor = {
     /// Free-form labels of the class (ADR029), normalised by `Tags.normalise`: lowercase, sorted, no duplicates.
     Tags: string list
     App: string
+    /// The responsibilities, by their text, this collaboration is about (matching is trimmed and case-insensitive). Empty when none
+    /// are named. Written to describe files only when non-empty (0.16).
+    Responsibilities: string list
 }
 
 type AppDescriptor = {
@@ -697,6 +703,18 @@ module Partition =
                 |> List.filter (fun project -> match defaultOf project with Ok k -> normalise k = key | Error _ -> false)
             { App = app; Projects = theirs }
         let result = appList |> List.map build
+        // a responsibility named by text (a collaborator's or an [Important]'s) that no app has: a warning, not an error
+        let norm (text: string) = text.Trim().ToLowerInvariant()
+        let known = result |> List.collect (fun x -> x.App.Responsibilities |> List.map (fun r -> norm r.Description)) |> Set.ofList
+        let named =
+            result
+            |> List.collect (fun x ->
+                (x.App.Collaborators |> List.collect (fun c -> c.Responsibilities |> List.map (fun t -> c.ComponentName, t)))
+                @ (x.App.Importants |> List.collect (fun i -> i.Responsibilities |> List.map (fun t -> i.ComponentName, t))))
+        for (cls, text) in named do
+            if not (known.Contains (norm text)) then
+                let message = $"{cls} links to the responsibility '{text}', which no app has"
+                if not (diagnostics |> Seq.exists (fun d -> d.Message = message)) then diagnostics.Add (warning message)
         let sorted = result |> List.sortBy (fun x -> match x.App.Info with Some i -> lower i.Name, i.System | None -> "", "")
         // the systems belong to the analysis: they go on its first app
         let withSystems =

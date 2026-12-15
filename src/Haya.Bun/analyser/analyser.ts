@@ -30,6 +30,8 @@ export interface ImportantInfo {
   tags: string[];
   /** The app named by an explicit `app` option (ADR027); "" when not given. */
   app: string;
+  /** Names of the responsibilities (the descriptions) this one is linked to (ADR045), as written. */
+  responsibilities: string[];
   /** The package the class is in (see `projectOf`): groups descriptors while the apps are worked out, never written out. */
   project: string;
 }
@@ -72,6 +74,8 @@ export interface CollaboratorInfo {
   tags: string[];
   /** The app named by an explicit `app` option (ADR027); "" when not given. */
   app: string;
+  /** Names of the responsibilities (the descriptions) this collaborator is for (ADR045), as written. */
+  responsibilities: string[];
   /** The package the class is in (see `projectOf`). */
   project: string;
 }
@@ -190,7 +194,7 @@ export class AnalysisError extends Error {
 type OptionSpec = Record<string, { type: "string" | "string[]" | "Direction" | "Interaction" | "Relationship" | "AppKind" }>;
 
 const RESPONSIBILITY_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
-const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" } };
+const IMPORTANT_OPTIONS: OptionSpec = { description: { type: "string" }, tags: { type: "string[]" }, app: { type: "string" }, responsibilities: { type: "string[]" } };
 const COLLABORATOR_OPTIONS: OptionSpec = {
   direction: { type: "Direction" },
   interaction: { type: "Interaction" },
@@ -206,6 +210,7 @@ const COLLABORATOR_OPTIONS: OptionSpec = {
   kind: { type: "AppKind" },
   tags: { type: "string[]" },
   app: { type: "string" },
+  responsibilities: { type: "string[]" },
 };
 /**
  * `@User`: the options of a collaborator that apply to a user. A user is always upstream and has no system. `interaction` is
@@ -224,6 +229,7 @@ const USER_OPTIONS: OptionSpec = {
   kind: { type: "AppKind" },
   tags: { type: "string[]" },
   app: { type: "string" },
+  responsibilities: { type: "string[]" },
 };
 const APP_OPTIONS: OptionSpec = {
   name: { type: "string" },
@@ -263,6 +269,9 @@ const SPECS: Record<AnnotationName, OptionSpec> = {
 /** Tags (ADR029), normalised as `Tags.normalise` in Haya.Core: trimmed, lowercased, empty ones dropped, no duplicates, sorted. */
 export const normaliseTags = (json: string | undefined): string[] =>
   [...new Set((json ? (JSON.parse(json) as string[]) : []).map((t) => t.trim().toLowerCase()).filter((t) => t !== ""))].sort();
+
+/** A list of strings kept as written (ADR045: responsibility names), from the JSON text `readTags` stores for an array option. */
+export const parseStringList = (json: string | undefined): string[] => (json ? (JSON.parse(json) as string[]) : []);
 
 /** Make a path relative to `cwd` like .NET's `Uri.MakeRelativeUri` (forward slashes, URL-escaped). */
 export const makeRelativePath = (cwd: string, target: string): string => {
@@ -794,6 +803,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
             user: true,
             tags: normaliseTags(o.tags),
             app: o.app ?? "",
+            responsibilities: parseStringList(o.responsibilities),
             project,
           };
           collaborators.push(user);
@@ -816,7 +826,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
         if (name === "Responsibility") {
           responsibilities.push({ kind: "responsibility", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", project });
         } else if (name === "Important") {
-          importants.push({ kind: "important", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", project });
+          importants.push({ kind: "important", description: o.description ?? "", componentName, componentSource, tags: normaliseTags(o.tags), app: o.app ?? "", responsibilities: parseStringList(o.responsibilities), project });
         } else {
           collaborators.push({
             kind: "collaborator",
@@ -838,6 +848,7 @@ const analyseProject = (inputPath: string, cwd: string, withMembers: boolean, wi
             user: o.kind === "Person",
             tags: normaliseTags(o.tags),
             app: o.app ?? "",
+            responsibilities: parseStringList(o.responsibilities),
             project,
           });
         }

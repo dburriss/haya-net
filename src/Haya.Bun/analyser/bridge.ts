@@ -64,7 +64,7 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
     case "responsibility":
       return Descriptor_Responsibility(new ResponsibilityDescriptor(d.description, d.componentName, d.componentSource, ofArray(d.tags), d.app));
     case "important":
-      return Descriptor_Important(new ImportantDescriptor(d.description, d.componentName, d.componentSource, ofArray(d.tags), d.app));
+      return Descriptor_Important(new ImportantDescriptor(d.description, d.componentName, d.componentSource, ofArray(d.tags), d.app, ofArray(d.responsibilities)));
     case "collaborator":
       return Descriptor_Collaborator(
         new CollaboratorDescriptor(
@@ -85,6 +85,7 @@ export const toFableDescriptor = (d: DescriptorInfo): Descriptor_$union => {
           d.user,
           ofArray(d.tags),
           d.app,
+          ofArray(d.responsibilities),
         ),
       );
     case "system":

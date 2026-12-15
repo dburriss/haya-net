@@ -16,7 +16,7 @@ let private meta : AppDescriptor =
 let private collaborator name system direction (component': string) : CollaboratorDescriptor =
     { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = "HTTPS"; DataDescription = "Ship order"; Description = "Ships"
       Name = name; System = system; Relationship = Relationship.Internal; ComponentName = component'
-      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = [] }
+      ComponentSource = "Orders.cs"; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; App = ""; Tags = []; Responsibilities = [] }
 
 let private person : CollaboratorDescriptor =
     { collaborator "Customer" "" Direction.Upstream "OrderController" with Kind = AppKind.Person; User = true; Protocol = ""; DataDescription = "Places orders" }

@@ -226,3 +226,39 @@ public class ShopApp { }
     Assert.Equal<string list>([ "legacy" ], (ds |> Descriptor.importants |> List.exactlyOne).Tags)
     Assert.Equal<string list list>([ [ "storage" ]; [ "web" ] ], ds |> collaborators |> List.map (_.Tags) |> List.sort)
     Assert.Equal<string list>([ "payments" ], (ds |> apps |> List.exactlyOne).Tags)
+
+// ADR045: `Responsibilities` is an array argument too, kept as written, and a usage site replaces the defaults.
+[<Fact>]
+let ``Responsibilities are read from Collaborator, User and Important, and a usage site replaces the defaults`` () =
+    let ds =
+        analyse [] """
+using Haya;
+[CollaboratorDefaults(Name = "Db", Responsibilities = new[] { "Stores" })]
+public class CallsDbAttribute : CollaboratorAttribute { }
+[UserDefaults(Name = "Shopper", Responsibilities = new[] { "Stores" })]
+public class ShopperAttribute : UserAttribute { public ShopperAttribute() : base("") { } }
+[ImportantDefaults(Responsibilities = new[] { "Stores" })]
+public class CoreAttribute : ImportantAttribute { }
+[CallsDb]
+[Shopper]
+[Core(Description = "default")]
+public class A { }
+[CallsDb(Responsibilities = new[] { "Bills" })]
+[Shopper(Responsibilities = new string[0])]
+[Core(Description = "own", Responsibilities = new[] { "Bills", "Takes orders" })]
+public class B { }
+[Collaborator(Name = "Plain", Responsibilities = new[] { "Takes orders" })]
+[User("Customer", Responsibilities = new[] { "Bills" })]
+public class C { }
+"""
+    let cs = ds |> collaborators
+    let rsOf cls name = (cs |> List.find (fun c -> c.ComponentName = cls && c.Name = name)).Responsibilities
+    Assert.Equal<string list>([ "Stores" ], rsOf "A" "Db")
+    Assert.Equal<string list>([ "Stores" ], rsOf "A" "Shopper")
+    Assert.Equal<string list>([ "Bills" ], rsOf "B" "Db")
+    Assert.Empty(rsOf "B" "Shopper")
+    Assert.Equal<string list>([ "Takes orders" ], rsOf "C" "Plain")
+    Assert.Equal<string list>([ "Bills" ], rsOf "C" "Customer")
+    let importants = ds |> Descriptor.importants
+    Assert.Equal<string list>([ "Stores" ], (importants |> List.find (fun i -> i.ComponentName = "A")).Responsibilities)
+    Assert.Equal<string list>([ "Bills"; "Takes orders" ], (importants |> List.find (fun i -> i.ComponentName = "B")).Responsibilities)

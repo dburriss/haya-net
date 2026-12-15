@@ -12,7 +12,7 @@ let private appDecl name : Descriptor =
     AppDecl { Name = name; Description = ""; System = "S"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Unspecified; Lifecycle = ""; Tier = ""; Tags = [] }
 
 let private important (cls: string) (app: string) : Descriptor =
-    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app; Tags = [] }
+    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = app; Tags = []; Responsibilities = [] }
 
 let private project name descriptors : ProjectContent = { Project = name; Descriptors = descriptors; AppClasses = []; Uses = [] }
 let private importantsOf (a: PartitionedApp) = a.App.Importants |> List.map (_.ComponentName)
@@ -98,7 +98,7 @@ let private describe format apps =
 let ``Describe writes importants only when there are some, and they round-trip`` () =
     let json = describe DataFormat.Json [ withImportant ]
     Assert.Contains("\"importants\"", json)
-    Assert.Contains("\"version\": \"0.15\"", json)
+    Assert.Contains("\"version\": \"0.16\"", json)
     match Decode.apps "x.json" json with
     | Ok [ a ] -> Assert.Equal<ImportantDescriptor list>(withImportant.Importants, a.Importants)
     | other -> failwith $"%A{other}"
@@ -158,7 +158,7 @@ let ``An important class is a component of its app with its description`` () =
 
 [<Fact>]
 let ``A class that is both responsible and important is one component`` () =
-    let both = { shopApp with Importants = [ { Description = "Core"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = ""; Tags = [] } ] }
+    let both = { shopApp with Importants = [ { Description = "Core"; ComponentName = "Orders"; ComponentSource = "Orders.cs"; App = ""; Tags = []; Responsibilities = [] } ] }
     let comps = (Graph.ofApps Detail.Components [ both ]).Nodes |> List.collect (_.Components)
     let c = Assert.Single comps
     Assert.Equal<string list>([ "Core" ], c.Important)
@@ -196,5 +196,5 @@ let ``The index marks an important type, summarises it by its reason, and is ver
     let orders = (Index.tryFind ix "t:Orders").Value
     Assert.False orders.Important
     Assert.Equal("Takes orders", orders.Summary)
-    Assert.Equal("0.8", Index.Version)
+    Assert.Equal("0.9", Index.Version)
     Assert.Contains("\"important\": true", Serializer.toJson (Index.entityJson false cache))

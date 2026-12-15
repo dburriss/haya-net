@@ -63,6 +63,7 @@ module McpTools =
         { Name = "show"
           Description =
             "Details of one system, app, owner, repo or type: responsibilities, owner, system, tech, tier, lifecycle, link counts. "
+            + "A type adds the responsibilities its links name. "
             + "full adds members and neighbours."
           InputSchema =
             "{\"type\":\"object\",\"properties\":{" + nameProp + "," + entityProp allEntities

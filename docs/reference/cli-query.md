@@ -174,6 +174,8 @@ and [ADR025](../adr/ADR025-cache-command.md).
 `haya cache clear [--cache <dir>]` deletes the cache directory and prints `Cleared <dir>`. It refuses (exit 1) unless the directory holds an
 `index.json`, so a wrong `--cache` cannot delete an unrelated folder. A directory that does not exist prints `Nothing to clear (<dir>)` and exits 0.
 
+The index format is 0.9 ([ADR045](../adr/ADR045-collaborator-responsibilities.md)); a cache of an older format is rebuilt with `--refresh` or `haya cache build`.
+
 Keep `.haya/cache/` out of git.
 
 ## TypeScript CLI

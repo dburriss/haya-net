@@ -164,7 +164,7 @@ let private collab name system tech desc comp source : Descriptor =
     Collaborator
         { Direction = Direction.Downstream; Interaction = Interaction.Unspecified; Tech = tech; Protocol = ""; DataDescription = ""
           Description = desc; Name = name; System = system; Relationship = Relationship.External; ComponentName = comp
-          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = "" }
+          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = ""; Responsibilities = [] }
 
 let private appMeta name : Descriptor =
     AppDecl { Name = name; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api
@@ -376,8 +376,8 @@ let ``A capability's flow follows the call graph from callers to callees`` () =
     let f = flowOfOrders ()
     Assert.True(f.CallGraph)
     let named kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Name) |> List.sort
-    // collaborators of the classes that reach the capability, through unannotated types and other annotated classes
-    Assert.Equal<string list>([ "Customer"; "Shopper App"; "Support Agent"; "WebShop" ], named "caller")
+    // collaborators that name this capability; the Support Agent and Shopper App serve other capabilities (ADR045)
+    Assert.Equal<string list>([ "Customer"; "WebShop" ], named "caller")
     Assert.Equal<string list>([ "CreditCardPaymentUsecase" ], named "carrier")
     // the classes of PaymentsApi, and (through the event it publishes) of ReceiptWorker
     Assert.Equal<string list>(
@@ -418,7 +418,16 @@ let private crossDescriptor name system direction desc comp source : Descriptor 
     Collaborator
         { Direction = direction; Interaction = Interaction.Unspecified; Tech = ""; Protocol = ""; DataDescription = desc
           Description = ""; Name = name; System = system; Relationship = Relationship.Internal; ComponentName = comp
-          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = "" }
+          ComponentSource = source; Repository = ""; Owner = ""; Kind = AppKind.Unspecified; User = false; Tags = []; App = ""; Responsibilities = [] }
+
+let private withResponsibilities (rs: string list) (d: Descriptor) =
+    match d with
+    | Collaborator c -> Collaborator { c with Responsibilities = rs }
+    | other -> other
+
+/// A collaborator that names the responsibilities it uses or serves; one that names none is not drawn in a flow (ADR045).
+let private linked (rs: string list) name system direction desc comp source =
+    crossDescriptor name system direction desc comp source |> withResponsibilities rs
 
 let private classOf name source (uses: (string * string) list) : ComponentDetail =
     { Name = name; Source = source; Constructors = []; Members = []; Metrics = None
@@ -430,9 +439,9 @@ let private crossAppsWith (callsBack: bool) =
                   Lifecycle = ""; Tier = ""; Tags = [] }
     let shopDescriptors =
             [ meta "Shop Web" "Shop"
-              crossDescriptor "Browser" "Shop" Direction.Upstream "Places order" "OrderController" "web/c.cs"
+              linked [ "Takes orders" ] "Browser" "Shop" Direction.Upstream "Places order" "OrderController" "web/c.cs"
               resp "Takes orders" "OrderService" "web/s.cs"
-              crossDescriptor "Shipping Service" "Shipping" Direction.Downstream "Ship order" "OrderService" "web/s.cs" ]
+              linked [ "Books a courier" ] "Shipping Service" "Shipping" Direction.Downstream "Ship order" "OrderService" "web/s.cs" ]
             @ (if callsBack then [ crossDescriptor "Shipping Service" "Shipping" Direction.Upstream "Delivered" "OrderService" "web/s.cs" ] else [])
     let shop =
         App.ofDescriptors shopDescriptors
@@ -441,8 +450,8 @@ let private crossAppsWith (callsBack: bool) =
             [ meta "Shipping Service" "Shipping"
               crossDescriptor "Shop Web" "Shop" Direction.Upstream "Ship order" "ShipHandler" "ship/h.cs"
               resp "Books a courier" "Courier" "ship/k.cs"
-              crossDescriptor "Carrier API" "Carriers" Direction.Downstream "Book" "Courier" "ship/k.cs" ]
-            @ (if callsBack then [ crossDescriptor "Shop Web" "Shop" Direction.Downstream "Delivered" "Courier" "ship/k.cs" ] else [])
+              linked [ "Books a courier" ] "Carrier API" "Carriers" Direction.Downstream "Book" "Courier" "ship/k.cs" ]
+            @ (if callsBack then [ linked [ "Takes orders" ] "Shop Web" "Shop" Direction.Downstream "Delivered" "Courier" "ship/k.cs" ] else [])
     let shipping =
         App.ofDescriptors shippingDescriptors
         |> App.withComponents [ classOf "ShipHandler" "ship/h.cs" [ "Courier", "ship/k.cs" ]; classOf "Courier" "ship/k.cs" [] ]
@@ -461,28 +470,131 @@ let ``A flow continues into the app that a collaborator names, across systems`` 
     let f = flowOfTakesOrders rs
     let named kind = f.Nodes |> List.filter (fun n -> n.Kind = kind) |> List.map (_.Name) |> List.sort
     Assert.Equal<string list>([ "Browser" ], named "caller")
-    // the carrier, then the classes of the other app that take the call and what they reach
+    // the carrier, then the class of the other app that carries the named responsibility
     Assert.Equal<string list>([ "OrderService" ], named "carrier")
-    Assert.Equal<string list>([ "Courier"; "OrderController"; "ShipHandler" ], named "class")
+    Assert.Equal<string list>([ "Courier"; "OrderController" ], named "class")
     Assert.Equal<string list>([ "Carriers"; "Shipping Service" ], named "callee")
     let column name = (f.Nodes |> List.find (fun n -> n.Name = name)).Column
     Assert.True(column "OrderService" < column "Shipping Service")
-    Assert.True(column "Shipping Service" < column "ShipHandler")
-    Assert.True(column "ShipHandler" < column "Courier")
+    Assert.True(column "Shipping Service" < column "Courier")
     Assert.True(column "Courier" < column "Carriers")
     Assert.Equal("Shipping Service", (f.Nodes |> List.find (fun n -> n.Name = "Courier")).App)
-    Assert.Contains(f.Edges, fun e -> e.From.StartsWith "out:" && e.To.EndsWith "ShipHandler" && e.Label = "Ship order")
+    Assert.Contains(f.Edges, fun e -> e.From.StartsWith "out:" && e.To.EndsWith "Courier" && e.Label = "Ship order")
     // the page says which app each class is in
     let h = Site.render explorer Site.Html (page rs "capabilities/takes-orders/index.html")
     Assert.Contains("\"app\": \"Shipping Service\"", h)
     Assert.Contains("\"system\": ", h)
+
+// ---------------------------------------------------------------- explicit responsibility links (ADR045)
+
+/// Shop Web takes orders and calls Payments Service, which has two entry classes that both name Shop Web. `downstream` is what
+/// the call names (on Shop Web's collaborator), `refundUpstream` what RefundHandler's upstream collaborator names.
+let private paymentApps (downstream: string list) (refundUpstream: string list) =
+    let meta name system : Descriptor =
+        AppDecl { Name = name; Description = ""; System = system; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api
+                  Lifecycle = ""; Tier = ""; Tags = [] }
+    let shop =
+        App.ofDescriptors
+            [ meta "Shop Web" "Shop"
+              resp "Takes orders" "OrderService" "web/s.cs"
+              crossDescriptor "Payments Service" "Payments" Direction.Downstream "Charge" "OrderService" "web/s.cs" |> withResponsibilities downstream ]
+        |> App.withComponents [ classOf "OrderService" "web/s.cs" [] ]
+    let payments =
+        App.ofDescriptors
+            [ meta "Payments Service" "Payments"
+              resp "Takes payment" "CardHandler" "pay/c.cs"
+              resp "Refunds payment" "RefundHandler" "pay/r.cs"
+              crossDescriptor "Shop Web" "Shop" Direction.Upstream "Charge" "CardHandler" "pay/c.cs"
+              crossDescriptor "Shop Web" "Shop" Direction.Upstream "Refund" "RefundHandler" "pay/r.cs" |> withResponsibilities refundUpstream ]
+        |> App.withComponents [ classOf "CardHandler" "pay/c.cs" []; classOf "RefundHandler" "pay/r.cs" [] ]
+    Site.routes (indexOf [ shop; payments ])
+
+let private entered (rs: Route list) =
+    (flowOfTakesOrders rs).Nodes |> List.filter (fun n -> n.Kind = "carrier" && n.App = "Payments Service") |> List.map (_.Name) |> List.sort
+
+let private classesOfPayments (rs: Route list) =
+    (flowOfTakesOrders rs).Nodes |> List.filter (fun n -> n.App = "Payments Service") |> List.map (_.Name) |> List.sort
+
+[<Fact>]
+let ``A downstream link naming no responsibility is not drawn`` () =
+    let rs = paymentApps [] []
+    let f = flowOfTakesOrders rs
+    Assert.Equal<string list>([], classesOfPayments rs)
+    Assert.DoesNotContain(f.Nodes, fun n -> n.Kind = "callee")
+    Assert.Empty(f.Edges |> List.filter (fun e -> e.From.StartsWith "out:" || e.To.StartsWith "out:"))
+
+[<Fact>]
+let ``A downstream link naming a responsibility enters only the classes that carry it`` () =
+    let rs = paymentApps [ " takes PAYMENT " ] []
+    let f = flowOfTakesOrders rs
+    Assert.Equal<string list>([ "CardHandler" ], classesOfPayments rs)
+    // the entry is the carrier, whatever the upstream naming; the text shows on the edge
+    let edge = f.Edges |> List.find (fun e -> e.From.StartsWith "out:" && e.To.EndsWith "CardHandler")
+    Assert.Equal<string list>([ " takes PAYMENT " ], edge.Responsibilities)
+    Assert.Equal("Charge", edge.Label)
+    let h = Site.render explorer Site.Html (page rs "capabilities/takes-orders/index.html")
+    Assert.Contains("for  takes PAYMENT ", h)
+    Assert.Contains("responsibilities", h.Substring(h.IndexOf "flow-data"))
+
+[<Fact>]
+let ``A downstream link enters a class that does not name the caller`` () =
+    // the carrier of the named responsibility has no upstream collaborator at all: the explicit link still reaches it
+    let rs = paymentApps [ "Refunds payment" ] []
+    Assert.Equal<string list>([ "RefundHandler" ], classesOfPayments rs)
+
+[<Fact>]
+let ``An upstream list on the target does not widen what a downstream link enters`` () =
+    // RefundHandler names the drawn capability upstream, but the downstream link names only Takes payment
+    let rs = paymentApps [ "Takes payment" ] [ "takes orders" ]
+    Assert.Equal<string list>([ "CardHandler" ], classesOfPayments rs)
+
+[<Fact>]
+let ``A downstream link naming a responsibility the callee does not carry draws the callee but enters no class`` () =
+    let rs = paymentApps [ "Does something else" ] []
+    Assert.Equal<string list>([], classesOfPayments rs)
+    let f = flowOfTakesOrders rs
+    Assert.Contains(f.Nodes, fun n -> n.Kind = "callee" && n.Name = "Payments Service")
+    let callee = f.Nodes |> List.find (fun n -> n.Name = "Payments Service")
+    Assert.Contains(f.Edges, fun e -> e.To = callee.Id && e.Responsibilities = [ "Does something else" ])
+
+[<Fact>]
+let ``Collaborators that name no responsibility for the capability are not in its flow`` () =
+    let meta : Descriptor =
+        AppDecl { Name = "Shop Web"; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api
+                  Lifecycle = ""; Tier = ""; Tags = [] }
+    let shop =
+        App.ofDescriptors
+            [ meta
+              resp "Takes orders" "OrderService" "web/s.cs"
+              crossDescriptor "No List" "NoList" Direction.Upstream "a" "OrderService" "web/s.cs"
+              linked [ "Refunds payment" ] "Other Capability" "OtherCap" Direction.Upstream "b" "OrderService" "web/s.cs"
+              linked [ " TAKES orders " ] "Named Caller" "NamedCaller" Direction.Upstream "c" "OrderService" "web/s.cs"
+              crossDescriptor "Silent Callee" "Silent" Direction.Downstream "d" "OrderService" "web/s.cs"
+              linked [ "Takes orders" ] "Named Callee" "NamedCallee" Direction.Downstream "e" "OrderService" "web/s.cs" ]
+        |> App.withComponents [ classOf "OrderService" "web/s.cs" [] ]
+    let f = flowOfTakesOrders (Site.routes (indexOf [ shop ]))
+    Assert.Equal<string list>([ "NamedCallee"; "NamedCaller" ], f.Nodes |> List.filter (fun n -> n.Kind = "caller" || n.Kind = "callee") |> List.map (_.Name) |> List.sort)
+
+[<Fact>]
+let ``A capability page lists the classes that are important for it`` () =
+    let important : Descriptor =
+        Important { Description = "Core of ordering"; ComponentName = "OrderService"; ComponentSource = "web/s.cs"; Tags = []; App = ""; Responsibilities = [ "Takes orders" ] }
+    let shop =
+        App.ofDescriptors
+            [ AppDecl { Name = "Shop Web"; Description = ""; System = "Shop"; Repository = ""; Owner = ""; Tech = ""; Kind = AppKind.Api; Lifecycle = ""; Tier = ""; Tags = [] }
+              resp "Takes orders" "OrderService" "web/s.cs"
+              important ]
+    let rs = Site.routes (indexOf [ shop ])
+    let h = html rs "capabilities/takes-orders/index.html"
+    Assert.Contains("<h2>Noteworthy</h2>", h)
+    Assert.Contains("OrderService", h.Substring(h.IndexOf "<h2>Noteworthy</h2>"))
+    Assert.Contains("\"noteworthy\": [", Site.render explorer Site.Json (page rs "capabilities/takes-orders/index.html"))
 
 [<Fact>]
 let ``A flow does not loop when apps call each other`` () =
     // Shipping Service calls Shop Web back, which calls Shipping Service: the walk stops at an app it has been in
     let rs = crossAppsWith true
     let f = flowOfTakesOrders rs
-    Assert.Equal(1, (f.Nodes |> List.filter (fun n -> n.Name = "ShipHandler")).Length)
     Assert.Equal(1, (f.Nodes |> List.filter (fun n -> n.Name = "Courier")).Length)
     Assert.Contains(f.Nodes, fun n -> n.Kind = "callee" && n.Name = "Shop Web")
 

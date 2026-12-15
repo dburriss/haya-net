@@ -13,7 +13,7 @@ let private resp (cls: string) tags : Descriptor =
     Responsibility { Description = $"{cls} does things"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = ""; Tags = tags }
 
 let private important (cls: string) tags : Descriptor =
-    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = ""; Tags = tags }
+    Important { Description = $"{cls} matters"; ComponentName = cls; ComponentSource = $"{cls}.cs"; App = ""; Tags = tags; Responsibilities = [] }
 
 let private tagged : App =
     App.ofDescriptors

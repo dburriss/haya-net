@@ -69,6 +69,8 @@ type ImportantAttribute() =
     member val Description = "" with get,set
     /// Free-form labels, e.g. `Tags = [| "pci"; "payments" |]`. Lowercased and sorted; searchable in the html explorer.
     member val Tags : string[] = [||] with get,set
+    /// Names the responsibilities this noteworthy component matters for. Matched by text, trimmed and case-insensitive; a name no app has gives a warning.
+    member val Responsibilities : string[] = [||] with get,set
     /// The name of the application this belongs to. Only needed in a project that declares several applications:
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
@@ -105,6 +107,8 @@ type CollaboratorAttribute() =
     member val Kind = AppKind.Unspecified with get,set
     /// Free-form labels, e.g. `Tags = [| "pci"; "payments" |]`. Lowercased and sorted; searchable in the html explorer.
     member val Tags : string[] = [||] with get,set
+    /// Names responsibilities of the called application that this call uses (downstream), or responsibilities of this application that the call serves (upstream). Matched by text, trimmed and case-insensitive; a name no app has gives a warning.
+    member val Responsibilities : string[] = [||] with get,set
     /// The name of the application this belongs to. Only needed in a project that declares several applications:
     /// otherwise it belongs to the application of its own project.
     member val App = "" with get,set
@@ -220,6 +224,8 @@ type ImportantDefaultsAttribute() =
     member val Description = "" with get,set
     /// Free-form labels (see the attribute this is the defaults of)
     member val Tags : string[] = [||] with get,set
+    /// Names the responsibilities this noteworthy component matters for. Matched by text, trimmed and case-insensitive; a name no app has gives a warning.
+    member val Responsibilities : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -253,6 +259,8 @@ type CollaboratorDefaultsAttribute() =
     member val Kind = AppKind.Unspecified with get,set
     /// Free-form labels (see the attribute this is the defaults of)
     member val Tags : string[] = [||] with get,set
+    /// Names responsibilities of the called application that this call uses (downstream), or responsibilities of this application that the call serves (upstream). Matched by text, trimmed and case-insensitive; a name no app has gives a warning.
+    member val Responsibilities : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
@@ -280,6 +288,8 @@ type UserDefaultsAttribute() =
     member val Kind = AppKind.Person with get,set
     /// Free-form labels (see the attribute this is the defaults of)
     member val Tags : string[] = [||] with get,set
+    /// Names responsibilities of the called application that this call uses (downstream), or responsibilities of this application that the call serves (upstream). Matched by text, trimmed and case-insensitive; a name no app has gives a warning.
+    member val Responsibilities : string[] = [||] with get,set
     /// The name of the application this belongs to (only needed in a project that declares several)
     member val App = "" with get,set
 
