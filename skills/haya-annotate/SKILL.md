@@ -121,7 +121,7 @@ investigate.
 
 ## More information
 
-Docs: https://github.com/dburriss/haya-net/tree/main/docs (start at `index.md`).
+Docs: https://github.com/dburriss/haya-net/tree/main/docs (start at `README.md`).
 - Attributes reference: `docs/reference/attributes.md`; concepts: `docs/explanation/concepts.md`
 - CLI reference: `docs/reference/cli.md` and `docs/reference/cli-query.md`
 - Tutorials: `docs/tutorials/getting-started-csharp.md`, `getting-started-typescript.md`
