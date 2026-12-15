@@ -10,8 +10,8 @@ Use only the names below; a wrong one is an error naming the file and line.
 | `System` | What a system is as a whole, once per system you own; repeatable | name (required, first argument; TS `name`), `Description`, `Owner`, `Repository` | The entry point of one of its apps (any class or the assembly); not a component, not tied to an app |
 | `Responsibility` | A use case or capability, repeatable | `Description`, `App`, `Tags` | Handlers, use cases, controllers, services named after a verb or feature |
 | `Collaborator` | Another app/system this one talks to | `Name`, `System`, `Description`, `Direction`, `Interaction`, `Relationship`, `Protocol`, `DataDescription`, `Technology` (theirs), `Kind`, `Owner`, `Repository`, `Responsibilities`, `App` | HTTP/gRPC clients, queue publishers and consumers, DB or SDK wrappers |
-| `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
-| `Important` | A class worth finding, once per class | `Description` (why it matters), `App` | Pricing rules, retry policy, the one place a legacy format is parsed |
+| `User` | Who uses the app | name (required, first argument), `Kind`, `Description`, `DataDescription`, `Relationship`, `Protocol`, `Responsibilities`, `App` | Controllers, endpoints, screens, MCP tools: where outside callers enter |
+| `Important` | A class worth finding, once per class | `Description` (why it matters), `Responsibilities`, `App` | Pricing rules, retry policy, the one place a legacy format is parsed |
 
 Enums: `AppKind` = `Service`, `WebApp`, `Api`, `Worker`, `Database`, `Queue`, `Person`, `Agent`, `MobileApp` (also
 the type of `Kind` on `User` and `Collaborator`; there is no `UserKind`). `Direction` = `Upstream`, `Downstream`.
@@ -47,14 +47,26 @@ public class PaymentsController { }
 
 ## Responsibilities on a link
 
-`Responsibilities = ["Takes payment"]` (TS `responsibilities: [...]`) is optional on `Collaborator`, `User` and `Important`; entries are
-responsibility texts (trim, case-insensitive). A capability page draws only collaborators that name responsibilities: downstream, the called
-app's responsibilities this call uses (any non-empty list draws it); upstream/`User`, this app's responsibilities the call serves (the drawn
-capability must be in the list). Without a list the collaborator is not in any capability flow (it stays in the CRC and diagrams). On
-`Important`: noteworthy for those capabilities, no flow step. A name no app has is a warning.
+`Responsibilities = ["Takes payment"]` (TS `responsibilities: [...]`) is optional on `Collaborator`, `User` and `Important`. It is what
+ties a call to a **capability** (a `Responsibility` of an app), so that the collaborators that *trigger* a feature and those *downstream*
+of it join up into one flow. That flow is drawn in the LikeC4 sequence views (one per capability) and in the diagram on each
+capability page of the site. Entries are responsibility texts (trim, case-insensitive), so they must match a `Responsibility` text.
+
+- **Downstream** (this app calls it): the responsibilities **of the called app or system** that the call uses. Any non-empty list draws
+  the call, and the flow continues into the classes of the called app that carry those responsibilities.
+- **Upstream** and `User` (it calls this app): the responsibilities **of this app** that the call triggers. It is drawn only on the
+  capability pages whose capability is in its list.
+- **No list:** the collaborator is not in any capability flow (it stays in the CRC and diagrams). So set it on every `User` and
+  `Collaborator` whose call belongs to a feature.
+- `Important`: noteworthy for those capabilities; listed on the page, no flow step.
+- A name no app has is a warning.
+
+Example, in Checkout: a customer starts its `Places order` responsibility, which calls the `Takes payment` responsibility of Payments:
 
 ```csharp
-[Collaborator(Name = "Payments", System = "Payments", Direction = Direction.Downstream, Responsibilities = ["Takes payment"])]
+[User("Customer", Responsibilities = ["Places order"])]                          // trigger: Checkout's responsibility
+[Collaborator(Name = "Payments", System = "Payments", Direction = Direction.Downstream,
+    Responsibilities = ["Takes payment"])]                                      // downstream: Payments' responsibility
 ```
 
 ## Rules

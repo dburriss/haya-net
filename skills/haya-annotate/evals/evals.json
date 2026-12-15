@@ -9,6 +9,7 @@
     "every non-queue app has a Responsibility",
     "every external collaborator names its System",
     "every collaborator has a DataDescription or Description",
+    "every User, and every downstream call into an analysed app, names Responsibilities that an app declares, so triggers and downstream calls join the capability flow",
     "no owners invented, unless the repo names them (s3, s5); the same for a system's owner and repository",
     ".haya cache is gitignored",
     "a CRC markdown and an html explorer were generated"

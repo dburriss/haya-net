@@ -53,6 +53,14 @@ if scn != "s3":  # s3's README names no user, so declaring none is correct (neve
     add("at least one User is declared", users, [u["name"] for u in users])
 add("every external collaborator names its System", ext and all(c.get("system") for c in ext) or not ext, [(c["name"], c.get("system")) for c in ext])
 add("every collaborator has a DataDescription or Description", colls and all(c.get("dataDescription") or c.get("description") for c in colls), "")
+# Responsibilities link a call to a capability flow (ADR045): triggers name this app's responsibilities, downstream calls the called app's
+allr = {r["description"].strip().lower() for a in apps for r in a.get("responsibilities", [])}
+trig = [c for c in colls if c.get("user")]
+down = [c for c in colls if c.get("direction") == "Downstream" and not c.get("user") and c.get("name", "").lower() in {n.lower() for n in names}]  # only calls into an analysed app can name its responsibilities
+if scn != "s3":  # s3 declares no user, but its collaborators are still checked below
+    add("every User names Responsibilities (the capabilities it triggers)", not trig or all(c.get("responsibilities") for c in trig), [(c["name"], c.get("responsibilities")) for c in trig if not c.get("responsibilities")])
+add("every downstream call into an analysed app names Responsibilities (the capabilities it uses)", not down or all(c.get("responsibilities") for c in down), [(c["name"], c.get("responsibilities")) for c in down if not c.get("responsibilities")])
+add("every named responsibility is one an app declares", all(t.strip().lower() in allr for c in colls for t in c.get("responsibilities", [])), [(c["name"], t) for c in colls for t in c.get("responsibilities", []) if t.strip().lower() not in allr])
 
 if scn not in ("s3", "s5"):
     add("no owners invented (nothing in the repo names one)", apps and not any(a["app"].get("owner") for a in apps), [(a["app"]["name"], a["app"].get("owner")) for a in apps])
