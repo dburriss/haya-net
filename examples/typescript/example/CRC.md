@@ -52,8 +52,8 @@ Enterprise_Boundary(Enterprise, Enterprise, "The enterprise boundary") {
 }
 Person_Ext(user_customer, "Customer", "Pays for the items in their cart")
 System_Ext(user_shopper_app, "Shopper App", "[Mobile app] iOS and Android app of the shop")
-System_Ext(visa, "VISA", "Handles payment processing of Visa cards")
-System_Ext(email, "Email", "Delivers email to customers")
+System_Ext(visa, "VISA", "The card network that authorises and settles card payments")
+System_Ext(email, "Email", "Delivers transactional email on behalf of the shop")
 
 Rel(web_shop, ordering, "Request payment")
 Rel(ordering, visa, "Process payment")
@@ -76,9 +76,9 @@ System_Boundary(ordering, "Ordering") {
   Container(ordering_payment_events, "Payment Events", "MQTT broker", "")
 }
 System(web_shop, "WebShop", "Handles cart checkout for a customer")
-System_Ext(visa, "VISA", "Handles payment processing of Visa cards")
+System_Ext(visa, "VISA", "The card network that authorises and settles card payments")
 System(shipping, "Shipping", "Handles shipping of orders")
-System_Ext(email, "Email", "Delivers email to customers")
+System_Ext(email, "Email", "Delivers transactional email on behalf of the shop")
 Person_Ext(user_customer, "Customer", "Pays for the items in their cart")
 System(user_support_agent, "Support Agent", "[AI agent] LLM agent that helps the support team")
 System_Ext(user_shopper_app, "Shopper App", "[Mobile app] iOS and Android app of the shop")

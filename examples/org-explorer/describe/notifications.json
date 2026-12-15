@@ -102,5 +102,12 @@
     }
   ],
   "detail": "apps",
-  "version": "0.14"
+  "systems": [
+    {
+      "name": "Notifications",
+      "description": "Sends customers email and SMS about their orders",
+      "owner": "Notifications team"
+    }
+  ],
+  "version": "0.15"
 }

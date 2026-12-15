@@ -193,4 +193,9 @@ apps:
         componentSource: Warehouse/PickingApp/PickingApp.ts
     language: javascript
 detail: apps
-version: '0.14'
+systems:
+  -
+    name: Warehouse
+    description: Holds stock and picks and packs orders for shipping
+    owner: Warehouse team
+version: '0.15'

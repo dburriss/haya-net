@@ -19,7 +19,7 @@ const expect = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
 for (const file of readdirSync(dir).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
   const doc = (file.endsWith(".json") ? JSON.parse(text) : Bun.YAML.parse(text)) as { apps: App[]; version: string };
-  expect(doc.version === "0.14", `${file}: version is ${doc.version}, expected 0.14`);
+  expect(doc.version === "0.15", `${file}: version is ${doc.version}, expected 0.15`);
   for (const a of doc.apps) {
     const name = `${file}: ${a.app?.name}`;
     const m = a.metrics;

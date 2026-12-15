@@ -336,5 +336,12 @@
     }
   ],
   "detail": "apps",
-  "version": "0.14"
+  "systems": [
+    {
+      "name": "Storefront",
+      "description": "The customer-facing web shop and shopper app",
+      "owner": "Storefront team"
+    }
+  ],
+  "version": "0.15"
 }

@@ -243,5 +243,12 @@
     }
   ],
   "detail": "apps",
-  "version": "0.14"
+  "systems": [
+    {
+      "name": "Shipping",
+      "description": "Books carriers and tracks parcels from the warehouse to the customer",
+      "owner": "Shipping team"
+    }
+  ],
+  "version": "0.15"
 }

@@ -125,4 +125,9 @@ apps:
         componentSource: Identity/ProfileApi/ProfileApi.cs
     language: dotnet
 detail: apps
-version: '0.14'
+systems:
+  -
+    name: Identity
+    description: Signs customers and staff in and holds their accounts
+    owner: Identity team
+version: '0.15'

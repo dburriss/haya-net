@@ -1269,4 +1269,9 @@ apps:
         componentSource: Billing/InvoiceWorker/InvoiceWorker.cs
     language: dotnet
 detail: members
-version: '0.14'
+systems:
+  -
+    name: Billing
+    description: Takes card payments, raises invoices and issues refunds
+    owner: Billing team
+version: '0.15'

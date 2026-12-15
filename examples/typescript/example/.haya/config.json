@@ -1,0 +1,11 @@
+{
+  "systems": {
+    "Email": {
+      "description": "Delivers transactional email on behalf of the shop",
+      "owner": "Email Vendor"
+    },
+    "VISA": {
+      "description": "The card network that authorises and settles card payments"
+    }
+  }
+}

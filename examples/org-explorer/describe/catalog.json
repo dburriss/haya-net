@@ -1375,5 +1375,12 @@
     }
   ],
   "detail": "members",
-  "version": "0.14"
+  "systems": [
+    {
+      "name": "Catalog",
+      "description": "Holds the product data and stock levels the shop sells from",
+      "owner": "Catalog team"
+    }
+  ],
+  "version": "0.15"
 }
