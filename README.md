@@ -57,18 +57,38 @@ dotnet add package Haya --prerelease
 
 For TypeScript, see the [TypeScript tutorial](docs/tutorials/getting-started-typescript.md).
 
-Then annotate your code and run one command:
+Then annotate your code and run one command. Each attribute says one thing: what the system and app are, who uses the
+app, what it does, what it talks to and which class to look at first:
 
 ```csharp
-[assembly: App(Name = "CheckoutApi", System = "HayaEcomm", Description = "Handles payment for a cart")]
+// The entry point names the app, the system it belongs to, and who uses it
+[System("Ordering", Description = "Takes customer orders and gets them paid", Owner = "Ordering Team")]
+[App(Name = "PaymentsApi", System = "Ordering", Kind = AppKind.Api, Technology = ".NET 10 / ASP.NET Core",
+    Description = "Handles processing payment for a shopping cart", Owner = "Ordering Team",
+    Repository = "org/payment-api", Tier = "1", Lifecycle = "production")]
+[User("Customer", Relationship = Relationship.External, Description = "Pays for the items in their cart")]
+public class PaymentsApi;
 
-[Responsibility(Description = "Handles order processing")]
-public class CreditCardPaymentUsecase { }
+// A use case of the app
+[Responsibility(Description = "Handles order processing", Tags = ["pci", "card-payments"])]
+public class CreditCardPaymentUsecase(CardGateway gateway) { }
+
+// What the app talks to, and how
+[Collaborator(Name = "Visa Payment Provider", System = "VISA", Relationship = Relationship.External,
+    Direction = Direction.Downstream, Protocol = "HTTPS", DataDescription = "Process payment",
+    Description = "Handles payment processing of Visa cards")]
+public class VisaPaymentService { }
+
+// A class worth finding first, with the reason
+[Important(Description = "Every card charge goes through here")]
+public class CardGateway { }
 ```
 
 ```bash
 haya crc -cc ./Example.sln
 ```
+
+The full annotated file is [`HayaEcomm.cs`](examples/dotnet/Example/HayaEcomm.cs), and every attribute and property is in the [attributes reference](docs/reference/attributes.md).
 
 ### Install the agent skill
 
