@@ -37,21 +37,27 @@ prompt = (f"{ev['prompt']}\n\nWork only inside {S / D}. The `haya` command is on
           f"Write any generated files (CRC, diagrams, answers) to {S / 'out'}/.")
 env = dict(os.environ, PATH=f"{S / 'bin'}:{os.environ['PATH']}")
 t0 = time.time()
-r = subprocess.run(["claude", "-p", prompt, "--model", a.model, "--output-format", "json", "--setting-sources", "project",
+r = subprocess.run(["claude", "-p", prompt, "--model", a.model, "--output-format", "stream-json", "--verbose", "--setting-sources", "project",
                     "--strict-mcp-config", "--permission-mode", "acceptEdits", "--max-budget-usd", str(a.run_budget),
                     "--allowedTools", "Bash,Read,Write,Edit,Glob,Grep,Skill", "--no-session-persistence"],
                    cwd=S, env=env, capture_output=True, text=True, timeout=1500)
-try:
-    out = json.loads(r.stdout)
-except Exception:
-    out = {"result": r.stdout[-500:], "total_cost_usd": 0, "num_turns": 0}
+events = []
+for l in r.stdout.splitlines():
+    try:
+        events.append(json.loads(l))
+    except Exception:
+        pass
+out = next((e for e in reversed(events) if e.get("type") == "result"), None) or {"result": r.stdout[-500:], "total_cost_usd": 0, "num_turns": 0}
+# the skill counts as used when the agent called the Skill tool for it or read its SKILL.md
+skill_used = any(b.get("type") == "tool_use" and (b.get("name") == "Skill" or "haya-annotate" in json.dumps(b.get("input", {})))
+                 for e in events if e.get("type") == "assistant" for b in e.get("message", {}).get("content", []) if isinstance(b, dict))
 (S / "agent.json").write_text(json.dumps(out, indent=1))
 grader = "grade_explore.py" if a.scenario.startswith("x") else "grade.py"
 g = subprocess.run([sys.executable, HERE / grader, a.scenario, S], capture_output=True, text=True)
 gr = json.load(open(S / "grading.json")) if (S / "grading.json").exists() else {"passed": 0, "total": 0}
 row = {"scenario": a.scenario, "arm": a.arm, "rep": a.rep, "cost": out.get("total_cost_usd", 0), "turns": out.get("num_turns"),
        "secs": round(time.time() - t0), "passed": gr["passed"], "total": gr["total"], "dir": str(S),
-       "skill_used": "haya-annotate" in json.dumps(out)}
+       "skill_used": skill_used}
 with open(ledger, "a") as f:
     f.write(json.dumps(row) + "\n")
 print(json.dumps(row)); print(g.stdout)

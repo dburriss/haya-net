@@ -59,7 +59,8 @@ trig = [c for c in colls if c.get("user")]
 down = [c for c in colls if c.get("direction") == "Downstream" and not c.get("user") and c.get("name", "").lower() in {n.lower() for n in names}]  # only calls into an analysed app can name its responsibilities
 if scn != "s3":  # s3 declares no user, but its collaborators are still checked below
     add("every User names Responsibilities (the capabilities it triggers)", not trig or all(c.get("responsibilities") for c in trig), [(c["name"], c.get("responsibilities")) for c in trig if not c.get("responsibilities")])
-add("every downstream call into an analysed app names Responsibilities (the capabilities it uses)", not down or all(c.get("responsibilities") for c in down), [(c["name"], c.get("responsibilities")) for c in down if not c.get("responsibilities")])
+if scn != "s5":  # s5's worker calls an endpoint the API has no responsibility for, so naming none is correct (never invent links)
+    add("every downstream call into an analysed app names Responsibilities (the capabilities it uses)", not down or all(c.get("responsibilities") for c in down), [(c["name"], c.get("responsibilities")) for c in down if not c.get("responsibilities")])
 add("every named responsibility is one an app declares", all(t.strip().lower() in allr for c in colls for t in c.get("responsibilities", [])), [(c["name"], t) for c in colls for t in c.get("responsibilities", []) if t.strip().lower() not in allr])
 
 if scn not in ("s3", "s5"):
@@ -75,7 +76,8 @@ else:
 
 # deliverables
 mds = glob.glob(f"{root}/out/*.md") + glob.glob(f"{d}/CRC.md")
-htmls = glob.glob(f"{root}/out/*.html") + glob.glob(f"{d}/*.html")
+# the agent may write the explorer anywhere in the scenario (out/, next to the solution, or a sibling out/ dir); skip generated sites, build output and the harness
+htmls = [p for p in glob.glob(f"{root}/**/*.html", recursive=True) if not re.search(r"/(site|bin|obj|node_modules|\.haya)/", p.replace(f"{root}/bin/", "/bin/")) and not p.startswith(f"{root}/bin/")]
 add("a CRC markdown was generated", mds, mds)
 add("an html explorer was generated", htmls, htmls)
 
@@ -127,7 +129,7 @@ if scn == "s6":
             onclass.setdefault(m.group(2), set()).update(re.findall(r"\[(?!assembly:)(\w+)", m.group(1)))
     has_on = lambda cls, attr: attr in onclass.get(cls, set())
     wiring = [c for c in onclass if c in ("Startup", "Program")]
-    bad = [(c, sorted(onclass[c] - {"App"})) for c in wiring if onclass[c] - {"App"}]
+    bad = [(c, sorted(onclass[c] - {"App", "System"})) for c in wiring if onclass[c] - {"App", "System"}]  # [System] belongs on an app's entry point
     add("Program/Startup carry no Collaborator, Responsibility, User or Important", not bad, bad)
     # the same, as describe sees it: no component named Startup or Program holds a collaborator or responsibility
     comp = [x.get("componentName") for a in apps for x in a.get("collaborators", []) + a.get("responsibilities", [])]
