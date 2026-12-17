@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
 ### Added
 - Every capability of the site has a page of its own (`capabilities/<id>/index.html` and `index.json`, ADR042): its providing apps, the classes that carry it, and a flow diagram of who calls in and what it calls, followed through the call graph between annotated classes (ADR018). The diagram is inline svg, so it needs no script; the same calls are listed under it. Without class dependencies (describe without `--detail members`) only the carriers' own collaborators are shown, and the page says so.
 
